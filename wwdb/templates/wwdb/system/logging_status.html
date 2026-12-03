@@ -1,0 +1,106 @@
+{% extends "wwdb/base.html" %}
+
+{% block content %}
+<div class="container">
+    <h1>Logging Status</h>
+
+    <h2 class="mt-4">Configured UDP Streams</h2>
+
+    <p>
+        <strong>Status report updated:</strong>
+        {% if logger_status.updated_at %}
+            {{ logger_status.updated_at }}
+        {% else %}
+            Not available
+        {% endif %}
+    </p>
+
+    {% if logger_status.error %}
+        <p class="text-danger">
+            <strong>Could not read logger status:</strong>
+            {{ logger_status.error }}
+        </p>
+    {% endif %}
+
+    <div class="table-responsive" id="logging-table-container">
+        <table id="logging-table" class="display nowrap table table-striped table-bordered">
+            <thead>
+                <tr>
+                    <th>Winch</th>
+                    <th>Listen Address</th>
+                    <th>UDP Port</th>
+                    <th>Enabled</th>
+                    <th>Listener</th>
+                    <th>Last Packet Received</th>
+                    <th>Last Packet Age</th>
+                    <th>Last Database Write</th>
+                    <th>Last Error</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in stream_statuses %}
+                <tr>
+                    <td>{{ item.stream.winch }}</td>
+                    <td>{{ item.stream.listen_address }}</td>
+                    <td>{{ item.stream.port }}</td>
+                    <td>{{ item.stream.enabled|yesno:"Yes,No" }}</td>
+                    <td>
+                        {% if item.runtime.listening %}
+                            <span class="text-success">Listening</span>
+                        {% elif item.stream.enabled %}
+                            <span class="text-danger">Not listening</span>
+                        {% else %}
+                            <span class="text-muted">Disabled</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {{ item.runtime.last_received|default:"Never" }}
+                    </td>
+                    <td>{{ item.packet_age }}</td>
+                    <td>
+                        {{ item.runtime.last_written|default:"Never" }}
+                    </td>
+                    <td>
+                        {% if item.runtime.last_error %}
+                            <span class="text-danger">
+                                {{ item.runtime.last_error }}
+                            </span>
+                        {% else %}
+                            None reported
+                        {% endif %}
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="8">No UDP streams configured.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <h2 class="mt-4">Recent Logger Logs</h2>
+
+    <pre style="white-space: pre-wrap; overflow-wrap: anywhere;">{{ service_logs }}</pre>
+</div>
+
+
+<script>
+    $(document).ready(function () {
+        const navbarHeight = $('.navbar').outerHeight() || 0;
+
+        if (!$.fn.DataTable.isDataTable('#logging-table')) {
+            $('#logging-table').DataTable({
+                scrollX: true,
+                order: [],
+                fixedHeader: {
+                    header: true,
+                    headerOffset: navbarHeight
+                }
+            });
+        }
+    });
+</script>
+
+
+{% endblock %}

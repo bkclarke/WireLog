@@ -1,10 +1,12 @@
-﻿<!--templates/wireadd.html-->
+
 {% extends "wwdb/base.html" %}
 {% load bootstrap4 %}
+{% load static %}
 {{ form.media }}
 
 {% block content %}
 <h1>Add a Tension Member</h1>
+
 <form action="" method="post">
     {% csrf_token %}
 
@@ -15,6 +17,10 @@
 
     <div class="form-group mb-3">
         {{ form.wirerope.label_tag }}
+        <small class="form-text text-muted">
+            Additional types of wire may be added by the user using the
+            <a href="{% url 'wireropedatalist' %}">wire data table</a>.
+        </small>
         {{ form.wirerope }}
     </div>
 
@@ -23,10 +29,36 @@
         {{ form.dateacquired }}
     </div>
 
+    <!-- Initial wire location -->
+    <div class="form-group mb-3">
+        {{ form.location.label_tag }}
+        <small class="form-text text-muted">
+            Select where this wire is initially located.
+        </small>
+        {{ form.location }}
+        {{ form.location.errors }}
+    </div>
+
+    <!-- Initial winch assignment -->
+    <div class="form-group mb-3">
+        {{ form.winch.label_tag }}
+        <small class="form-text text-muted">
+            Select a winch if this wire is initially assigned to one.
+            Leave blank if it is not assigned.
+        </small>
+        {{ form.winch }}
+        {{ form.winch.errors }}
+    </div>
+
     <!-- Dry end tag + units -->
     <div class="form-group row align-items-end mb-3">
         <div class="col-md-6">
             {{ form.dryendtag.label_tag }}
+            <img src="{% static 'img/info_icon.png' %}"
+                 alt="Help"
+                 data-toggle="tooltip"
+                 data-placement="right"
+                 title="The inner tag of a wire may not start at 0. Enter the inner tag value at the dry end to accurately record where tension events occur.  If not entered, value is assumed to be 0">
             {{ form.dryendtag }}
         </div>
         <div class="col-md-3">
@@ -35,25 +67,67 @@
         </div>
     </div>
 
+    <!-- Wet End Tag -->
+    <div class="form-group mb-3">
+        {{ form.wetendtag.label_tag }}
+        <div class="d-flex align-items-center gap-2">
+            {{ form.wetendtag }}
+            {{ form.wetendtag_units }}
+        </div>
+        {{ form.wetendtag.errors }}
+    </div>
+
+    <!-- Initial Tested Breaking Load -->
+    <div class="form-group mb-3">
+        {{ form.initial_testedbreakingload.label_tag }}
+        {{ form.initial_testedbreakingload }}
+        {{ form.initial_testedbreakingload.errors }}
+    </div>
+
     <div class="form-group mb-3">
         {{ form.notes.label_tag }}
         {{ form.notes }}
     </div>
+
     <div class="form-check mb-3">
         <label class="form-check-label d-flex align-items-center">
             {{ form.status.label }}
+            <img src="{% static 'img/info_icon.png' %}"
+                 alt="Help"
+                 data-toggle="tooltip"
+                 data-placement="right"
+                 title="Active wires will appear when operators log cast events. Keep the list simpler for operators by unchecking wires that will not be used.">
             {{ form.status }}
         </label>
     </div>
+
     <div class="form-group mb-3">
         {{ form.ownershipstatus.label_tag }}
+        <img src="{% static 'img/info_icon.png' %}"
+             alt="Help"
+             data-toggle="tooltip"
+             data-placement="right"
+             title="Used to distinguish retired wires from actively owned wires.">
         {{ form.ownershipstatus }}
     </div>
+
     <div class="form-group mb-3">
         {{ form.factorofsafety.label_tag }}
+        <img src="{% static 'img/info_icon.png' %}"
+             alt="Help"
+             data-toggle="tooltip"
+             data-placement="right"
+             title="Used to calculate safe working tensions for a wire. May be changed from cruise to cruise as overboarding conditions change.">
         {{ form.factorofsafety }}
     </div>
 
     <input type="submit" value="Save" class="btn btn-primary">
 </form>
+
+<script>
+    $(document).ready(function () {
+        $('[data-toggle="tooltip"]').tooltip();
+    });
+</script>
+
 {% endblock content %}

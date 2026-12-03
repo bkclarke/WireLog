@@ -1,10 +1,13 @@
-﻿<!-- templates/wireedit.html -->
+
 {% extends "wwdb/base.html" %}
 {% load bootstrap4 %}
+{% load static %}
 {{ form.media }}
 
 {% block content %}
+
 <h1>Edit Wire</h1>
+
 <form action="" method="post">
     {% csrf_token %}
 
@@ -15,6 +18,10 @@
 
     <div class="form-group mb-3">
         {{ form.wirerope.label_tag }}
+        <small class="form-text text-muted">
+            Additional types of wire may be added by the user using the
+            <a href="{% url 'wireropedatalist' %}">wire data table</a>.
+        </small>
         {{ form.wirerope }}
     </div>
 
@@ -23,11 +30,20 @@
         {{ form.dateacquired }}
     </div>
 
+    <!-- Dry end tag + units -->
     <div class="form-group row align-items-end mb-3">
         <div class="col-md-6">
-            {{ form.dryendtag.label_tag }}
+            <label>
+                {{ form.dryendtag.label }}
+                <img src="{% static 'img/info_icon.png' %}"
+                     alt="Information"
+                     data-toggle="tooltip"
+                     data-placement="right"
+                     title="The inner tag of a wire may not start at 0. Enter the inner tag value at the dry end to accurately record where tension events occur.">
+            </label>
             {{ form.dryendtag }}
         </div>
+
         <div class="col-md-3">
             {{ form.dryendtag_units.label_tag }}
             {{ form.dryendtag_units }}
@@ -39,7 +55,52 @@
         {{ form.notes }}
     </div>
 
+    <div class="form-check mb-3">
+        <label class="form-check-label d-flex align-items-center">
+            {{ form.status.label }}
+
+            <img src="{% static 'img/info_icon.png' %}"
+                 alt="Information"
+                 data-toggle="tooltip"
+                 data-placement="right"
+                 title="Active wires will appear when operators log cast events. Keep the list simpler for operators by unchecking wires that will not be used.">
+
+            {{ form.status }}
+        </label>
+    </div>
+
+    <div class="form-group mb-3">
+        <label>
+            {{ form.ownershipstatus.label }}
+            <img src="{% static 'img/info_icon.png' %}"
+                 alt="Information"
+                 data-toggle="tooltip"
+                 data-placement="right"
+                 title="Used to distinguish retired wires from actively owned wires.">
+        </label>
+        {{ form.ownershipstatus }}
+    </div>
+
+    <div class="form-group mb-3">
+        <label>
+            {{ form.factorofsafety.label }}
+            <img src="{% static 'img/info_icon.png' %}"
+                 alt="Information"
+                 data-toggle="tooltip"
+                 data-placement="right"
+                 title="Used to calculate safe working tensions for a wire. May be changed from cruise to cruise as overboarding conditions change.">
+        </label>
+        {{ form.factorofsafety }}
+    </div>
 
     <input type="submit" value="Update" class="btn btn-primary">
+
 </form>
+
+<script>
+    $(document).ready(function () {
+        $('[data-toggle="tooltip"]').tooltip();
+    });
+</script>
+
 {% endblock content %}

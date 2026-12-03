@@ -10,6 +10,10 @@ django_stubs_ext.monkeypatch()
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+from dotenv import load_dotenv
+
+load_dotenv(BASE_DIR / ".env")
+
 # URL redirect user upon successful user login
 LOGIN_REDIRECT_URL = 'home'
 LOGOUT_REDIRECT_URL = 'home'
@@ -19,12 +23,12 @@ LOGOUT_REDIRECT_URL = 'home'
 # See https://docs.djangoproject.com/en/4.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-p!kqj*)xy^*j-(5yyefrh=2@ri+b9xtcqs)-4t$xyij3d76ylx'
+SECRET_KEY = os.getenv('DJANGO_SECRET_KEY')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.getenv('DJANGO_DEBUG', 'False').lower() == 'true'
 
-ALLOWED_HOSTS = ['*',]
+ALLOWED_HOSTS = os.getenv('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
 
 CSRF_TRUSTED_ORIGINS = ['http://192.168.2.5:8081','http://192.168.1.90:8081','http://localhost:8000','http://10.3.0.51',]
 CSRF_COOKIE_SECURE = False
@@ -57,9 +61,10 @@ BOOTSTRAP_DATEPICKER_PLUS = {
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
-    #'django.middleware.csrf.CsrfViewMiddleware',
+    'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
@@ -69,6 +74,7 @@ ROOT_URLCONF = 'wwdb_proj.urls'
 
 TEMPLATE_CONTEXT_PROCESSORS = (
     'context_processors.cast_context',
+    'context_processors.service_health_context',
 )
 
 TEMPLATES = [
@@ -83,6 +89,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'context_processors.cast_context',
+                'context_processors.service_health_context',
             ],
         },
     },
@@ -97,7 +104,7 @@ WSGI_APPLICATION = 'wwdb_proj.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'winchdb.db',
+        'NAME': BASE_DIR / 'persistent' / 'winchdb.db',
     }
 }
 
@@ -136,11 +143,14 @@ USE_TZ = False
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/4.0/howto/static-files/
 
-STATIC_URL = 'static/'
+STATIC_URL = '/static/'
 STATIC_ROOT = os.path.join(BASE_DIR, 'root')
 STATICFILES_DIRS =[
     os.path.join(BASE_DIR / 'static'),
     ]
+
+MEDIA_URL = '/media/'
+MEDIA_ROOT = BASE_DIR / 'persistent' / 'media'
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/4.0/ref/settings/#default-auto-field

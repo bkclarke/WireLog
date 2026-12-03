@@ -1,0 +1,601 @@
+import os
+import sys
+import socket
+import mysql.connector
+from datetime import datetime
+from dotenv import load_dotenv
+import time
+import json
+import tempfile
+import math
+
+# ============================================================
+# DJANGO SETUP
+# ============================================================
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+STATUS_FILE = os.path.join(BASE_DIR, "persistent", "logging_status.json")
+
+load_dotenv(os.path.join(BASE_DIR, ".env"))
+
+sys.path.insert(0, BASE_DIR)
+
+os.environ.setdefault(
+    "DJANGO_SETTINGS_MODULE",
+    "wwdb_proj.settings"
+)
+
+import django
+django.setup()
+
+from wwdb.models import UDPStream, Winch
+
+
+# ============================================================
+# MYSQL CONFIGURATION
+# ============================================================
+
+MYSQL_CONFIG = {
+    "host": os.getenv("MYSQL_HOST", "127.0.0.1"),
+    "user": os.getenv("MYSQL_USER","winch_logger"),
+    "password": os.environ["MYSQL_PASSWORD"],
+    "database": os.getenv("MYSQL_DATABASE","winch_data"),
+}
+
+
+# ============================================================
+# UDP STREAM CONFIGURATION
+# ============================================================
+
+import time
+
+CONFIG_RELOAD_INTERVAL = 5
+
+def load_udp_streams():
+    """Load the currently enabled UDP streams from Django."""
+    return list(
+        UDPStream.objects.filter(
+            enabled=True
+        ).select_related("winch")
+    )
+
+def load_winch_logging_settings():
+    """Load logging configuration for all winches."""
+    settings = {}
+
+    for winch in Winch.objects.all():
+        settings[winch.id] = {
+            "tension_threshold": winch.logging_tension_threshold,
+            "speed_threshold": winch.logging_speed_threshold,
+            "inactive_mode": winch.logging_inactive_mode,
+            "interval_minutes": winch.logging_interval_minutes,
+            "binning_enabled": winch.logging_binning_enabled,
+            "bin_seconds": winch.logging_bin_seconds,
+        }
+
+    return settings
+
+def get_winch_logging_state(winch_id):
+    """Return the shared processing state for a winch."""
+    if winch_id not in winch_logging_state:
+        winch_logging_state[winch_id] = {
+            "last_activity_tension": None,
+            "last_activity_speed": None,
+            "last_activity_time": None,
+            "last_periodic_log": None,
+            "bin_start": None,
+            "bin_best_record": None,
+            "bin_periodic": False,
+            "bin_pending_records": [],
+        }
+
+    return winch_logging_state[winch_id]
+
+def check_winch_activity(winch_id, tension, speed, now):
+    """
+    Determine whether a winch has become active.
+
+    Compare against the last activity reference, not the
+    immediately preceding UDP message.
+    """
+    settings = winch_logging_settings.get(winch_id, {})
+    state = get_winch_logging_state(winch_id)
+
+    tension_threshold = settings.get("tension_threshold", 0)
+    speed_threshold = settings.get("speed_threshold", 0)
+
+    last_tension = state["last_activity_tension"]
+    last_speed = state["last_activity_speed"]
+
+    # No reference exists yet: establish the initial baseline.
+    if last_tension is None or last_speed is None:
+        active = True
+
+    # Both thresholds are zero: activity detection is disabled.
+    elif tension_threshold == 0 and speed_threshold == 0:
+        active = True
+
+    else:
+        tension_changed = (
+            tension_threshold > 0
+            and abs(tension - last_tension) >= tension_threshold
+        )
+
+        speed_changed = (
+            speed_threshold > 0
+            and abs(speed - last_speed) >= speed_threshold
+        )
+
+        active = tension_changed or speed_changed
+
+    if active:
+        state["last_activity_tension"] = tension
+        state["last_activity_speed"] = speed
+        state["last_activity_time"] = now
+
+    return active
+
+def should_log_inactive(winch_id, now):
+    """Determine whether an inactive measurement should be logged."""
+    settings = winch_logging_settings.get(winch_id, {})
+    state = get_winch_logging_state(winch_id)
+
+    if settings.get("inactive_mode", "ignore") == "ignore":
+        return False
+
+    interval_seconds = settings.get("interval_minutes", 5) * 60
+    last_log = state["last_periodic_log"]
+
+    # Do not log immediately if no previous successful write exists.
+    if last_log is None:
+        return False
+
+    return now - last_log >= interval_seconds
+
+def add_record_to_bin(winch_id, record, now, periodic=False):
+    """
+    Add a measurement to the winch's current bin.
+    Completed bins are retained until successfully written.
+    """
+    settings = winch_logging_settings.get(winch_id, {})
+    state = get_winch_logging_state(winch_id)
+
+    bin_seconds = max(1, settings.get("bin_seconds", 1))
+
+    if state["bin_start"] is None:
+        state["bin_start"] = now
+        state["bin_best_record"] = record
+        state["bin_periodic"] = periodic
+        return
+
+    if now - state["bin_start"] >= bin_seconds:
+        state["bin_pending_records"].append(
+            (
+                state["bin_best_record"],
+                state["bin_periodic"],
+            )
+        )
+
+        state["bin_start"] = now
+        state["bin_best_record"] = record
+        state["bin_periodic"] = periodic
+        return
+
+    if record[4] > state["bin_best_record"][4]:
+        state["bin_best_record"] = record
+        state["bin_periodic"] = periodic
+
+def stream_key(stream):
+    """Identify a stream by its configured address and port."""
+    return (stream.listen_address, stream.port)
+
+
+def create_udp_socket(stream):
+    """Create and bind a nonblocking UDP socket."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind((stream.listen_address, stream.port))
+        sock.setblocking(False)
+        return sock
+    except OSError:
+        sock.close()
+        raise
+
+
+def sync_udp_sockets():
+    """
+    Reconcile running sockets with the enabled Django configuration.
+    Keep unchanged sockets open and retain old sockets if replacements fail.
+    """
+    global sockets
+    global winch_logging_settings
+
+    # Refresh per-winch logging settings.
+    winch_logging_settings = load_winch_logging_settings()
+
+    configured_streams = load_udp_streams()
+    desired = {
+        stream_key(stream): stream
+        for stream in configured_streams
+    }
+
+    existing = {
+        (item["listen_address"], item["port"]): item
+        for item in sockets
+    }
+
+    # Open sockets for new configurations before closing old ones.
+    # This avoids losing an existing listener if a new bind fails.
+    for key, stream in desired.items():
+        current = existing.get(key)
+
+        if current and current["winch_id"] == stream.winch_id:
+            continue
+
+        try:
+            sock = create_udp_socket(stream)
+        except OSError as error:
+            print(
+                f"Could not listen on {stream.listen_address}:"
+                f"{stream.port}: {error}"
+            )
+            continue
+
+        sockets.append({
+            "socket": sock,
+            "winch_id": stream.winch_id,
+            "listen_address": stream.listen_address,
+            "port": stream.port,
+ 	    "last_received": None,
+       	    "last_written": None,
+            "last_error": None,
+        })
+
+        print(
+            f"Now listening for winch {stream.winch_id} "
+            f"on {stream.listen_address}:{stream.port}"
+        )
+
+    # Remove obsolete sockets, but retain them if a replacement
+    # for the same address and port could not be opened.
+    desired_keys = set(desired)
+
+    for item in list(sockets):
+        key = (item["listen_address"], item["port"])
+        configured = desired.get(key)
+
+        if configured is None:
+            item["socket"].close()
+            sockets.remove(item)
+            print(f"Stopped listening on {key[0]}:{key[1]}")
+
+        elif configured.winch_id != item["winch_id"]:
+            # A replacement for this key was successfully opened
+            # if another socket for this key now has the new winch ID.
+            replacement_exists = any(
+                other is not item
+                and (other["listen_address"], other["port"]) == key
+                and other["winch_id"] == configured.winch_id
+                for other in sockets
+            )
+
+            if replacement_exists:
+                item["socket"].close()
+                sockets.remove(item)
+                print(f"Stopped old listener on {key[0]}:{key[1]}")
+
+    if not configured_streams:
+        print("No enabled UDP streams configured.")
+
+def write_status_file():
+    """Write current logger and per-stream status as JSON."""
+    status = {
+        "updated_at": datetime.now().isoformat(timespec="seconds"),
+        "streams": [
+            {
+                "winch_id": stream["winch_id"],
+                "listen_address": stream["listen_address"],
+                "port": stream["port"],
+                "listening": not stream["socket"]._closed,
+                "last_received": stream["last_received"],
+                "last_written": stream["last_written"],
+                "last_error": stream["last_error"],
+            }
+            for stream in sockets
+        ],
+    }
+
+    temp_file = STATUS_FILE + ".tmp"
+
+    with open(temp_file, "w", encoding="utf-8") as file:
+        json.dump(status, file, indent=2)
+
+    os.replace(temp_file, STATUS_FILE)
+
+# ============================================================
+# DATABASE
+# ============================================================
+
+db = None
+cursor = None
+
+
+def connect_to_mysql():
+    global db
+    global cursor
+
+    while True:
+
+        try:
+
+            db = mysql.connector.connect(
+                **MYSQL_CONFIG
+            )
+
+            cursor = db.cursor()
+
+            print("Connected to MySQL")
+
+            return
+
+        except mysql.connector.Error as error:
+
+            print(
+                f"MySQL connection failed: {error}"
+            )
+
+            print(
+                "Retrying in 5 seconds..."
+            )
+
+            import time
+            time.sleep(5)
+
+
+connect_to_mysql()
+
+def write_record_to_mysql(record):
+    """Write one measurement to MySQL and report success or failure."""
+    global db, cursor
+
+    sql = """
+        INSERT INTO winch_data
+        (winch_id, date_time, payout, speed, tension)
+        VALUES (%s, %s, %s, %s, %s)
+    """
+
+    for attempt in range(2):
+        try:
+            cursor.execute(sql, record)
+            db.commit()
+            return True
+
+        except mysql.connector.Error as error:
+            print(f"MySQL write error: {error}")
+
+            try:
+                db.close()
+            except Exception:
+                pass
+
+            db = None
+            cursor = None
+
+            print("Attempting to reconnect...")
+            connect_to_mysql()
+
+    print("Could not write measurement to MySQL.")
+    return False
+
+def flush_expired_bins(now):
+    """Write completed bins and flush expired current bins."""
+
+    for winch_id, state in list(winch_logging_state.items()):
+        settings = winch_logging_settings.get(winch_id, {})
+        bin_seconds = max(1, settings.get("bin_seconds", 1))
+
+        expired = (
+            state["bin_start"] is not None
+            and now - state["bin_start"] >= bin_seconds
+        )
+
+        binning_disabled = not settings.get("binning_enabled", False)
+
+        # Move the current bin into the pending queue when it expires
+        # or when binning has been disabled.
+        if (expired or binning_disabled) and state["bin_best_record"] is not None:
+            state["bin_pending_records"].append(
+                (
+                    state["bin_best_record"],
+                    state["bin_periodic"],
+                )
+            )
+
+            state["bin_start"] = None
+            state["bin_best_record"] = None
+            state["bin_periodic"] = False
+
+        # Process pending records in the order they were completed.
+        while state["bin_pending_records"]:
+            record, periodic = state["bin_pending_records"][0]
+
+            if not write_record_to_mysql(record):
+                for stream in sockets:
+                    if stream["winch_id"] == winch_id:
+                        stream["last_error"] = "MySQL write failed"
+
+                # Keep this record and the remaining queue for retry.
+                break
+
+            # Remove only after a successful database write.
+            state["bin_pending_records"].pop(0)
+
+            timestamp = datetime.now().isoformat(timespec="seconds")
+
+            for stream in sockets:
+                if stream["winch_id"] == winch_id:
+                    stream["last_written"] = timestamp
+                    stream["last_error"] = None
+      
+            # Reset the inactive logging interval after every successful write.
+            state["last_periodic_log"] = now
+
+# ============================================================
+# UDP SOCKETS
+# ============================================================
+
+sockets = []
+
+# Shared processing state for each winch.
+winch_logging_state = {}
+
+# Current logging settings for each winch.
+winch_logging_settings = {}
+
+# Load the initial configuration and open its sockets.
+sync_udp_sockets()
+
+# ============================================================
+# LISTEN LOOP
+# ============================================================
+
+print("UDP logger running...")
+
+last_config_reload = time.monotonic()
+last_status_write = 0
+
+while True:
+    now = time.monotonic()
+
+    if now - last_config_reload >= CONFIG_RELOAD_INTERVAL:
+        try:
+            sync_udp_sockets()
+        except Exception as error:
+            print(f"Configuration reload failed: {error}")
+
+        last_config_reload = now
+
+    for stream in sockets:
+
+        sock = stream["socket"]
+
+        try:
+            data, address = sock.recvfrom(4096)
+            stream["last_received"] = datetime.now().isoformat(timespec="seconds")
+
+        except BlockingIOError:
+
+            continue
+
+
+
+        try:
+            message = data.decode("utf-8").strip()
+            fields = message.split(",")
+
+            if len(fields) != 5:
+                print(f"Invalid message from {address}: {message}")
+                continue
+
+            winch_id = int(fields[0])
+
+            date_time = datetime.strptime(
+                fields[1],
+                "%Y-%m-%d %H:%M:%S"
+            )
+
+            payout = float(fields[2])
+            speed = float(fields[3])
+            tension = float(fields[4])
+
+            # Reject invalid numeric values.
+            if not all(math.isfinite(value) for value in
+                       (payout, speed, tension)):
+                print(f"Non-finite measurement from {address}: {message}")
+                continue
+
+            if winch_id != stream["winch_id"]:
+                print(
+                    f"Winch ID mismatch on port {stream['port']}: "
+                    f"received {winch_id}, expected {stream['winch_id']}"
+                )
+                continue
+
+            # Determine whether this measurement represents activity.
+            active = check_winch_activity(
+                winch_id, tension, speed, now
+            )
+
+            periodic = False
+
+            if not active:
+                if not should_log_inactive(winch_id, now):
+                    continue
+
+                periodic = True
+
+            record = (
+                winch_id,
+                date_time,
+                payout,
+                speed,
+                tension,
+            )
+
+            settings = winch_logging_settings.get(winch_id, {})
+
+            # Send eligible measurements to the binning system.
+            if settings.get("binning_enabled", False):
+                add_record_to_bin(
+                    winch_id,
+                    record,
+                    now,
+                    periodic=periodic
+                )
+
+                print(
+                    f"Queued winch {winch_id}: "
+                    f"payout={payout}, speed={speed}, tension={tension}"
+                )
+
+            else:
+                # Write immediately when binning is disabled.
+                if write_record_to_mysql(record):
+                    stream["last_written"] = datetime.now().isoformat(
+                        timespec="seconds"
+                    )
+                    stream["last_error"] = None
+
+                    # Reset the inactive logging interval after every successful write.
+                    get_winch_logging_state(winch_id)["last_periodic_log"] = now
+
+                    print(
+                        f"Logged winch {winch_id}: "
+                        f"payout={payout}, speed={speed}, tension={tension}"
+                    )
+                else:
+                    stream["last_error"] = "MySQL write failed"
+
+        except (ValueError, UnicodeDecodeError) as error:
+            print(
+                f"Invalid UDP data from {address}: {error}"
+            )
+
+    # Flush completed data bins, even when no UDP packets arrive.
+    try:
+        flush_expired_bins(now)
+    except Exception as error:
+        print(f"Error flushing data bins: {error}")
+
+    if now - last_status_write >= 1:
+        try:
+            write_status_file()
+        except OSError as error:
+            print(f"Could not write logger status file: {error}")
+
+        last_status_write = now
+
+    time.sleep(0.01)

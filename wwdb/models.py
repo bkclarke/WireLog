@@ -12,7 +12,7 @@ import pyodbc
 import pandas as pd
 import mysql.connector
 import logging
-
+import os
 
 
 logging.basicConfig(filename='debug.txt', level=logging.DEBUG, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -30,6 +30,7 @@ class Breaktest(models.Model):
     date = models.DateField(db_column='Date', blank=True, null=True, verbose_name='Date', validators=[MaxValueValidator(limit_value=date.today)])  
     testedbreakingload = models.IntegerField(db_column='TestedBreakingLoad', blank=True, null=True, verbose_name='Tested breaking load')  
     notes = models.TextField(db_column='Notes', blank=True, null=True, verbose_name='Notes', validators=[validate_commas])  
+    pdf_file = models.FileField(upload_to='breaktests/', blank=True, null=True, verbose_name='Breaktest PDF')
 
     class Meta:
         managed = True
@@ -325,58 +326,106 @@ class Cast(models.Model):
 
     def endcastcal(self):
         logging.debug("endcastcal() called for cast %s", self.pk)
-        winch = self.winch.name
+
         wetend = int(self.wet_end_tag) if self.wet_end_tag else None
         dryend = int(self.dry_end_tag) if self.dry_end_tag else None
 
         try:
             conn = mysql.connector.connect(
                 host='127.0.0.1',
-                user='root',
-                password='b1uz00!!2SQ',
+                user='winch_logger',
+                password=os.environ["MYSQL_PASSWORD"],
                 database='winch_data'
             )
 
-            startcal = str(self.startdate)
-            endcal = str(self.enddate)
+            startcal = self.startdate
+            endcal = self.enddate
+            winch_id = self.winch_id
+
+            query = """
+                SELECT date_time, payout, speed, tension
+                FROM winch_data
+                WHERE winch_id = %s
+                AND date_time BETWEEN %s AND %s
+            """
+
             df = pd.read_sql_query(
-                f"SELECT * FROM {winch} WHERE date_time BETWEEN '{startcal}' AND '{endcal}'",
-                conn
+                query,
+                conn,
+                params=(winch_id, startcal, endcal)
             )
 
             if not df.empty:
                 logging.debug("DataFrame shape: %s", df.shape)
 
-                castmaxtensiondf = df[df.tension_load_cell == df.tension_load_cell.max()]
-                castmaxtension = castmaxtensiondf['tension_load_cell'].max()
-                castmaxpayout = df['payout'].max()
-                castpayoutmaxtension = castmaxtensiondf['payout'].max()
-                casttimemaxtension = castmaxtensiondf['date_time'].max()
+                castmaxtensiondf = df[
+                    df["tension"] == df["tension"].max()
+                ]
+
+                castmaxtension = (
+                    castmaxtensiondf["tension"].max()
+                )
+
+                castmaxpayout = df["payout"].max()
+
+                castpayoutmaxtension = (
+                    castmaxtensiondf["payout"].max()
+                )
+
+                casttimemaxtension = (
+                    castmaxtensiondf["date_time"].max()
+                )
+
+                castmetermaxtension = None
 
                 if wetend is not None and dryend is not None:
                     if wetend > dryend:
-                        castmetermaxtension = wetend - int(castpayoutmaxtension)
+                        castmetermaxtension = (
+                            wetend - int(castpayoutmaxtension)
+                        )
                     else:
-                        castmetermaxtension = wetend + int(castpayoutmaxtension)
+                        castmetermaxtension = (
+                            wetend + int(castpayoutmaxtension)
+                        )
+
                 elif wetend is not None and dryend is None:
-                    castmetermaxtension = wetend - int(castpayoutmaxtension)
-                
-                if castmaxtension:
+                    castmetermaxtension = (
+                        wetend - int(castpayoutmaxtension)
+                    )
+
+                if castmaxtension is not None:
                     self.maxtension = castmaxtension
-                if castmaxpayout:
+
+                if castmaxpayout is not None:
                     self.maxpayout = castmaxpayout
-                if castpayoutmaxtension:
+
+                if castpayoutmaxtension is not None:
                     self.payoutmaxtension = castpayoutmaxtension
-                if casttimemaxtension:
+
+                if casttimemaxtension is not None:
                     self.timemaxtension = casttimemaxtension
-                if castmetermaxtension:
+
+                if castmetermaxtension is not None:
                     self.metermaxtension = castmetermaxtension
 
-                logging.debug("max tension is: %s", castmaxtension)
-                logging.debug("max payout is: %s", castmaxpayout)
+                logging.debug(
+                    "max tension is: %s",
+                    castmaxtension
+                )
+
+                logging.debug(
+                    "max payout is: %s",
+                    castmaxpayout
+                )
 
             else:
-                logging.warning("No data was found for the timeframe entered. Start: %s, End: %s", startcal, endcal)
+                logging.warning(
+                    "No data was found for the timeframe entered. "
+                    "Start: %s, End: %s",
+                    startcal,
+                    endcal
+                )
+
                 self.maxtension = None
                 self.maxpayout = None
                 self.payoutmaxtension = None
@@ -386,13 +435,19 @@ class Cast(models.Model):
             conn.close()
 
         except Exception as e:
-            logging.error("Unexpected error during endcastcal: %s", e, exc_info=True)   
+            logging.error(
+                "Unexpected error during endcastcal: %s",
+                e,
+                exc_info=True
+            )
 
             if self.wet_end_tag and self.dry_end_tag:
-                wetend=int(self.wet_end_tag)
-                self.wetendtag=wetend
-                dryend=int(self.dry_end_tag)
-                self.dryendtag=dryend
+                wetend = int(self.wet_end_tag)
+                self.wetendtag = wetend
+
+                dryend = int(self.dry_end_tag)
+                self.dryendtag = dryend
+
             return
 
     def startcast_get_datetime(self):
@@ -640,6 +695,44 @@ class Winch(models.Model):
     def __str__(self):
         return str(self.name)
 
+    # Logging configuration
+    LOGGING_INACTIVE_CHOICES = [
+        ('ignore', 'Ignore unchanged data'),
+        ('periodic', 'Log periodically'),
+    ]
+
+    logging_tension_threshold = models.FloatField(
+        default=0,
+        verbose_name='Minimum tension change (lbs)'
+    )
+
+    logging_speed_threshold = models.FloatField(
+        default=0,
+        verbose_name='Minimum payout speed change (m/min)'
+    )
+
+    logging_inactive_mode = models.CharField(
+        max_length=20,
+        choices=LOGGING_INACTIVE_CHOICES,
+        default='ignore',
+        verbose_name='Inactive logging behavior'
+    )
+
+    logging_interval_minutes = models.PositiveIntegerField(
+        default=5,
+        verbose_name='Inactive logging interval (minutes)'
+    )
+
+    logging_binning_enabled = models.BooleanField(
+        default=False,
+        verbose_name='Enable data binning'
+    )
+
+    logging_bin_seconds = models.PositiveIntegerField(
+        default=1,
+        verbose_name='Data bin duration (seconds)'
+    )
+
     @property
     def active_wire(self):
         if self.wirelocation_set:
@@ -651,6 +744,33 @@ class Winch(models.Model):
                     return lastwire
                 else:
                     return None
+
+class UDPStream(models.Model):
+    winch = models.ForeignKey(
+        'Winch',
+        on_delete=models.CASCADE,
+        related_name='udp_streams',
+        verbose_name='Winch'
+    )
+    listen_address = models.GenericIPAddressField(
+        default='0.0.0.0',
+        verbose_name='Listen address'
+    )
+    port = models.PositiveIntegerField(
+        verbose_name='UDP port'
+    )
+    enabled = models.BooleanField(
+        default=True,
+        verbose_name='Enabled'
+    )
+
+    class Meta:
+        ordering = ['winch', 'port']
+        verbose_name = 'UDP stream'
+        verbose_name_plural = 'UDP streams'
+
+    def __str__(self):
+        return f"{self.winch} - UDP {self.port}"
         
 
 class WinchOperator(models.Model):
@@ -688,7 +808,7 @@ class WireRopeData(models.Model):
         verbose_name_plural = 'WireRopeData'
 
     def __str__(self):
-        return str(self.name)
+        return f"{self.name or ''} - {self.manufacturer or ''}"
 
 class OwnershipStatus(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)    

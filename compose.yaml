@@ -1,0 +1,25 @@
+name: wirelog
+
+services:
+  web:
+    image: wire-logger-web:dev
+    build: .
+    command: gunicorn --bind 0.0.0.0:8000 wwdb_proj.wsgi:application
+    ports:
+      - "127.0.0.1:8001:8000"
+    volumes:
+      - ./:/app
+    env_file:
+      - .env
+    restart: unless-stopped
+
+  logger:
+    image: wire-logger-web:dev
+    build: .
+    command: python -u /app/listen_write.py
+    network_mode: host
+    volumes:
+      - ./:/app
+    env_file:
+      - .env
+    restart: unless-stopped

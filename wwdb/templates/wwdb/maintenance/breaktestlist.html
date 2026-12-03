@@ -17,6 +17,7 @@
             <th>Wire</th>
             <th>Tested Breaking Load</th>
             <th>Notes</th>
+            <th>Breaktest Report</th>
             <th>Delete</th>
         </tr>
     </thead>
@@ -29,6 +30,13 @@
         <td>{{ breaktest.wire }}</td>
         <td>{{ breaktest.testedbreakingload }}</td>
         <td>{{ breaktest.notes }}</td>
+        <td>
+            {% if breaktest.pdf_file %}
+            <a href="{{ breaktest.pdf_file.url }}" target="_blank">View PDF</a>
+            {% else %}
+                --
+            {% endif %}
+        </td>
         <td>
             <button type="button"
                     class="btn btn-danger btn-sm delete-button"

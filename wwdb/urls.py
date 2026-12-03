@@ -71,6 +71,11 @@ urlpatterns = [
     path('configuration/<int:wire_pk>/swttabledelete', views.swttabledelete, name='swttabledelete'),
     path('configuration/<int:wire_pk>/swttableedit', views.swttableedit, name='swttableedit'), 
     path('configuration/<int:wire_pk>/swttableeditsubmit', swttableeditsubmit, name='swttableeditsubmit'),
+    path('configuration/logging/', views.logging_configuration, name='logging_configuration'),
+    path('configuration/logging/add/', views.udpstream_add, name='udpstream_add'),
+    path('configuration/logging/winch/<int:winch_id>/save/', views.winch_logging_edit, name='winch_logging_edit'),
+    path('configuration/logging/<int:stream_id>/edit/', views.udpstream_edit, name='udpstream_edit'),
+    path('configuration/logging/<int:stream_id>/delete/', views.udpstream_delete, name='udpstream_delete'),
 
     #URLS related to inventories 
     path('inventories/wire/<int:pk>/wiredetail', WireDetail.as_view(), name='wiredetail'),
@@ -137,7 +142,7 @@ urlpatterns = [
     path('reports/castreport/', views.castreport, name='castreport'),
     path('reports/charts/', charts, name='charts'),
     path('reports/servicestatus/', views.servicestatus, name='servicestatus'),
+    path('system/logging-status/', views.logging_status, name='logging_status'),
     path('tests/test_plots/', views.test_plots, name='test_plots'),
-
     path('zoom-data', views.chart_data_zoom, name='chart_data_zoom'),
 ]

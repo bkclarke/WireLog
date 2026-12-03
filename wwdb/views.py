@@ -25,7 +25,8 @@ from reportlab.lib.enums import TA_LEFT
 from reportlab.platypus import Table, TableStyle, Paragraph
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 import io
-from datetime import datetime, timedelta, time as dt_time
+import csv
+from datetime import datetime, timedelta, time as dt_time, date
 from django.contrib.auth import logout
 import json
 import subprocess
@@ -36,6 +37,152 @@ from dateutil import parser
 import traceback
 from django.db import transaction
 from django.utils import timezone
+from django.contrib.auth.decorators import user_passes_test
+from django.conf import settings
+from django.contrib import messages
+from django.db import IntegrityError
+from django.http import HttpResponseForbidden
+from django.views.decorators.http import require_POST
+import traceback
+
+def winch_logging_edit(request, winch_id):
+    winch = get_object_or_404(Winch, pk=winch_id)
+
+    if request.method == 'POST':
+        form = WinchLoggingForm(request.POST, instance=winch)
+
+        if form.is_valid():
+            form.save()
+            return redirect('logging_configuration')
+
+        # Preserve the submitted form and its validation errors.
+        streams = UDPStream.objects.select_related('winch').all()
+        winches = Winch.objects.all()
+
+        winch_forms = [
+            {
+                'winch': item,
+                'form': form if item.pk == winch.pk
+                        else WinchLoggingForm(instance=item),
+            }
+            for item in winches
+        ]
+
+        return render(
+            request,
+            'wwdb/configuration/logging_configuration.html',
+            {
+                'streams': streams,
+                'form': UDPStreamForm(),
+                'winch_forms': winch_forms,
+            }
+        )
+
+    return redirect('logging_configuration')
+
+def logging_configuration(request):
+    streams = UDPStream.objects.select_related('winch').all()
+    winches = Winch.objects.all()
+
+    winch_forms = [
+        {
+            'winch': winch,
+            'form': WinchLoggingForm(instance=winch),
+        }
+        for winch in winches
+    ]
+
+    form = UDPStreamForm()
+
+    return render(
+        request,
+        'wwdb/configuration/logging_configuration.html',
+        {
+            'streams': streams,
+            'form': form,
+            'winch_forms': winch_forms,
+        }
+    )
+
+def udpstream_add(request):
+    if request.method == 'POST':
+        form = UDPStreamForm(request.POST)
+
+        if form.is_valid():
+            form.save()
+            return redirect('logging_configuration')
+    else:
+        form = UDPStreamForm()
+
+    streams = UDPStream.objects.select_related('winch').all()
+
+    winches = Winch.objects.all()
+    winch_forms = [
+        {
+            'winch': winch,
+            'form': WinchLoggingForm(instance=winch),
+        }
+        for winch in winches
+    ]
+
+    return render(
+        request,
+        'wwdb/configuration/logging_configuration.html',
+        {
+            'streams': streams,
+            'form': form,
+            'winch_forms':winch_forms,
+        }
+    )
+
+
+def udpstream_edit(request, stream_id):
+    stream = get_object_or_404(UDPStream, pk=stream_id)
+
+    if request.method == 'POST':
+        form = UDPStreamForm(request.POST, instance=stream)
+
+        if form.is_valid():
+            form.save()
+            return redirect('logging_configuration')
+    else:
+        form = UDPStreamForm(instance=stream)
+
+    streams = UDPStream.objects.select_related('winch').all()
+
+    winches = Winch.objects.all()
+    winch_forms = [
+        {
+            'winch': winch,
+            'form': WinchLoggingForm(instance=winch),
+        }
+        for winch in winches
+    ]
+
+    return render(
+        request,
+        'wwdb/configuration/logging_configuration.html',
+        {
+            'streams': streams,
+            'form': form,
+            'editing_stream': stream,
+            'winch_forms':winch_forms,
+        }
+    )
+
+
+def udpstream_delete(request, stream_id):
+    stream = get_object_or_404(UDPStream, pk=stream_id)
+
+    if request.method == 'POST':
+        stream.delete()
+        return redirect('logging_configuration')
+
+    return render(
+        request,
+        'wwdb/configuration/udpstream_confirm_delete.html',
+        {'stream': stream}
+    )
 
 
 def test_plots(request):
@@ -112,7 +259,7 @@ def chart_data_zoom(request):
             raise ValueError("Invalid winch ID")
 
         winch = Winch.objects.get(id=int(winch_id))
-        data_pts = get_data_from_external_db(start, end, winch.name)
+        data_pts = get_data_from_external_db(start, end, winch.id)
         data_pts = auto_bin_to_target(data_pts, max_points=max_points)
 
         data_t = [
@@ -123,7 +270,15 @@ def chart_data_zoom(request):
             {"date": dt.strftime("%Y-%m-%d %H:%M:%S"), "value": v["max_payout"]}
             for dt, v in data_pts
         ]
-        return JsonResponse({"tension": data_t, "payout": data_p})
+        data_s = [
+            {"date": dt.strftime("%Y-%m-%d %H:%M:%S"), "value": v["speed"]}
+            for dt, v in data_pts
+        ]
+        return JsonResponse({
+            "tension": data_t,
+            "payout": data_p,
+            "speed": data_s
+        })
 
     except Exception as e:
         traceback.print_exc()
@@ -136,35 +291,77 @@ def bin_data(data_points, *, bin_minutes: float) -> list:
         return []
 
     bin_delta = timedelta(minutes=bin_minutes)
-    binned    = []
+    binned = []
 
-    bin_start   = data_points[0][0]
-    bin_end     = bin_start + bin_delta
-    bin_tens    = []
+    bin_start = data_points[0][0]
+    bin_end = bin_start + bin_delta
+
+    bin_tens = []
     bin_payouts = []
+    bin_speeds = []
 
     for dt, vals in data_points:
-        while dt >= bin_end:                        # time to close the bin
-            if bin_tens:                           # avoid /0
-                avg_t = sum(t for t in bin_tens    if t is not None) / len(bin_tens)
-                avg_p = sum(p for p in bin_payouts if p is not None) / len(bin_payouts)
-            else:
-                avg_t = avg_p = None
+        while dt >= bin_end:
+            avg_t = (
+                sum(t for t in bin_tens if t is not None)
+                / len([t for t in bin_tens if t is not None])
+                if any(t is not None for t in bin_tens) else None
+            )
 
-            binned.append((bin_start, {'max_tension': avg_t, 'max_payout': avg_p}))
-            bin_start   = bin_end
-            bin_end     = bin_start + bin_delta
-            bin_tens    = []
+            avg_p = (
+                sum(p for p in bin_payouts if p is not None)
+                / len([p for p in bin_payouts if p is not None])
+                if any(p is not None for p in bin_payouts) else None
+            )
+
+            avg_s = (
+                sum(s for s in bin_speeds if s is not None)
+                / len([s for s in bin_speeds if s is not None])
+                if any(s is not None for s in bin_speeds) else None
+            )
+
+            binned.append((bin_start, {
+                'max_tension': avg_t,
+                'max_payout': avg_p,
+                'speed': avg_s
+            }))
+
+            bin_start = bin_end
+            bin_end = bin_start + bin_delta
+
+            bin_tens = []
             bin_payouts = []
+            bin_speeds = []
 
         bin_tens.append(vals['max_tension'])
         bin_payouts.append(vals['max_payout'])
+        bin_speeds.append(vals['speed'])
 
-    # final partially filled bin
+    # Final partially filled bin
     if bin_tens:
-        avg_t = sum(t for t in bin_tens    if t is not None) / len(bin_tens)
-        avg_p = sum(p for p in bin_payouts if p is not None) / len(bin_payouts)
-        binned.append((bin_start, {'max_tension': avg_t, 'max_payout': avg_p}))
+        avg_t = (
+            sum(t for t in bin_tens if t is not None)
+            / len([t for t in bin_tens if t is not None])
+            if any(t is not None for t in bin_tens) else None
+        )
+
+        avg_p = (
+            sum(p for p in bin_payouts if p is not None)
+            / len([p for p in bin_payouts if p is not None])
+            if any(p is not None for p in bin_payouts) else None
+        )
+
+        avg_s = (
+            sum(s for s in bin_speeds if s is not None)
+            / len([s for s in bin_speeds if s is not None])
+            if any(s is not None for s in bin_speeds) else None
+        )
+
+        binned.append((bin_start, {
+            'max_tension': avg_t,
+            'max_payout': avg_p,
+            'speed': avg_s
+        }))
 
     return binned
 
@@ -190,30 +387,42 @@ def auto_bin_to_target(data_points, max_points=MAX_POINTS):
 
     return binned
 
-def get_data_from_external_db(start_date, end_date, winch_table):
+def get_data_from_external_db(start_date, end_date, winch_id):
     try:
         conn = mysql.connector.connect(
             host='127.0.0.1',
-            user='root',
-            password='b1uz00!!2SQ',
+            user='winch_logger',
+            password='user_pass',
             database='winch_data',
             connection_timeout=5,
         )
         cursor = conn.cursor()
 
-        query = f"""
-            SELECT date_time, tension_load_cell, payout
-            FROM {winch_table}
-            WHERE date_time BETWEEN %s AND %s
+        query = """
+            SELECT date_time, tension, payout, speed
+            FROM winch_data
+            WHERE winch_id = %s
+              AND date_time BETWEEN %s AND %s
             ORDER BY date_time
         """
-        cursor.execute(query, (start_date, end_date))
+
+        cursor.execute(query, (winch_id, start_date, end_date))
         rows = cursor.fetchall()
 
         cursor.close()
         conn.close()
 
-        return [(row[0], {'max_tension': row[1], 'max_payout': row[2]}) for row in rows]
+        return [
+            (
+                row[0],
+                {
+                    'max_tension': row[1],
+                    'max_payout': row[2],
+                    'speed': row[3]
+                }
+            )
+            for row in rows
+        ]
 
     except Exception as e:
         print(f"Error fetching data: {e}")
@@ -227,64 +436,103 @@ def charts(request):
     start_date_str = request.GET.get('start_date')
     end_date_str = request.GET.get('end_date')
     winch_id = request.GET.get("winch")
-    if not winch_id:
-        winch = Winch.objects.last()     # fallback to any winch you like
-    else:
-        winch = Winch.objects.get(id=int(winch_id))
 
-    # Validate input and limit date range
+    # Get the selected winch, or use the last winch if none was specified
+    try:
+        winch = (
+            Winch.objects.get(id=int(winch_id))
+            if winch_id
+            else Winch.objects.last()
+        )
+    except (Winch.DoesNotExist, ValueError, TypeError):
+        winch = Winch.objects.last()
+
+    # Determine the requested date/time range
     try:
         if start_date_str and end_date_str:
-            start_date = datetime.strptime(start_date_str, '%Y-%m-%d')
-            end_date = datetime.strptime(end_date_str, '%Y-%m-%d')
+            start_date = datetime.strptime(
+                start_date_str,
+                '%Y-%m-%dT%H:%M:%S'
+            )
+            end_date = datetime.strptime(
+                end_date_str,
+                '%Y-%m-%dT%H:%M:%S'
+            )
 
-            if (end_date - start_date).days > MAX_DAYS:
-                error_message = f"Please select a date range of {MAX_DAYS} days or less."
+            # Make sure the end is after the start
+            if end_date <= start_date:
+                end_date = start_date + timedelta(days=1)
 
-            # Include full day
-            end_date = end_date + timedelta(days=1)
+            # Enforce the maximum date range
+            if (end_date - start_date) > timedelta(days=MAX_DAYS):
+                error_message = (
+                    f"Please select a date range of {MAX_DAYS} days or less."
+                )
+                end_date = start_date + timedelta(days=MAX_DAYS)
+
         else:
+            # Default to the previous 24 hours
             end_date = datetime.utcnow()
             start_date = end_date - timedelta(days=1)
-            end_date = end_date + timedelta(days=1)
 
     except ValueError:
         error_message = "Invalid date format."
-
-
-
-    # Validate winch selection
-    try:
-        winch = Winch.objects.get(id=winch_id) if winch_id else Winch.objects.last()
-    except Winch.DoesNotExist:
-        winch = Winch.objects.last()
+        end_date = datetime.utcnow()
+        start_date = end_date - timedelta(days=1)
 
     data_tension = []
     data_payout = []
+    data_speed = []
 
-    if not error_message:
-        data_points = get_data_from_external_db(start_date, end_date, winch.name)
+    # Get chart data
+    if not error_message and winch:
+        data_points = get_data_from_external_db(
+            start_date,
+            end_date,
+            winch.id
+        )
 
         if data_points == 'timeout':
-            error_message = "Data processing timed out. Please select a smaller date range."
+            error_message = (
+                "Data processing timed out. "
+                "Please select a smaller date range."
+            )
             db_connected = False
             data_points = []
+
         elif data_points is None:
             db_connected = False
             data_points = []
 
-        data_points = auto_bin_to_target(data_points, MAX_POINTS)
+        # Reduce the number of points sent to the browser
+        data_points = auto_bin_to_target(
+            data_points,
+            MAX_POINTS
+        )
 
         for dt, vals in data_points:
-            data_tension.append({'date': dt.strftime('%Y-%m-%d %H:%M:%S'), 'value': vals['max_tension']})
-            data_payout.append({'date': dt.strftime('%Y-%m-%d %H:%M:%S'), 'value': vals['max_payout']})
+            data_tension.append({
+                'date': dt.strftime('%Y-%m-%d %H:%M:%S'),
+                'value': vals['max_tension']
+            })
+
+            data_payout.append({
+                'date': dt.strftime('%Y-%m-%d %H:%M:%S'),
+                'value': vals['max_payout']
+            })
+ 
+            data_speed.append({
+                'date': dt.strftime('%Y-%m-%d %H:%M:%S'),
+                'value': vals['speed']
+            })
 
     data_json_tension = json.dumps(data_tension)
     data_json_payout = json.dumps(data_payout)
+    data_json_speed = json.dumps(data_speed)
 
     form = DataFilterForm(initial={
-        'start_date': start_date.date() if start_date else None,
-        'end_date': (end_date - timedelta(days=1)).date() if end_date else None,
+        'start_date': start_date.date(),
+        'end_date': end_date.date(),
         'winch': winch,
     })
 
@@ -292,11 +540,26 @@ def charts(request):
         'form': form,
         'data_json_tension': data_json_tension,
         'data_json_payout': data_json_payout,
+        'data_json_speed': data_json_speed,
         'db_connected': db_connected,
         'no_db_connection': not db_connected,
+        'start_date': start_date.strftime(
+            '%Y-%m-%dT%H:%M:%S'
+        ),
+        'end_date': end_date.strftime(
+            '%Y-%m-%dT%H:%M:%S'
+        ),
+        'max_days': MAX_DAYS,
+        'max_points': MAX_POINTS,
+        'winch': winch,
+        'error_message': error_message,
     }
 
-    return render(request, 'wwdb/reports/charts.html', context)
+    return render(
+        request,
+        'wwdb/reports/charts.html',
+        context
+    )
 
 
 def custom_logout(request):
@@ -695,186 +958,133 @@ def cast_table_csv(request):
     return response
 
 
+def build_cruise_report(pk):
+
+    cruise = get_object_or_404(Cruise, pk=pk)
+
+    casts = Cast.objects.filter(
+        startdate__range=[cruise.startdate, cruise.enddate]
+    ).order_by("startdate")
+
+    # Group casts by active winch.
+    casts_by_winch = {}
+
+    for c in casts:
+        winch = c.active_winch
+
+        if winch not in casts_by_winch:
+            casts_by_winch[winch] = []
+
+        casts_by_winch[winch].append(c)
+
+    # Build the summary for each winch.
+    winch_reports = []
+
+    for winch, winch_casts in casts_by_winch.items():
+
+        tensions = [
+            c.maxtension for c in winch_casts
+            if c.maxtension is not None
+        ]
+
+        payouts = [
+            c.maxpayout for c in winch_casts
+            if c.maxpayout is not None
+        ]
+
+        winch_reports.append({
+            "winch": winch,
+            "cast_count": len(winch_casts),
+            "max_tension": max(tensions) if tensions else None,
+            "max_payout": max(payouts) if payouts else None,
+        })
+
+    return cruise, casts, winch_reports
 
 
 def cruisereport(request, pk):
-    
-    #cruise object and casts by cruise daterange
-    cruise=Cruise.objects.filter(id=pk)
-    cruise_object=cruise.last()
-    startdate=cruise_object.startdate
-    enddate=cruise_object.enddate
-    cast = Cast.objects.filter(startdate__range=[startdate, enddate])
 
-    #create dictionary of active winch keys and cast object list values
-    cast_by_winch = {}
-    for c in cast:
-        if c.active_winch not in cast_by_winch:
-            cast_by_winch[c.active_winch] = []
-
-        cast_by_winch[c.active_winch].append(c)
-        
-    #create dictionary of active winch keys and integer value of casts completed values
-    cast_by_winch_count = {}
-    for c in cast_by_winch:
-        cast_by_winch_count[c]=len(cast_by_winch[c])
-
-    #create dictionary of active winch keys and maxtension list values of casts completed
-    tension_by_winch = {}
-    for c in cast:
-        if c.active_winch not in tension_by_winch:
-            tension_by_winch[c.active_winch] = []
-        tension_by_winch[c.active_winch].append(c.maxtension)
-
-    # filter none values from key value lists
-    for t in tension_by_winch:
-        tension_by_winch[t]=list(filter(lambda item: item is not None,tension_by_winch[t]))
-
-    #Create dictionary of active winch keys and max tension per winch values
-    maxtension_by_winch={}
-    for t in tension_by_winch:
-        if tension_by_winch[t]:
-            maxtension_by_winch[t]=max(tension_by_winch[t])
-        else:
-            maxtension_by_winch[t]='None'
-
-    #create dictionary of active winch keys and max payout list values of casts completed
-    payout_by_winch = {}
-    for c in cast:
-        if c.active_winch not in payout_by_winch:
-            payout_by_winch[c.active_winch] = []
-        payout_by_winch[c.active_winch].append(c.maxpayout)
-
-    #Create dictionary of active winch keys and max payout per winch values
-    for t in payout_by_winch:
-        payout_by_winch[t]=list(filter(lambda item: item is not None,payout_by_winch[t]))
-
-    #Create dictionary of active winch keys and max payout per winch values
-    maxpayout_by_winch={}
-    for t in payout_by_winch:
-        if payout_by_winch[t]:
-            maxpayout_by_winch[t]=max(payout_by_winch[t])
-        else:
-            maxpayout_by_winch[t]='None'
+    cruise, cast, winch_reports = build_cruise_report(pk)
 
     context = {
         "cruise": cruise,
         "cast": cast,
-        "cast_by_winch_count": cast_by_winch_count,
-        "maxtension_by_winch":maxtension_by_winch,
-        "maxpayout_by_winch":maxpayout_by_winch,
+        "winch_reports": winch_reports,
     }
 
-    return render(request, "wwdb/reports/cruisereport.html", context)
+    return render(
+        request,
+        "wwdb/reports/cruisereport.html",
+        context
+    )
 
 def cruise_report_file(request, pk):
 
-    #cruise object and casts by cruise daterange
-    cruise=Cruise.objects.filter(id=pk)
-    cruise_object=cruise.last()
-    startdate=cruise_object.startdate
-    enddate=cruise_object.enddate
-    cast = Cast.objects.filter(startdate__range=[startdate, enddate])
-    cruisenumber=cruise_object.number
+    cruise, casts, winch_reports = build_cruise_report(pk)
 
-    response = HttpResponse(content_type="text/plain")
-    response['Content-Disposition']='attachement; filename=cruise_report_' + str(cruisenumber) + '.txt'
+    response = HttpResponse(content_type="text/csv")
+    response['Content-Disposition'] = (
+        f'attachment; filename="cruise_report_{cruise.number}.csv"'
+    )
 
-    #cruise object and casts by cruise daterange
-    cruise=Cruise.objects.filter(id=pk)
-    cruise_object=cruise.last()
-    startdate=cruise_object.startdate
-    enddate=cruise_object.enddate
-    cast = Cast.objects.filter(startdate__range=[startdate, enddate])
+    # Cruise information
+    response.write(f'#{cruise.number}\n')
+    response.write(f'#Start date: {cruise.startdate}\n')
+    response.write(f'#End date: {cruise.enddate}\n')
 
-    #create dictionary of active winch keys and cast object list values
-    cast_by_winch = {}
-    for c in cast:
-        if c.active_winch not in cast_by_winch:
-            cast_by_winch[c.active_winch] = []
+    # Winch summary
+    response.write('#\n# Winch Report\n#\n')
 
-        cast_by_winch[c.active_winch].append(c)
-        
-    #create dictionary of active winch keys and integer value of casts completed values
-    cast_by_winch_count = {}
-    for c in cast_by_winch:
-        cast_by_winch_count[c]=len(cast_by_winch[c])
+    for report in winch_reports:
 
-    #create dictionary of active winch keys and maxtension list values of casts completed
-    tension_by_winch = {}
-    for c in cast:
-        if c.active_winch not in tension_by_winch:
-            tension_by_winch[c.active_winch] = []
-        tension_by_winch[c.active_winch].append(c.maxtension)
+        response.write(f'#{report["winch"]}\n')
+        response.write(f'#  Cast count: {report["cast_count"]}\n')
+        response.write(
+            f'#  Max tension: {report["max_tension"]}\n'
+        )
+        response.write(
+            f'#  Max payout: {report["max_payout"]}\n'
+        )
+        response.write('#\n')
 
-    # filter none values from key value lists
-    for t in tension_by_winch:
-        tension_by_winch[t]=list(filter(lambda item: item is not None,tension_by_winch[t]))
+    # Individual cast data
+    writer = csv.writer(response)
 
-    #Create dictionary of active winch keys and max tension per winch values
-    maxtension_by_winch={}
-    for t in tension_by_winch:
-        if tension_by_winch[t]:
-            maxtension_by_winch[t]=max(tension_by_winch[t])
-        else:
-            maxtension_by_winch[t]='None'
+    writer.writerow([
+        'starttime',
+        'endtime',
+        'winch',
+        'deploymenttype',
+        'startoperator',
+        'endoperator',
+        'maxtension',
+        'maxpayout',
+        'payoutmaxtension',
+        'metermaxtension',
+        'timemaxtension',
+        'wetendtag',
+        'dryendtag',
+        'notes'
+    ])
 
-    #create dictionary of active winch keys and max payout list values of casts completed
-    payout_by_winch = {}
-    for c in cast:
-        if c.active_winch not in payout_by_winch:
-            payout_by_winch[c.active_winch] = []
-        payout_by_winch[c.active_winch].append(c.maxpayout)
+    for c in casts:
 
-    #Create dictionary of active winch keys and max payout per winch values
-    for t in payout_by_winch:
-        payout_by_winch[t]=list(filter(lambda item: item is not None,payout_by_winch[t]))
-
-    #Create dictionary of active winch keys and max payout per winch values
-    maxpayout_by_winch={}
-    for t in payout_by_winch:
-        if payout_by_winch[t]:
-            maxpayout_by_winch[t]=max(payout_by_winch[t])
-        else:
-            maxpayout_by_winch[t]='None'
-
-    #append data to list, write to file
-    lines = []
-    lines.append('#' + cruise_object.number)
-
-    lines.append('\n#Start date:' + str(startdate))
-    lines.append('\n#End Date:' + str(enddate))
-
-    lines.append('\n#\n#')
-
-    for t in maxtension_by_winch:
-        lines.append('\n#' + str(t) + ' Max tension: ' + str(maxtension_by_winch[t]))
-
-    lines.append('\n#\n#')
-
-    for t in maxpayout_by_winch:
-        lines.append('\n#' + str(t) + ' Max payout: ' + str(maxpayout_by_winch[t]))
-
-    lines.append('\n#\nstarttime, endtime, winch, deploymenttype, startoperator, endoperator, maxtension, maxpayout, payoutmaxtension, metermaxtension, timemaxtension, wetendtag, dryendtag, notes')
-
-    for c in cast:
-            lines.append('\n' + str(c.startdate) + ',' 
-            +  str(c.enddate) + ',' 
-            +  str(c.active_winch) + ',' 
-            +  str(c.deploymenttype) + ',' 
-            +  str(c.startoperator) + ',' 
-            +  str(c.endoperator) + ',' 
-            +  str(c.maxtension) + ',' 
-            +  str(c.maxpayout) + ',' 
-            +  str(c.payoutmaxtension) + ',' 
-            +  str(c.metermaxtension) + ',' 
-            +  str(c.timemaxtension) + ','
-            +  str(c.wetendtag) + ',' 
-            +  str(c.dryendtag) + ',' 
-            +  str(c.notes) + ',' )
-
-
-    response.writelines(lines)
+        writer.writerow([
+            c.startdate,
+            c.enddate,
+            c.active_winch,
+            c.deploymenttype,
+            c.startoperator,
+            c.endoperator,
+            c.maxtension,
+            c.maxpayout,
+            c.payoutmaxtension,
+            c.metermaxtension,
+            c.timemaxtension,
+            c.wetendtag,
+            c.dryendtag,
+            c.notes
+        ])
 
     return response
 
@@ -1125,10 +1335,38 @@ def locationedit(request, id):
     context["form"] = form
     return render(request, "wwdb/inventories/locationedit.html", context)
 
+@require_POST
 def locationdelete(request, id):
-    location = Location.objects.get(pk=id)
-    location.delete()
-    return HttpResponse()
+
+    # Only administrators can delete locations
+    if not request.user.is_authenticated or not request.user.is_superuser:
+        return HttpResponseForbidden(
+            "You must be logged in as an admin to delete locations."
+        )
+
+    location = get_object_or_404(Location, pk=id)
+
+    # Check whether this location is being used by a wire location record
+    if WireLocation.objects.filter(location=location).exists():
+        messages.error(
+            request,
+            f"Cannot delete '{location}': it is associated with wire location records."
+        )
+        return redirect('locationlist')
+
+    # Attempt deletion, with a safeguard for other database relationships
+    try:
+        with transaction.atomic():
+            location.delete()
+    except IntegrityError:
+        messages.error(
+            request,
+            f"Cannot delete '{location}': it is referenced by other database records."
+        )
+    else:
+        messages.success(request, f"Location '{location}' was deleted.")
+
+    return redirect('locationlist')
 
 def wirelist(request):
     wires_in_use = Wire.objects.filter(status=True)
@@ -1253,20 +1491,65 @@ def wireedit(request, id):
     return render(request, "wwdb/inventories/wireedit.html", context)
 
 def wireadd(request):
-    context ={}
-    form = WireAddForm(request.POST or None)
     if request.method == "POST":
         form = WireAddForm(request.POST, request.FILES)
+
         if form.is_valid():
-            form.save()
+            try:
+                with transaction.atomic():
+                    # Save the new wire
+                    wire = form.save()
+
+                    # Create its initial location history record
+                    WireLocation.objects.create(
+                        date=date.today(),
+                        enteredby=request.user if request.user.is_authenticated else None,
+                        wireid=wire,
+                        winch=form.cleaned_data.get('winch'),
+                        location=form.cleaned_data['location'],
+                        notes=''
+                    )
+
+                    # Create the initial cutback/retermination record
+                    wetendtag = round(form.cleaned_data['wetendtag'])
+
+                    cutback = CutbackRetermination(
+                        wire=wire,
+                        wetendtag=wetendtag,
+                        dryendtag=wire.dryendtag,
+                        date=date.today(),
+                        notes='Initial wire setup'
+                    )
+
+                    cutback.submit_length()
+                    cutback.save()
+
+                    # Create initial breaktest record if a value was entered
+                    testedbreakingload = form.cleaned_data.get(
+                        'initial_testedbreakingload'
+                    )
+
+                    if testedbreakingload is not None:
+                        Breaktest.objects.create(
+                            wire=wire,
+                            date=date.today(),
+                            testedbreakingload=testedbreakingload,
+                            notes='Initial wire setup'
+                        )
+
+            except Exception:
+                print("ERROR WHILE ADDING WIRE:")
+                traceback.print_exc()
+                raise
+
             return HttpResponseRedirect('/wwdb/inventories/wirelist')
+
     else:
-        form = WireAddForm 
-        if 'submitted' in request.GET:
-            submitted = True
-            return render(request, 'wwdb/inventories/wireadd.html', {'form':form, 'submitted':submitted, 'id':id})
- 
-    context['form']= form
+        form = WireAddForm()
+
+    context = {
+        'form': form
+    }
 
     return render(request, "wwdb/inventories/wireadd.html", context)
 
@@ -1852,7 +2135,7 @@ def breaktestedit(request, id):
     obj = get_object_or_404(Breaktest, id = id)
 
     if request.method == 'POST':
-        form = BreaktestEditForm(request.POST, instance = obj)
+        form = BreaktestEditForm(request.POST, request.FILES, instance = obj)
         if form.is_valid():
             form.save()
             breaktestid=Breaktest.objects.get(id=id)
@@ -2093,36 +2376,230 @@ def check_service_status(service_name):
     except Exception:
         return False
 
+
 def get_service_logs(service_name):
+    """Get recent logs when the required host command is available."""
     try:
-        # Get the last 50 lines of logs for the given service
         result = subprocess.run(
             ['journalctl', '-u', service_name, '--no-pager', '-n', '50'],
             capture_output=True,
             text=True,
-            check=True
+            check=True,
+            timeout=5,
         )
-        return result.stdout
-    except subprocess.CalledProcessError:
-        return "Error fetching logs."
+        return result.stdout or "No recent logs available."
 
+    except FileNotFoundError:
+        return (
+            "System logs are not available from the web container. "
+            "Use the Ubuntu terminal to inspect host service logs."
+        )
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        return f"Error fetching service logs: {error}"
+
+
+def check_docker_logger_status():
+    """Check whether the Docker logger is updating its status file."""
+    status_file = settings.BASE_DIR / 'persistent' / 'logging_status.json'
+
+    try:
+        with open(status_file, 'r', encoding='utf-8') as file:
+            logger_status = json.load(file)
+
+        updated_at = logger_status.get('updated_at')
+        if not updated_at:
+            return False
+
+        status_time = datetime.fromisoformat(updated_at)
+        current_time = datetime.now(status_time.tzinfo)
+        age_seconds = (current_time - status_time).total_seconds()
+
+        # The logger updates this file every second.
+        return 0 <= age_seconds <= 10
+
+    except (OSError, json.JSONDecodeError, ValueError, TypeError):
+        return False
+
+def get_recent_logger_logs():
+    """Return recent logs from the Docker logger container."""
+    try:
+        result = subprocess.run(
+            [
+                'docker', 'logs',
+                '--since', '10m',
+                '--tail', '100',
+                'wirelog-logger-1',
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=5,
+        )
+        return (
+            (result.stdout + result.stderr).strip()
+            or "No logger activity in the last 10 minutes."
+        )
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        return f"Unable to retrieve recent Docker logger logs: {error}"
+
+
+
+@user_passes_test(lambda user: user.is_superuser)
 def servicestatus(request):
-    services = ['mysql', 'nginx', 'gunicorn', 'listen_write.service']  # Add your service names here
     service_data = []
 
-    for service_name in services:
-        is_active = check_service_status(service_name)
-        service_logs = get_service_logs(service_name)
+    # Read host service statuses and collected logs.
+    host_status_file = settings.BASE_DIR / 'persistent' / 'host_service_status.json'
+
+    try:
+        with open(host_status_file, 'r', encoding='utf-8') as file:
+            status_data = json.load(file)
+
+        host_status = status_data.get('services', {})
+        logs = status_data.get('logs', {})
+
+    except (OSError, json.JSONDecodeError):
+        host_status = {}
+        logs = {}
+
+    # Host services and Docker web container.
+    for service_name in ['mysql', 'nginx', 'gunicorn']:
+        is_active = host_status.get(service_name, False)
+
         service_data.append({
             'name': service_name,
             'is_active': is_active,
-            'logs': service_logs,
+            'logs': logs.get(service_name, 'No logs available.'),
         })
+
+    # Docker UDP logger.
+    logger_active = check_docker_logger_status()
+
+    service_data.append({
+        'name': 'Docker logger',
+        'is_active': logger_active,
+        'logs': logs.get('docker_logger', 'No logs available.'),
+    })
 
     context = {
         'service_data': service_data,
     }
+
     return render(request, 'wwdb/reports/servicestatus.html', context)
+
+@user_passes_test(lambda user: user.is_superuser)
+def logging_status(request):
+    logger_service = 'docker logger'
+
+    status_file = settings.BASE_DIR / 'persistent' / 'logging_status.json'
+    service_logs = 'Logger status is read from logging_status.json.'
+
+    is_active=False
+
+    streams = UDPStream.objects.select_related('winch').order_by(
+        'winch__name', 'port'
+    )
+
+    # Read live status reported by the UDP logger.
+    logger_status = {
+        'updated_at': None,
+        'streams': [],
+        'error': None,
+    }
+
+    try:
+        with open(status_file, 'r', encoding='utf-8') as file:
+            logger_status = json.load(file)
+            logger_status['error'] = None
+
+        updated_at = logger_status.get('updated_at')
+        status_is_fresh = False
+
+        if updated_at:
+            try:
+                status_time = datetime.fromisoformat(updated_at)
+                current_time = datetime.now(status_time.tzinfo)
+                age_seconds = (current_time - status_time).total_seconds()
+                status_is_fresh = 0 <= age_seconds <= 30
+            except (ValueError, TypeError):
+                status_is_fresh = False
+
+        streams_are_listening = bool(logger_status.get('streams')) and all(
+            stream.get('listening', False)
+            for stream in logger_status.get('streams', [])
+        )
+
+        is_active = status_is_fresh and streams_are_listening
+
+    except (OSError, json.JSONDecodeError) as error:
+        logger_status['error'] = str(error)
+        is_active = False
+
+    # Match runtime status to each configured UDP stream.
+    runtime_by_port = {
+        (item.get('winch_id'), item.get('port')): item
+        for item in logger_status.get('streams', [])
+    }
+    
+    stream_statuses = []
+    for stream in streams:
+        runtime = runtime_by_port.get((stream.winch_id, stream.port), {})
+        
+        last_received = runtime.get('last_received')
+
+        if last_received:
+            try:
+                received_at = datetime.fromisoformat(last_received)
+                current_time = timezone.now()
+
+                if timezone.is_naive(received_at):
+                    received_at = received_at.replace(
+                        tzinfo=current_time.tzinfo
+                    )
+
+                age_seconds = max(
+                    0,
+                    int((current_time - received_at).total_seconds())
+                )
+
+                if age_seconds < 60:
+                    packet_age = f"{age_seconds} seconds ago"
+                elif age_seconds < 3600:
+                    packet_age = f"{age_seconds // 60} minutes ago"
+                else:
+                    packet_age = f"{age_seconds // 3600} hours ago"
+
+            except (ValueError, TypeError):
+                packet_age = "Timestamp unavailable"
+        else:
+            packet_age = "Never received"
+
+
+        stream_statuses.append({
+            'stream': stream,
+            'runtime': runtime,
+            'packet_age': packet_age,
+        })
+
+
+    context = {
+        'logger_service': logger_service,
+        'is_active': is_active,
+        'service_logs': service_logs,
+        'streams': streams,
+        'stream_statuses': stream_statuses,
+        'logger_status': logger_status,
+    }
+
+    return render(
+        request,
+        'wwdb/system/logging_status.html',
+        context
+    )
+
+
+
+
 """
 import win32serviceutil
 

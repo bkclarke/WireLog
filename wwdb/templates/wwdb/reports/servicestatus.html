@@ -39,20 +39,34 @@
             background-color: red;
         }
 
-        .log-wrapper {
-            max-width: 600px; /* Set a maximum width for the log box */
-            overflow-x: auto; /* Enable horizontal scrolling if needed */
-            margin-bottom: 10px; /* Space between the log box and table row */
-        }
+    .log-wrapper {
+        width: 100%;
+        max-width: 700px;
+        margin-bottom: 5px;
+    }
 
-        .log-box {
-            height: 150px; /* Set height for vertical scrolling */
-            overflow-y: scroll; /* Enable vertical scrolling */
-            border: 1px solid #ddd; /* Add border */
-            padding: 10px; /* Add padding */
-            background-color: #f9f9f9; /* Light background for contrast */
-            white-space: pre-wrap; /* Preserve whitespace */
-        }
+    .log-box {
+        height: 220px;
+        overflow-y: auto;
+        overflow-x: auto;
+        border: 1px solid #444;
+        border-radius: 5px;
+        padding: 10px;
+        background-color: #1e1e1e;
+        color: #d4d4d4;
+        font-family: monospace;
+        font-size: 12px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
+    .log-box pre {
+        margin: 0;
+        color: inherit;
+        font-family: inherit;
+        font-size: inherit;
+        white-space: pre-wrap;
+    }
     </style>
 </head>
 <body>

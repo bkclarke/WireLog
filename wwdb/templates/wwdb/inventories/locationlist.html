@@ -1,0 +1,145 @@
+<!--template/locationlist.html-->
+<!DOCTYPE html>
+{% extends "wwdb/base.html" %}
+
+
+{% block content %}
+<h2>Locations</h2>
+{% if messages %}
+    {% for message in messages %}
+        <div class="alert
+            {% if message.tags == 'error' %}alert-danger
+            {% elif message.tags == 'success' %}alert-success
+            {% else %}alert-info{% endif %}"
+            role="alert">
+            {{ message }}
+        </div>
+    {% endfor %}
+{% endif %}
+</br>
+<button id="locationadd" class="btn btn-outline-wwdb">Add a location</button>
+</br>
+</br>
+<table id="table" class="display nowrap">
+    <thead>
+        <tr>
+            <th>Location</th>
+            <th>Edit</th>
+            <th>Delete</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for location in locations %}
+        <tr>
+            <td>{{ location.location }}</td>
+            <td>
+                <a href="{% url 'locationedit' location.pk %}"
+                   class="btn btn-outline-wwdb btn-sm">
+                    Edit
+                </a>
+            </td>
+            <td>
+                <button type="button"
+                        class="btn btn-outline-danger btn-sm delete-button"
+                        data-url="{% url 'locationdelete' location.pk %}">
+                    Delete
+                </button>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+<!-- Delete confirmation modal -->
+<div class="modal fade" id="deleteConfirmModal" tabindex="-1" role="dialog"
+     aria-labelledby="deleteConfirmModalLabel" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="deleteConfirmModalLabel">
+                    Confirm Deletion
+                </h5>
+                <button type="button" class="close" data-dismiss="modal"
+                        aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                Are you sure you want to delete this location?
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary"
+                        data-dismiss="modal">Cancel</button>
+                <form id="deleteForm" method="post">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-danger">
+                        Delete
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Feedback modal for locations that cannot be deleted -->
+<div class="modal fade" id="feedbackModal" tabindex="-1" role="dialog"
+     aria-labelledby="feedbackModalLabel" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="feedbackModalLabel">
+                    Deletion Not Possible
+                </h5>
+                <button type="button" class="close" data-dismiss="modal"
+                        aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                This location is associated with records in the database.
+                Deletion is not possible.
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary"
+                        data-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    $(document).ready(function () {
+        // Initialize DataTables
+        $('#table').DataTable({
+            responsive: true,
+            order: [[0, "desc"]]
+            // Add more options as needed
+        });
+
+        // Initialize tooltips (assuming you're using Bootstrap tooltips)
+        $('[data-toggle="tooltip"]').tooltip();
+    });
+    $(document).ready(function () {
+        $('#locationadd').click(function () {
+            window.location.href = "{% url 'locationadd' %}";
+        });
+    });
+    // Handle location deletion 
+    $(document).on('click', '.delete-button', function () {
+
+        // Check whether the current user is an administrator
+        const isAdmin = {{ user.is_superuser|yesno:"true,false" }};
+
+        if (!isAdmin) {
+            alert("You must be logged in as an admin to delete locations.");
+            return;
+        }
+
+        // Get the delete URL for the selected location
+        const deleteUrl = $(this).data('url');
+
+        // Set the form action and show the confirmation modal
+        $('#deleteForm').attr('action', deleteUrl);
+        $('#deleteConfirmModal').modal('show');
+    });
+</script>
+{% endblock content %}

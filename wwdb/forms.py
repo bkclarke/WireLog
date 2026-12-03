@@ -486,6 +486,7 @@ class BreaktestAddForm(ModelForm):
             'date',
             'testedbreakingload',
             'notes',
+            'pdf_file',
         ] 
 
         widgets = {
@@ -523,6 +524,7 @@ class BreaktestEditForm(ModelForm):
             'date',
             'testedbreakingload',
             'notes',
+            'pdf_file',
         ] 
 
         widgets = {
@@ -731,7 +733,7 @@ class WinchTableForm(forms.ModelForm):
 
     class Meta:
         model = Winch
-        exclude = []
+        fields = ['name', 'status', 'ship', 'institution']
 
         widgets = {
             "name": forms.TextInput(
@@ -768,6 +770,7 @@ class SWTTableForm(forms.ModelForm):
             'dryendtag',
             ]
  
+
 class WireEditForm(ModelForm):
     UNIT_CHOICES = [
         ('m', 'Meters'),
@@ -778,75 +781,19 @@ class WireEditForm(ModelForm):
         choices=UNIT_CHOICES,
         label="Units",
         initial='m',
-        widget=forms.Select(attrs={"class": "form-control", "style": "max-width: 150px;"})
-    )
-
-    class Meta:
-        model = Wire
-        fields = [
-            'nsfid',
-            'wirerope',
-            'dateacquired',
-            'notes',
-            'status',
-            'ownershipstatus',
-            'factorofsafety',
-            'dryendtag',
-        ]
-
-        widgets = {
-            'dateacquired': DatePickerInput(
-                options={"format": "YYYY-MM-DD"},
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 100%;"
-                }
-            ),
-            "nsfid": forms.TextInput(
-                attrs={"class": "form-control", "style": "max-width: 100%;", "placeholder": "NSF ID"}
-            ),
-            "wirerope": forms.TextInput(
-                attrs={"class": "form-control", "style": "max-width: 100%;", "placeholder": "Wire Type"}
-            ),
-            "notes": forms.TextInput(
-                attrs={"class": "form-control", "style": "max-width: 100%;", "placeholder": "Notes"}
-            ),
-            "dryendtag": forms.NumberInput(
-                attrs={"class": "form-control", "placeholder": "Enter dry end tag", "step": "any", "style": "max-width: 100%;"}
-            ),
-        }
-
-
-    def clean(self):
-        cleaned_data = super().clean()
-        dryendtag = cleaned_data.get('dryendtag')
-        unit = cleaned_data.get('dryendtag_units')
-
-        if dryendtag is not None and unit == 'ft':
-            # Convert feet to meters
-            cleaned_data['dryendtag'] = round(dryendtag * 0.3048, 3)
-
-        return cleaned_data
-
-class WireAddForm(ModelForm):
-    UNIT_CHOICES = [
-        ('m', 'Meters'),
-        ('ft', 'Feet'),
-    ]
-
-    dryendtag_units = forms.ChoiceField(
-        choices=UNIT_CHOICES,
-        label="Units",
-        initial='m',
-        widget=forms.Select(attrs={"class": "form-control", "style": "max-width: 150px;"})
+        widget=forms.Select(
+            attrs={"class": "form-control", "style": "max-width: 150px;"}
+        )
     )
 
     factorofsafety = forms.ModelChoiceField(
         queryset=FactorOfSafety.objects.all(),
         empty_label="Select Factor of Safety",
         label="Factor of Safety",
-        widget=forms.Select(attrs={"class": "form-control", "style": "max-width: 100%;"}),
-        to_field_name="factorofsafety"  # This tells Django which field to display in options
+        widget=forms.Select(
+            attrs={"class": "form-control", "style": "max-width: 100%;"}
+        ),
+        to_field_name="factorofsafety"
     )
 
     class Meta:
@@ -870,8 +817,8 @@ class WireAddForm(ModelForm):
             "nsfid": forms.TextInput(
                 attrs={"class": "form-control", "style": "max-width: 100%;", "placeholder": "NSF ID"}
             ),
-            "wirerope": forms.TextInput(
-                attrs={"class": "form-control", "style": "max-width: 100%;", "placeholder": "Wire Type"}
+            "wirerope": forms.Select(
+                attrs={"class": "form-control", "style": "max-width: 100%;"}
             ),
             "notes": forms.TextInput(
                 attrs={"class": "form-control", "style": "max-width: 100%;", "placeholder": "Notes"}
@@ -897,6 +844,132 @@ class WireAddForm(ModelForm):
 
         return cleaned_data
 
+
+class WireAddForm(ModelForm):
+    UNIT_CHOICES = [
+        ('m', 'Meters'),
+        ('ft', 'Feet'),
+    ]
+
+    dryendtag_units = forms.ChoiceField(
+        choices=UNIT_CHOICES,
+        label="Units",
+        initial='m',
+        widget=forms.Select(attrs={"class": "form-control", "style": "max-width: 150px;"})
+    )
+
+    wetendtag = forms.DecimalField(
+        label="Initial Wet End Tag (m)",
+        required=True,
+        widget=forms.NumberInput(attrs={
+            "class": "form-control",
+            "placeholder": "Enter initial wet end tag",
+            "step": "any",
+            "style": "max-width: 100%;",
+        })
+    )
+
+    wetendtag_units = forms.ChoiceField(
+        choices=UNIT_CHOICES,
+        label="Units",
+        initial='m',
+        widget=forms.Select(attrs={
+            "class": "form-control",
+            "style": "max-width: 150px;",
+        })
+    )
+
+    initial_testedbreakingload = forms.IntegerField(
+        label="Initial Tested Breaking Load",
+        required=False,
+        widget=forms.NumberInput(attrs={
+            "class": "form-control",
+            "placeholder": "Enter tested breaking load",
+            "step": "1",
+            "style": "max-width: 100%;",
+        })
+    )
+
+    factorofsafety = forms.ModelChoiceField(
+        queryset=FactorOfSafety.objects.all(),
+        empty_label="Select Factor of Safety",
+        label="Factor of Safety",
+        widget=forms.Select(attrs={"class": "form-control", "style": "max-width: 100%;"}),
+        to_field_name="factorofsafety"  # This tells Django which field to display in options
+    )
+
+    location = forms.ModelChoiceField(
+        queryset=Location.objects.all().order_by('location'),
+        empty_label="Select initial location",
+        label="Initial Location",
+        required=True,
+        widget=forms.Select(attrs={"class": "form-control"})
+    )
+
+    winch = forms.ModelChoiceField(
+        queryset=Winch.objects.filter(status=True),
+        empty_label="Not assigned to a winch",
+        label="Initial Winch Assignment",
+        required=False,
+        widget=forms.Select(attrs={"class": "form-control"})
+    )
+
+    class Meta:
+        model = Wire
+        fields = [
+            'nsfid',
+            'wirerope',
+            'dateacquired',
+            'status',
+            'ownershipstatus',
+            'factorofsafety',
+            'dryendtag',
+            'notes',
+        ]
+
+        widgets = {
+            'dateacquired': DatePickerInput(
+                options={"format": "YYYY-MM-DD"},
+                attrs={"class": "form-control", "style": "max-width: 100%;"}
+            ),
+            "nsfid": forms.TextInput(
+                attrs={"class": "form-control", "style": "max-width: 100%;", "placeholder": "NSF ID"}
+            ),
+            "wirerope": forms.Select(
+                attrs={"class": "form-control", "style": "max-width: 100%;"}
+            ),
+            "notes": forms.TextInput(
+                attrs={"class": "form-control", "style": "max-width: 100%;", "placeholder": "Notes"}
+            ),
+            "dryendtag": forms.NumberInput(
+                attrs={"class": "form-control", "placeholder": "Enter dry end tag", "step": "any", "style": "max-width: 100%;"}
+            ),
+            "status": forms.CheckboxInput(
+                attrs={"class": "form-check-input"}
+            ),
+            "ownershipstatus": forms.Select(
+                attrs={"class": "form-control", "style": "max-width: 100%;"}
+            ),
+        }
+
+    def clean(self):
+        cleaned_data = super().clean()
+
+        # Convert dry end tag to meters if entered in feet
+        dryendtag = cleaned_data.get('dryendtag')
+        dry_unit = cleaned_data.get('dryendtag_units')
+
+        if dryendtag is not None and dry_unit == 'ft':
+            cleaned_data['dryendtag'] = round(dryendtag * 0.3048)
+
+        # Convert wet end tag to meters if entered in feet
+        wetendtag = cleaned_data.get('wetendtag')
+        wet_unit = cleaned_data.get('wetendtag_units')
+
+        if wetendtag is not None and wet_unit == 'ft':
+            cleaned_data['wetendtag'] = round(wetendtag * 0.3048)
+
+        return cleaned_data
 
 class WireRopeDataEditForm(ModelForm):
 
@@ -1155,3 +1228,98 @@ CalibrationVerificationFormSet = modelformset_factory(
     extra=3,
     can_delete=False
 )
+
+
+class UDPStreamForm(ModelForm):
+    class Meta:
+        model = UDPStream
+        fields = [
+            'winch',
+            'listen_address',
+            'port',
+            'enabled',
+        ]
+
+    def clean(self):
+        cleaned_data = super().clean()
+
+        listen_address = cleaned_data.get('listen_address')
+        port = cleaned_data.get('port')
+        enabled = cleaned_data.get('enabled')
+
+        # Only enabled streams need to have unique address/port combinations.
+        if enabled and listen_address and port:
+            conflicting_streams = UDPStream.objects.filter(
+                enabled=True,
+                listen_address=listen_address,
+                port=port,
+            )
+
+            # Exclude this stream when editing an existing record.
+            if self.instance.pk:
+                conflicting_streams = conflicting_streams.exclude(
+                    pk=self.instance.pk
+                )
+
+            if conflicting_streams.exists():
+                raise ValidationError(
+                    'An enabled UDP stream already uses this listen '
+                    'address and port combination. Choose a different '
+                    'address or port, or disable the other stream.'
+                )
+
+        return cleaned_data
+
+class WinchLoggingForm(forms.ModelForm):
+
+    class Meta:
+        model = Winch
+        fields = [
+            'logging_tension_threshold',
+            'logging_speed_threshold',
+            'logging_inactive_mode',
+            'logging_interval_minutes',
+            'logging_binning_enabled',
+            'logging_bin_seconds',
+        ]
+
+        widgets = {
+            'logging_tension_threshold': forms.NumberInput(
+                attrs={'class': 'form-control', 'min': '0', 'step': 'any'}
+            ),
+            'logging_speed_threshold': forms.NumberInput(
+                attrs={'class': 'form-control', 'min': '0', 'step': 'any'}
+            ),
+            'logging_inactive_mode': forms.Select(
+                attrs={'class': 'form-control'}
+            ),
+            'logging_interval_minutes': forms.NumberInput(
+                attrs={'class': 'form-control', 'min': '1'}
+            ),
+            'logging_binning_enabled': forms.CheckboxInput(
+                attrs={'class': 'form-check-input'}
+            ),
+            'logging_bin_seconds': forms.NumberInput(
+                attrs={'class': 'form-control', 'min': '1'}
+            ),
+        }
+
+    def clean(self):
+        cleaned_data = super().clean()
+
+        interval = cleaned_data.get('logging_interval_minutes')
+        bin_seconds = cleaned_data.get('logging_bin_seconds')
+
+        if interval is not None and interval < 1:
+            self.add_error(
+                'logging_interval_minutes',
+                'The logging interval must be at least 1 minute.'
+            )
+
+        if bin_seconds is not None and bin_seconds < 1:
+            self.add_error(
+                'logging_bin_seconds',
+                'The bin duration must be at least 1 second.'
+            )
+
+        return cleaned_data

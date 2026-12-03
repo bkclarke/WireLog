@@ -1,0 +1,28 @@
+
+{% extends "wwdb/base.html" %}
+
+{% block content %}
+<div class="container">
+    <h1>Delete UDP Stream</h1>
+
+    <p>
+        Are you sure you want to delete the UDP stream
+        for <strong>{{ stream.winch }}</strong>
+        on port <strong>{{ stream.port }}</strong>?
+    </p>
+
+    <p>This removes the configuration record. It does not delete
+    previously logged measurement data.</p>
+
+    <form method="post">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-danger">
+            Confirm Delete
+        </button>
+        <a href="{% url 'logging_configuration' %}"
+           class="btn btn-secondary">
+            Cancel
+        </a>
+    </form>
+</div>
+{% endblock %}

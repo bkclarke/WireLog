@@ -1,0 +1,29 @@
+
+# Git and Python environment
+.git
+.wwdb_venv/
+__pycache__/
+*.py[cod]
+
+# Environment variables and secrets
+.env
+.env.*
+
+# Local databases and backups
+*.db
+*.db.*
+*.sqlite3
+
+# Persistent application data
+/persistent/
+
+# Runtime status and logs
+logging_status.json
+host_service_status.json
+*.log
+
+# Temporary and backup files
+listen_write_backup.py
+
+# Django collected static files (generated during image build)
+/root/
