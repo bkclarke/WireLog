@@ -38,11 +38,11 @@ from wwdb.models import UDPStream, Winch
 
 MYSQL_CONFIG = {
     "host": os.getenv("MYSQL_HOST", "127.0.0.1"),
-    "user": os.getenv("MYSQL_USER","winch_logger"),
+    "port": int(os.getenv("MYSQL_PORT", "3307")),
+    "user": os.getenv("MYSQL_USER", "winch_logger"),
     "password": os.environ["MYSQL_PASSWORD"],
-    "database": os.getenv("MYSQL_DATABASE","winch_data"),
+    "database": os.getenv("MYSQL_DATABASE", "winch_data"),
 }
-
 
 # ============================================================
 # UDP STREAM CONFIGURATION
