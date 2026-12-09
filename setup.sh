@@ -9,14 +9,29 @@ if [ -f .env ]; then
     exit 0
 fi
 
-python3 - <<'PY'
+echo "Wirelog initial configuration"
+echo
+
+read -r -p "Enter the Ubuntu server's LAN IPv4 address: " SERVER_IP
+
+python3 - "$SERVER_IP" <<'PY'
 from pathlib import Path
 import secrets
+import ipaddress
+import sys
+
+server_ip = str(ipaddress.IPv4Address(sys.argv[1]))
 
 settings = {
     "DJANGO_SECRET_KEY": secrets.token_urlsafe(50),
     "DJANGO_DEBUG": "False",
-    "DJANGO_ALLOWED_HOSTS": "localhost,127.0.0.1",
+    "DJANGO_ALLOWED_HOSTS": f"localhost,127.0.0.1,{server_ip}",
+    "DJANGO_CSRF_TRUSTED_ORIGINS": (
+        f"http://localhost:8001,"
+        f"http://127.0.0.1:8001,"
+        f"http://{server_ip}:8001"
+    ),
+
     "MYSQL_HOST": "127.0.0.1",
     "MYSQL_PORT": "3307",
     "MYSQL_USER": "winch_logger",
@@ -28,7 +43,10 @@ settings = {
 Path(".env").write_text(
     "\n".join(f"{key}='{value}'" for key, value in settings.items()) + "\n"
 )
+
 Path(".env").chmod(0o600)
 
-print("Created .env with secure generated credentials.")
+print()
+print("Wirelog configuration created successfully.")
+print(f"Website address: http://{server_ip}:8001")
 PY
