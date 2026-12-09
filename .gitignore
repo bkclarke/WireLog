@@ -29,6 +29,7 @@
 *.db.*
 *.sqlite3
 *.sql
+!mysql/init/01-schema.sql
 
 # OS generated files #
 ######################
@@ -53,7 +54,11 @@ host_service_status.json
 logging_status.json.tmp
 
 # Persistent local data
-/persistent/
+/persistent/*
+!/persistent/.gitkeep
+!/persistent/media/
+/persistent/media/*
+!/persistent/media/.gitkeep
 
 # Local test scripts
 test_mysql.py
