@@ -9,12 +9,38 @@ if [ -f .env ]; then
     exit 0
 fi
 
+# Check Docker is installed
+if ! command -v docker >/dev/null 2>&1; then
+    echo "ERROR: Docker is not installed."
+    echo "Please install Docker Engine before continuing."
+    exit 1
+fi
+
+# Check Docker Compose is available
+if ! docker compose version >/dev/null 2>&1; then
+    echo "ERROR: Docker Compose is not available."
+    echo "Please install the Docker Compose plugin."
+    exit 1
+fi
+
+# Check access to the Docker daemon
+if ! docker info >/dev/null 2>&1; then
+    echo "ERROR: Cannot access the Docker daemon."
+    echo "Make sure Docker is running and your user has permission to use it."
+    exit 1
+fi
+
 echo "Wirelog initial configuration"
 echo
 
 read -r -p "Enter the Ubuntu server's LAN IPv4 address: " SERVER_IP
 
-python3 - "$SERVER_IP" <<'PY'
+umask 077
+TEMP_ENV=$(mktemp .env.tmp.XXXXXX)
+trap 'rm -f "$TEMP_ENV"' EXIT
+
+docker run --rm -i python:3.14-slim python - "$SERVER_IP" > "$TEMP_ENV" <<'PY'
+
 from pathlib import Path
 import secrets
 import ipaddress
@@ -40,13 +66,15 @@ settings = {
     "MYSQL_ROOT_PASSWORD": secrets.token_urlsafe(32),
 }
 
-Path(".env").write_text(
-    "\n".join(f"{key}='{value}'" for key, value in settings.items()) + "\n"
-)
+for key, value in settings.items():
+    print(f"{key}='{value}'")
 
-Path(".env").chmod(0o600)
-
-print()
-print("Wirelog configuration created successfully.")
-print(f"Website address: http://{server_ip}:8001")
 PY
+
+mv "$TEMP_ENV" .env
+chmod 600 .env
+trap - EXIT
+
+echo
+echo "Wirelog configuration created successfully."
+echo "Website address: http://$SERVER_IP:8001"
