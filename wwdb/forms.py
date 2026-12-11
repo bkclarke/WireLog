@@ -757,6 +757,11 @@ class WinchTableForm(forms.ModelForm):
         }
 
 class SWTTableForm(forms.ModelForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # A safe working tension row is meaningless without a factor of safety.
+        self.fields['factorofsafety'].required = True
+
     class Meta:
         model = Wire
         exclude = [

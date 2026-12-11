@@ -42,7 +42,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.db import IntegrityError
 from django.http import HttpResponseForbidden
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 import traceback
 
 def winch_logging_edit(request, winch_id):
@@ -1285,6 +1285,7 @@ def wirelocationedit(request, id):
     context["form"] = form
     return render(request, "wwdb/inventories/wirelocationedit.html", context)
 
+@require_http_methods(['POST', 'DELETE'])
 def wirelocationdelete(request, id):
     wirelocation = WireLocation.objects.get(pk=id)
     wirelocation.delete()
@@ -1335,6 +1336,7 @@ def locationedit(request, id):
     context["form"] = form
     return render(request, "wwdb/inventories/locationedit.html", context)
 
+@require_POST
 @require_POST
 def locationdelete(request, id):
 
@@ -1448,6 +1450,7 @@ def wireropedataadd(request):
 
     return render(request, "wwdb/inventories/wireropedataadd.html", context)
 
+@require_POST
 def wireropedatadelete(request, id):
     wireropedata = WireRopeData.objects.get(pk=id)
     wireropedata.delete()
@@ -1553,6 +1556,7 @@ def wireadd(request):
 
     return render(request, "wwdb/inventories/wireadd.html", context)
 
+@require_POST
 def wiredelete(request, id):
     wire = Wire.objects.get(pk=id)
     wire.delete()
@@ -1578,6 +1582,7 @@ def swttableadd(request):
     context = {'form': SWTTableForm()}
     return render(request, 'wwdb/configuration/swttableadd.html', context)
 
+@require_POST
 def swttableaddsubmit(request):
     context = {}
     form = SWTTableForm(request.POST)
@@ -1591,6 +1596,7 @@ def swttableaddsubmit(request):
 def swttableaddcancel(request):
     return HttpResponse()
 
+@require_http_methods(['POST', 'DELETE'])
 def swttabledelete(request, wire_pk):
     wire = Wire.objects.get(pk=wire_pk)
     wire.delete()
@@ -1627,6 +1633,7 @@ def winchtableadd(request):
     context = {'form': WinchTableForm()}
     return render(request, 'wwdb/configuration/winchtableadd.html', context)
 
+@require_POST
 def winchtableaddsubmit(request):
     context = {}
     form = WinchTableForm(request.POST)
@@ -1640,6 +1647,7 @@ def winchtableaddsubmit(request):
 def winchtableaddcancel(request):
     return HttpResponse()
 
+@require_http_methods(['POST', 'DELETE'])
 def winchtabledelete(request, winch_pk):
     winch = Winch.objects.get(pk=winch_pk)
     winch.delete()
@@ -1733,6 +1741,7 @@ def operatortableadd(request):
     context = {'form': WinchOperatorTableForm()}
     return render(request, 'wwdb/configuration/operatortableadd.html', context)
 
+@require_POST
 def operatortableaddsubmit(request):
     context = {}
     form = WinchOperatorTableForm(request.POST)
@@ -1746,6 +1755,7 @@ def operatortableaddsubmit(request):
 def operatortableaddcancel(request):
     return HttpResponse()
 
+@require_http_methods(['POST', 'DELETE'])
 def operatortabledelete(request, winchoperator_pk):
     winchoperator = WinchOperator.objects.get(pk=winchoperator_pk)
     winchoperator.delete()
@@ -1995,6 +2005,7 @@ def deploymenttableadd(request):
     context = {'form': DeploymentTableForm()}
     return render(request, 'wwdb/configuration/deploymenttableadd.html', context)
 
+@require_POST
 def deploymenttableaddsubmit(request):
     context = {}
     form = DeploymentTableForm(request.POST)
@@ -2008,6 +2019,7 @@ def deploymenttableaddsubmit(request):
 def deploymenttableaddcancel(request):
     return HttpResponse()
 
+@require_http_methods(['POST', 'DELETE'])
 def deploymenttabledelete(request, deployment_pk):
     deployment = DeploymentType.objects.get(pk=deployment_pk)
     deployment.delete()
@@ -2288,6 +2300,7 @@ def cruisetableadd(request):
     context = {'form': CruiseTableForm()}
     return render(request, 'wwdb/configuration/cruisetableadd.html', context)
 
+@require_POST
 def cruisetableaddsubmit(request):
     context = {}
     form = CruiseTableForm(request.POST)
@@ -2301,6 +2314,7 @@ def cruisetableaddsubmit(request):
 def cruisetableaddcancel(request):
     return HttpResponse()
 
+@require_http_methods(['POST', 'DELETE'])
 def cruisetabledelete(request, cruise_pk):
     cruise = Cruise.objects.get(pk=cruise_pk)
     cruise.delete()
