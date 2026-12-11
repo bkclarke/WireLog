@@ -635,20 +635,6 @@ def caststartend(request):
 
     return render(request, "wwdb/casts/caststartend.html", context)
 
-def castlist(request):
-    cast_complete = Cast.objects.filter(maxpayout__isnull=False, maxtension__isnull=False) 
-    cast_flag = Cast.objects.filter((Q(flagforreview=True) | Q(maxpayout__isnull=True) | Q(maxtension__isnull=True)))
-    
-    castfilter = CastFilter(request.GET, queryset=cast_complete)
-    cast_complete= castfilter.qs
-
-    context = {
-        'cast_complete': cast_complete,
-        'cast_flag': cast_flag,
-       }
-
-    return render(request, 'wwdb/reports/castlist.html', context=context)
-
 def cast_end(request):
     last = Cast.objects.order_by('-pk').first()
     if last is None:
@@ -1605,24 +1591,6 @@ def swttablelistget(request):
     
     return render(request, 'wwdb/configuration/swttablelist.html', context)
 
-def swttableadd(request):
-    context = {'form': SWTTableForm()}
-    return render(request, 'wwdb/configuration/swttableadd.html', context)
-
-@require_POST
-def swttableaddsubmit(request):
-    context = {}
-    form = SWTTableForm(request.POST)
-    context['form'] = form
-    if form.is_valid():
-        context['wire'] = form.save()
-    else:
-        return render(request, 'wwdb/configuration/swttableadd.html', context)
-    return render(request, 'wwdb/configuration/swttablerow.html', context)
-
-def swttableaddcancel(request):
-    return HttpResponse()
-
 def admin_table_delete(request, model, pk, noun):
     """Delete one row from a configuration table, for admins only.
 
@@ -1650,10 +1618,6 @@ def admin_table_delete(request, model, pk, noun):
         )
     return HttpResponse()
 
-
-@require_http_methods(['POST', 'DELETE'])
-def swttabledelete(request, wire_pk):
-    return admin_table_delete(request, Wire, wire_pk, 'wire')
 
 def swttableedit(request, wire_pk):
     return edit_object(request, Wire, wire_pk, SWTTableForm, 'Edit safe working tension',
@@ -2215,56 +2179,6 @@ class CutbackreterminationDelete(AdminRequiredMixin, DeleteView):
 Cruises
 Classes related to create, update, view Cruise model
 """
-
-def cruisetablelistget(request):
-    context = {}
-    context['cruise'] = Cruise.objects.all()
-    return render(request, 'wwdb/configuration/cruisetablelist.html', context)
-
-def cruisetableadd(request):
-    context = {'form': CruiseTableForm()}
-    return render(request, 'wwdb/configuration/cruisetableadd.html', context)
-
-@require_POST
-def cruisetableaddsubmit(request):
-    context = {}
-    form = CruiseTableForm(request.POST)
-    context['form'] = form
-    if form.is_valid():
-        context['cruise'] = form.save()
-    else:
-        return render(request, 'wwdb/configuration/cruisetableadd.html', context)
-    return render(request, 'wwdb/configuration/cruisetablerow.html', context)
-
-def cruisetableaddcancel(request):
-    return HttpResponse()
-
-@require_http_methods(['POST', 'DELETE'])
-def cruisetabledelete(request, cruise_pk):
-    return admin_table_delete(request, Cruise, cruise_pk, 'cruise')
-
-def cruisetableedit(request, cruise_pk):
-    cruise = Cruise.objects.get(pk=cruise_pk)
-    context = {}
-    context['cruise'] = cruise
-    context['form'] = CruiseTableForm(initial={
-        'number':cruise.number,
-        'startdate': cruise.startdate,
-        'enddate': cruise.enddate,
-    })
-    return render(request, 'wwdb/configuration/cruisetableedit.html', context)
-
-def cruisetableeditsubmit(request, cruise_pk):
-    context = {}
-    cruise = Cruise.objects.get(pk=cruise_pk)
-    context['cruise'] = cruise
-    if request.method == 'POST':
-        form = CruiseTableForm(request.POST, instance=cruise)
-        if form.is_valid():
-            form.save()
-        else:
-            return render(request, 'wwdb/configuration/cruisetablerow.html', context)
-    return render(request, 'wwdb/configuration/cruisetablerow.html', context)
 
 def cruiseedit(request, id):
     obj = get_object_or_404(Cruise, id=id)
