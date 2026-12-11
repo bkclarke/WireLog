@@ -1298,7 +1298,6 @@ def locationedit(request, id):
     return render(request, "wwdb/inventories/locationedit.html", context)
 
 @require_POST
-@require_POST
 def locationdelete(request, id):
 
     # Only administrators can delete locations
@@ -1601,7 +1600,7 @@ class WinchDetail(DetailView):
 class WinchEdit(UpdateView):
     model = Winch
     template_name="wwdb/inventories/winchedit.html"
-    fields=['locationid','ship','institution','manufacturer']
+    fields=['name','ship','institution','manufacturer']
 
 def wincheditstatus(request, id):
     context ={}
@@ -1963,9 +1962,9 @@ def breaktestadd(request):
 
     return render(request, "wwdb/maintenance/breaktestadd.html", context)
 
-def breaktestdetail(request, id):
+def breaktestdetail(request, pk):
     context ={}
-    context["breaktest"] = Breaktest.objects.get(id = id)     
+    context["breaktest"] = get_object_or_404(Breaktest, pk=pk)     
     return render(request, "wwdb/maintenance/breaktestdetail.html", context)
 
 def breaktestedit(request, id):
@@ -2020,9 +2019,9 @@ def lubricationadd(request):
 
     return render(request, "wwdb/maintenance/lubricationadd.html", context)
 
-def lubricationdetail(request, id):
+def lubricationdetail(request, pk):
     context ={}
-    context["lubrication"] = Lubrication.objects.get(id = id)     
+    context["lubrication"] = get_object_or_404(Lubrication, pk=pk)     
     return render(request, "wwdb/maintenance/lubricationdetail.html", context)
 
 def lubricationedit(request, id):
@@ -2155,7 +2154,7 @@ def cruiseadd(request):
 
 class CruiseDelete(AdminRequiredMixin, DeleteView):
     model = Cruise
-    template_name="wwdb/cruiseconfiguration/cruisedelete.html"
+    template_name="wwdb/configuration/cruisedelete.html"
     success_url= reverse_lazy('cruiseconfigurehome')
 
 def check_docker_logger_status():
