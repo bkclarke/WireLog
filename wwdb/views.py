@@ -2180,10 +2180,12 @@ def cutbackreterminationadd(request):
     if request.method == "POST":
         form = AddCutbackReterminationForm(request.POST, request.FILES)
         if form.is_valid():
-            obj = form.save()
-            obj.submit_dry_end_tag()
-            obj.submit_length()
-            obj.save()
+            # One transaction, so a failure cannot leave a half-saved record.
+            with transaction.atomic():
+                obj = form.save()
+                obj.submit_dry_end_tag()
+                obj.submit_length()
+                obj.save()
             return redirect("/wwdb/maintenance/cutbackreterminationlist")
     else:
         form = AddCutbackReterminationForm() 

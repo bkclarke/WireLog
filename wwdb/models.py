@@ -526,8 +526,9 @@ class CutbackRetermination(models.Model):
 
     @property
     def wire_dry_end_tag(self):
-        w=self.wire.dryendtag
-        return w
+        if not self.wire_id:
+            return None
+        return self.wire.dryendtag
 
     @property
     def length(self):
@@ -544,16 +545,20 @@ class CutbackRetermination(models.Model):
             formatdate=date.strftime("%Y-%m-%d")
             return formatdate
 
+    def _length_from_tags(self):
+        """Length between the wet and dry end tags, or None if either is
+        unknown. (The old checks only skipped the calculation when both
+        were missing, so one missing tag crashed the save.)"""
+        dry=self.wire_dry_end_tag
+        wet=self.wetendtag
+        if dry is None or wet is None:
+            return None
+        return abs(int(wet-dry))
+
     def submit_length(self):
-        if not self.wire_dry_end_tag and not self.wetendtag:
-            print(self.wire_dry_end_tag, self.wetendtag)
-            return
-        else:
-            dryendlength=self.wire_dry_end_tag
-            wetendlength=self.wetendtag
-            length=wetendlength-dryendlength
-            self.lengthaftercutback=abs(int(length))
-            return
+        length=self._length_from_tags()
+        if length is not None:
+            self.lengthaftercutback=length
 
     def submit_dry_end_tag(self):
         if self.wire_dry_end_tag:
@@ -562,14 +567,7 @@ class CutbackRetermination(models.Model):
             return
 
     def edit_length(self):
-        if not self.wire_dry_end_tag and self.wetendtag:
-            return
-        else:
-            dryendlength=self.wire_dry_end_tag
-            wetendlength=self.wetendtag
-            length=wetendlength-dryendlength
-            self.lengthaftercutback=abs(int(length))
-            return
+        self.submit_length()
 
 class TerminationType(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)  
