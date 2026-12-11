@@ -258,3 +258,27 @@ td.actions-col {
 #editModalBody form > h2 {
     display: none;
 }
+
+/* DataTables controls (layout set in datatables-core.js) */
+.dt-top {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: .5rem;
+}
+.dt-bottom {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: .5rem;
+    margin-top: .5rem;
+}
+.dt-top .dataTables_filter,
+.dt-bottom .dataTables_length,
+.dt-bottom .dataTables_paginate {
+    float: none;
+    padding-top: 0;
+}
+.dataTables_filter input {
+    margin-left: 0;
+}

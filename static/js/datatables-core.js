@@ -23,3 +23,27 @@ window.initFixedHeaderTable = function (selector, options = {}) {
     return table;
 };
 
+
+// Layout and labels shared by every table:
+// - the filter box sits above the table, right, with "Filter" as its
+//   placeholder instead of a "Search:" label;
+// - "Show N entries" sits below the table on the left, with the page
+//   buttons on the right;
+// - no "Showing x to y of z entries" line.
+// Tables can still override these in their own options.
+$.extend(true, $.fn.dataTable.defaults, {
+    dom: "<'dt-top'f>rt<'dt-bottom'lp>",
+    info: false,
+    language: {
+        search: '',
+        searchPlaceholder: 'Filter'
+    }
+});
+
+// The filter box no longer has a visible label, so give it a name that
+// screen readers announce.
+$(document).on('init.dt', function (e, settings) {
+    $(settings.nTableWrapper)
+        .find('.dataTables_filter input')
+        .attr('aria-label', 'Filter table');
+});
