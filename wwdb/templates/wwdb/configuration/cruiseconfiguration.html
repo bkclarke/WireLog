@@ -22,7 +22,8 @@
             <div class="tab-pane container fade show active" id="cruise">
                 <h1>Cruises</h1>
                 <br />
-                <button id="cruiseadd" class="btn btn-secondary btn-sm">Add Cruise</button>
+                {% url 'cruiseadd' as add_url %}
+                {% include "wwdb/includes/add_button.html" with label="Add cruise" %}
                 <br /><br />
                 <table id="table" class="display nowrap" style="width:100%">
                     <thead class="thead-light">
@@ -53,12 +54,8 @@
                 <div hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
                     <h1>Operators</h1>
                     <br />
-                    <button type="button" class="btn btn-secondary btn-sm"
-                            hx-get="{% url 'operatortableadd' %}"
-                            hx-target="next tbody"
-                            hx-swap="afterbegin">
-                        Add Operator
-                    </button>
+                    {% url 'operatortableadd' as add_url %}
+                    {% include "wwdb/includes/add_button.html" with label="Add operator" %}
                     <div id="query_result"
                          hx-target="this"
                          hx-swap="innerHTML"
@@ -73,12 +70,8 @@
                 <div hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
                     <h1>Deployments</h1>
                     <br />
-                    <button type="button" class="btn btn-secondary btn-sm"
-                            hx-get="{% url 'deploymenttableadd' %}"
-                            hx-target="next tbody"
-                            hx-swap="afterbegin">
-                        Add Deployment
-                    </button>
+                    {% url 'deploymenttableadd' as add_url %}
+                    {% include "wwdb/includes/add_button.html" with label="Add deployment type" %}
                     <div id="query_result"
                          hx-target="this"
                          hx-swap="innerHTML"
@@ -93,12 +86,8 @@
                 <div hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
                     <h1>Winches</h1>
                     <br />
-                    <button type="button" class="btn btn-secondary btn-sm"
-                            hx-get="{% url 'winchtableadd' %}"
-                            hx-target="next tbody"
-                            hx-swap="afterbegin">
-                        Add Winch
-                    </button>
+                    {% url 'winchtableadd' as add_url %}
+                    {% include "wwdb/includes/add_button.html" with label="Add winch" %}
                     <div id="query_result"
                          hx-target="this"
                          hx-swap="innerHTML"
@@ -139,9 +128,6 @@ $(document).ready(function () {
     $('.nav-tabs .nav-link.active').tab('show');
 
     // Cruise add button
-    $('#cruiseadd').click(function () {
-        window.location.href = "{% url 'cruiseadd' %}";
-    });
 
 });
 </script>

@@ -1,0 +1,22 @@
+{% comment %}
+A page's "Add" button: opens the add page's form in the shared add/edit
+dialog (static/js/edit-modal.js).
+
+    {% url 'locationadd' as add_url %}
+    {% include "wwdb/includes/add_button.html" with label="Add location" %}
+
+Options:
+  add_url          The add page whose form opens in the dialog.
+  label            Button text, also the dialog title.
+  title            Dialog title, if it should differ from the label.
+  follow_redirect  After saving, go to the page the server redirects to
+                   (e.g. the next step) instead of reloading this page.
+  extra_class      Extra classes, e.g. spacing ("mr-2").
+{% endcomment %}
+<button type="button" class="btn btn-success btn-sm {{ extra_class }}"
+        data-form-url="{{ add_url }}"
+        data-title="{{ title|default:label }}"
+        {% if follow_redirect %}data-follow-redirect{% endif %}>
+    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+    {{ label }}
+</button>

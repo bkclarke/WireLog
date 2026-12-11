@@ -2,7 +2,8 @@
 {% load static %}
 {% block content %}
 <div class="container p-5">
-    <button id="calibrationworksheet" class="btn btn-secondary btn-sm">Enter new calibration</button>
+    {% url 'calibrationworksheet' as add_url %}
+    {% include "wwdb/includes/add_button.html" with label="Add calibration" title="Add calibration (step 1: details)" follow_redirect=True %}
     </br>
     </br>
     <h2>Past calibrations</h2>
@@ -42,9 +43,6 @@
 
 <script>
 $(document).ready(function () {
-    $('#calibrationworksheet').click(function () {
-        window.location.href = "{% url 'calibrationworksheet' %}";
-    });
 
     $('#table1').DataTable({
         responsive: true,

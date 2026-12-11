@@ -11,6 +11,8 @@
 
     <!-- UDP STREAMS -->
     <h2 class="mt-4">Configured UDP Streams</h2>
+    {% url 'udpstream_add' as add_url %}
+    {% include "wwdb/includes/add_button.html" with label="Add UDP stream" extra_class="mb-3" %}
 
     <div class="table-responsive">
         <table class="table table-striped table-bordered">
@@ -49,52 +51,6 @@
         </table>
     </div>
 
-    <!-- ADD OR EDIT UDP STREAM -->
-    <h3 class="mt-4">Add UDP Stream</h3>
-    <form method="post" action="{% url 'udpstream_add' %}">
-
-        {% csrf_token %}
-        {{ form.non_field_errors }}
-
-        <div class="table-responsive">
-            <table class="table table-bordered">
-                <thead class="thead-light">
-                    <tr>
-                        <th>Winch</th>
-                        <th>Listen Address</th>
-                        <th>UDP Port</th>
-                        <th>Enabled</th>
-                        <th>Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr>
-                        <td>
-                            {{ form.winch }}
-                            {{ form.winch.errors }}
-                        </td>
-                        <td>
-                            {{ form.listen_address }}
-                            {{ form.listen_address.errors }}
-                        </td>
-                        <td>
-                            {{ form.port }}
-                            {{ form.port.errors }}
-                        </td>
-                        <td class="text-center">
-                            {{ form.enabled }}
-                            {{ form.enabled.errors }}
-                        </td>
-                        <td>
-                            <button type="submit" class="btn btn-success btn-sm">
-                                Add
-                            </button>
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
-    </form>
 
     <hr class="mt-5 mb-4">
 

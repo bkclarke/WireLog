@@ -30,7 +30,7 @@ Options:
 <div class="row-actions">
     {% if edit_url %}
     <button type="button" class="btn btn-primary btn-sm row-edit"
-            data-edit-url="{{ edit_url }}"
+            data-form-url="{{ edit_url }}"
             data-title="{{ edit_title|default:'Edit' }}"
             {% if edit_admin_message %}data-admin-message="{{ edit_admin_message }}"{% endif %}
             title="{{ edit_title|default:'Edit' }}"
@@ -40,7 +40,7 @@ Options:
     {% endif %}
     {% if alt_edit_url %}
     <button type="button" class="btn btn-secondary btn-sm row-edit"
-            data-edit-url="{{ alt_edit_url }}"
+            data-form-url="{{ alt_edit_url }}"
             data-title="{{ alt_edit_title }}"
             {% if edit_admin_message %}data-admin-message="{{ edit_admin_message }}"{% endif %}
             title="{{ alt_edit_title }}"

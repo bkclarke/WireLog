@@ -1,15 +1,18 @@
 /*
- * Shared edit dialog. Markup: #editModal in wwdb/templates/wwdb/base.html.
+ * Shared add/edit dialog. Markup: #editModal in wwdb/templates/wwdb/base.html.
  *
- * Clicking a ".row-edit" button loads its data-edit-url, an ordinary edit
- * page, and shows that page's <form data-modal-form> in the dialog, without
- * its submit buttons or anything marked data-modal-hide. Save
- * posts the form in the background:
- *   - a redirect means the record was saved, so the page reloads;
+ * Clicking anything with a data-form-url (the Actions column's pencil, the
+ * pages' Add buttons) loads that URL, an ordinary add or edit page, and shows
+ * the page's <form data-modal-form> in the dialog, without its submit
+ * buttons or anything marked data-modal-hide. data-title sets the dialog
+ * title. Save posts the form in the background:
+ *   - a redirect means the record was saved: the page reloads, or, if the
+ *     button has data-follow-redirect, goes to the page the server
+ *     redirected to (e.g. the next step after creating a calibration);
  *   - a page with a form means the input was rejected, so the dialog shows
  *     that form again with its error messages;
  *   - anything else is reported in the dialog.
- * Without JavaScript the edit pages still work on their own.
+ * Without JavaScript the add and edit pages still work on their own.
  *
  * It also keeps the current Bootstrap tab in the address (#tab-id), so a
  * reload after saving returns to the same tab.
@@ -38,6 +41,7 @@ $(function () {
     const $save = $('#editModalSave');
     const isSuperUser = modalEl.dataset.isSuperuser === 'true';
     let editUrl = null;
+    let followRedirect = false;
 
     function showMessage(text, kind) {
         $save.prop('disabled', true);
@@ -88,14 +92,15 @@ $(function () {
         }
     }
 
-    $(document).on('click', '.row-edit[data-edit-url]', function (e) {
+    $(document).on('click', '[data-form-url]', function (e) {
         e.preventDefault();
         const adminMessage = this.dataset.adminMessage;
         if (adminMessage && !isSuperUser) {
             alert(adminMessage);
             return;
         }
-        editUrl = this.dataset.editUrl;
+        editUrl = this.dataset.formUrl;
+        followRedirect = 'followRedirect' in this.dataset;
         $title.text(this.dataset.title || 'Edit');
         showLoading();
         editModal.show();
@@ -126,14 +131,23 @@ $(function () {
             method: 'POST',
             body: new FormData(form),
             credentials: 'same-origin',
-            redirect: 'manual',
         })
             .then(function (response) {
-                // Saved: the edit views redirect after a successful save.
-                if (response.type === 'opaqueredirect' ||
-                    (response.status >= 300 && response.status < 400)) {
+                // Saved: the add and edit views redirect after a successful
+                // save (fetch follows it). A redirect to the login page means
+                // the session expired instead.
+                if (response.redirected && !/\/accounts\/login\//.test(response.url)) {
                     editModal.hide();
-                    location.reload();
+                    if (followRedirect) {
+                        location.href = response.url;
+                    } else {
+                        location.reload();
+                    }
+                    return;
+                }
+                if (response.redirected) {
+                    showMessage('Your session has expired. Log in again, then retry; ' +
+                                'the changes were not saved.');
                     return;
                 }
                 return response.text().then(function (text) {

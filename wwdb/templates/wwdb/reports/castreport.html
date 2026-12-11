@@ -16,9 +16,11 @@
         transition: opacity .15s;
     }
 </style>
-<button id="caststartend" class="btn btn-secondary btn-sm">Enter Past Cast</button>
+{% url 'caststartend' as add_url %}
+{% include "wwdb/includes/add_button.html" with label="Add past cast" title="Add past cast (calculates max payout and tension)" %}
 <img src="{% static 'img/info_icon.png' %}" alt="Example Image" data-toggle="tooltip" data-placement="left" title="Use to retroactively enter a cast and calculate payout and tension from the database">
-<button id="castmanualenter" class="btn btn-primary btn-sm">Enter cast without calculation</button>
+{% url 'castmanualenter' as add_url %}
+{% include "wwdb/includes/add_button.html" with label="Add cast without calculation" title="Add cast without calculation (enter payout and tension yourself)" follow_redirect=True %}
 <img src="{% static 'img/info_icon.png' %}" alt="Example Image" data-toggle="tooltip" data-placement="left" title="Use only if payout and tension need to be manually entered">
 </br>
 <br />
@@ -117,16 +119,6 @@
     $(document).ready(function () {
         // Initialize tooltips (assuming you're using Bootstrap tooltips)
         $('[data-toggle="tooltip"]').tooltip();
-    });
-    $(document).ready(function () {
-        $('#castmanualenter').click(function () {
-            window.location.href = "{% url 'castmanualenter' %}";
-        });
-    });
-    $(document).ready(function () {
-        $('#caststartend').click(function () {
-            window.location.href = "{% url 'caststartend' %}";
-        });
     });
     $(document).ready(function () {
 

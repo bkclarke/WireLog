@@ -67,7 +67,19 @@ def edit_object(request, model, pk, form_class, title, success_url):
     save as success and shows the page again if the input was rejected.
     """
     obj = get_object_or_404(model, pk=pk)
-    form = form_class(request.POST or None, request.FILES or None, instance=obj)
+    return _save_form(request, form_class, title, success_url, instance=obj)
+
+
+def add_object(request, form_class, title, success_url):
+    """Create a record with a ModelForm on the generic form page.
+
+    The pages' Add buttons open that form in the same dialog as edit_object.
+    """
+    return _save_form(request, form_class, title, success_url)
+
+
+def _save_form(request, form_class, title, success_url, instance=None):
+    form = form_class(request.POST or None, request.FILES or None, instance=instance)
     if request.method == 'POST' and form.is_valid():
         form.save()
         return redirect(success_url)
@@ -125,48 +137,18 @@ def logging_configuration(request):
         for winch in winches
     ]
 
-    form = UDPStreamForm()
-
     return render(
         request,
         'wwdb/configuration/logging_configuration.html',
         {
             'streams': streams,
-            'form': form,
             'winch_forms': winch_forms,
         }
     )
 
 def udpstream_add(request):
-    if request.method == 'POST':
-        form = UDPStreamForm(request.POST)
-
-        if form.is_valid():
-            form.save()
-            return redirect('logging_configuration')
-    else:
-        form = UDPStreamForm()
-
-    streams = UDPStream.objects.select_related('winch').all()
-
-    winches = Winch.objects.all()
-    winch_forms = [
-        {
-            'winch': winch,
-            'form': WinchLoggingForm(instance=winch),
-        }
-        for winch in winches
-    ]
-
-    return render(
-        request,
-        'wwdb/configuration/logging_configuration.html',
-        {
-            'streams': streams,
-            'form': form,
-            'winch_forms':winch_forms,
-        }
-    )
+    return add_object(request, UDPStreamForm, 'Add UDP stream',
+                      'logging_configuration')
 
 
 def udpstream_edit(request, stream_id):
@@ -1671,22 +1653,7 @@ def winchtablelistget(request):
     return render(request, 'wwdb/configuration/winchtablelist.html', context)
 
 def winchtableadd(request):
-    context = {'form': WinchTableForm()}
-    return render(request, 'wwdb/configuration/winchtableadd.html', context)
-
-@require_POST
-def winchtableaddsubmit(request):
-    context = {}
-    form = WinchTableForm(request.POST)
-    context['form'] = form
-    if form.is_valid():
-        context['winch'] = form.save()
-    else:
-        return render(request, 'wwdb/configuration/winchtableadd.html', context)
-    return render(request, 'wwdb/configuration/winchtablerow.html', context)
-
-def winchtableaddcancel(request):
-    return HttpResponse()
+    return add_object(request, WinchTableForm, 'Add winch', 'cruiseconfigurehome')
 
 @require_http_methods(['POST', 'DELETE'])
 def winchtabledelete(request, winch_pk):
@@ -1757,22 +1724,7 @@ def operatortablelistget(request):
     return render(request, 'wwdb/configuration/operatortablelist.html', context)
 
 def operatortableadd(request):
-    context = {'form': WinchOperatorTableForm()}
-    return render(request, 'wwdb/configuration/operatortableadd.html', context)
-
-@require_POST
-def operatortableaddsubmit(request):
-    context = {}
-    form = WinchOperatorTableForm(request.POST)
-    context['form'] = form
-    if form.is_valid():
-        context['winchoperator'] = form.save()
-    else:
-        return render(request, 'wwdb/configuration/operatortableadd.html', context)
-    return render(request, 'wwdb/configuration/operatortablerow.html', context)
-
-def operatortableaddcancel(request):
-    return HttpResponse()
+    return add_object(request, WinchOperatorTableForm, 'Add operator', 'cruiseconfigurehome')
 
 @require_http_methods(['POST', 'DELETE'])
 def operatortabledelete(request, winchoperator_pk):
@@ -1998,22 +1950,7 @@ def deploymenttablelistget(request):
     return render(request, 'wwdb/configuration/deploymenttablelist.html', context)
 
 def deploymenttableadd(request):
-    context = {'form': DeploymentTableForm()}
-    return render(request, 'wwdb/configuration/deploymenttableadd.html', context)
-
-@require_POST
-def deploymenttableaddsubmit(request):
-    context = {}
-    form = DeploymentTableForm(request.POST)
-    context['form'] = form
-    if form.is_valid():
-        context['deployment'] = form.save()
-    else:
-        return render(request, 'wwdb/configuration/deploymenttableadd.html', context)
-    return render(request, 'wwdb/configuration/deploymenttablerow.html', context)
-
-def deploymenttableaddcancel(request):
-    return HttpResponse()
+    return add_object(request, DeploymentTableForm, 'Add deployment type', 'cruiseconfigurehome')
 
 @require_http_methods(['POST', 'DELETE'])
 def deploymenttabledelete(request, deployment_pk):

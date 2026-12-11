@@ -7,7 +7,7 @@
 {% block content %}
 <h1>Enter a Cast</h1>
 <div class="container pt-2 pb-2 pl-5 pr-5">
-    <form action="{% url 'caststartend' %}" method="post">
+    <form action="{% url 'caststartend' %}" method="post" data-modal-form>
         {% csrf_token %}
         {{ form.non_field_errors }}
         <p>Start Date</p>

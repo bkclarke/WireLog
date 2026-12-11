@@ -5,7 +5,8 @@
 {% block content %}
 <h2>Breaktests</h2>
 <br />
-<button id="breaktestadd" class="btn btn-secondary btn-sm">Add breaktest</button>
+{% url 'breaktestadd' as add_url %}
+{% include "wwdb/includes/add_button.html" with label="Add break test" %}
 <br />
 <br />
 
@@ -57,9 +58,6 @@ $(function () {
     /* -------------------------------
        Navigation button
     -------------------------------- */
-    $('#breaktestadd').on('click', function () {
-        window.location.href = "{% url 'breaktestadd' %}";
-    });
 
 });
 </script>

@@ -5,7 +5,8 @@
 {% block content %}
 <h2>Lubrications</h2>
 <br />
-<button id="lubricationadd" class="btn btn-secondary btn-sm">Add Lubrication</button>
+{% url 'lubricationadd' as add_url %}
+{% include "wwdb/includes/add_button.html" with label="Add lubrication" %}
 <br />
 <br />
 
@@ -55,9 +56,6 @@ $(function () {
     /* -------------------------------
        Navigation button
     -------------------------------- */
-    $('#lubricationadd').on('click', function () {
-        window.location.href = "{% url 'lubricationadd' %}";
-    });
 
 });
 </script>

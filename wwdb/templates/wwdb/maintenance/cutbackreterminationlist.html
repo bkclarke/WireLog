@@ -5,7 +5,8 @@
 {% block content %}
 <h2>Cutbacks and reterminations</h2>
 <br />
-<button id="cutbackreterminationadd" class="btn btn-secondary btn-sm">Add cutback</button>
+{% url 'cutbackreterminationadd' as add_url %}
+{% include "wwdb/includes/add_button.html" with label="Add cutback/retermination" %}
 <br />
 <br />
 
@@ -53,9 +54,6 @@ $(function () {
     /* -------------------------------
        Navigation button
     -------------------------------- */
-    $('#cutbackreterminationadd').on('click', function () {
-        window.location.href = "{% url 'cutbackreterminationadd' %}";
-    });
 
 });
 </script>

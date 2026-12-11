@@ -17,7 +17,8 @@
     {% endfor %}
 {% endif %}
 </br>
-<button id="locationadd" class="btn btn-outline-wwdb">Add a location</button>
+{% url 'locationadd' as add_url %}
+{% include "wwdb/includes/add_button.html" with label="Add location" %}
 </br>
 </br>
 <table id="table" class="display nowrap">
@@ -53,11 +54,6 @@
 
         // Initialize tooltips (assuming you're using Bootstrap tooltips)
         $('[data-toggle="tooltip"]').tooltip();
-    });
-    $(document).ready(function () {
-        $('#locationadd').click(function () {
-            window.location.href = "{% url 'locationadd' %}";
-        });
     });
 </script>
 {% endblock content %}

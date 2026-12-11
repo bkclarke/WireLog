@@ -6,7 +6,8 @@
 {% block content %}
 <h2>Tension member inventory</h2>
 <br>
-<button id="wireadd" class="btn btn-secondary btn-sm">Add tension member</button>
+{% url 'wireadd' as add_url %}
+{% include "wwdb/includes/add_button.html" with label="Add tension member" %}
 <br><br>
 <button id="wirelocationlist" class="btn btn-primary btn-sm">Edit location of wires</button>
 <br><br>
@@ -72,9 +73,6 @@ $(function () {
     /* -------------------------------
        Navigation buttons
     -------------------------------- */
-    $('#wireadd').on('click', function () {
-        window.location.href = "{% url 'wireadd' %}";
-    });
 
     $('#wirelocationlist').on('click', function () {
         window.location.href = "{% url 'wirelocationlist' %}";
