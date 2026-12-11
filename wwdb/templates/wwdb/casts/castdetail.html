@@ -1,16 +1,15 @@
-﻿<!--templates/castdetail.html-->
+<!--templates/castdetail.html-->
 {% extends "wwdb/base.html" %}
 
 {% block content %}
 <div class="cast-entry">
-    <p>Cruise number: {{cast.cruisnumber}}</p>
     <p>Wire: {{cast.wire}}</p>
-    <p>Start operator: {{cast.startoperatorid}}</p>
-    <p>End operator: {{cast.endoperatorid}}</p>
+    <p>Start operator: {{cast.startoperator}}</p>
+    <p>End operator: {{cast.endoperator}}</p>
     <p>Start date: {{cast.startdate}}</p>
     <p>End date: {{cast.enddate}}</p>
-    <p>Deployment type: {{cast.deploymenttypeid}}</p>
-    <p>Winch: {{cast.winchid}}</p>
+    <p>Deployment type: {{cast.deploymenttype}}</p>
+    <p>Winch: {{cast.winch}}</p>
     <p>Notes: {{cast.notes}}</p>
     <p>Max tension: {{cast.maxtension}}</p>
     <p>Max payout: {{cast.maxpayout}}</p>
