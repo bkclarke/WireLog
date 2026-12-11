@@ -15,8 +15,8 @@
     {% include "wwdb/includes/add_button.html" with label="Add UDP stream" extra_class="mb-3" %}
 
     <div class="table-responsive">
-        <table class="table table-striped table-bordered">
-            <thead class="thead-light">
+        <table id="udp-table" class="display nowrap" style="width:100%">
+            <thead>
                 <tr>
                     <th>Winch</th>
                     <th>Listen Address</th>
@@ -38,12 +38,6 @@
                         {% with port=stream.port|stringformat:"s" %}
                         {% include "wwdb/includes/row_actions.html" with edit_title="Edit UDP stream" description=stream.winch|stringformat:"s"|add:", port "|add:port %}
                         {% endwith %}
-                    </td>
-                </tr>
-                {% empty %}
-                <tr>
-                    <td colspan="5" class="text-muted">
-                        No UDP streams have been configured.
                     </td>
                 </tr>
                 {% endfor %}
@@ -157,4 +151,14 @@
 
 </div>
 {% include "wwdb/includes/delete_modal.html" with message="Are you sure you want to delete this UDP stream? Previously logged data is kept." admin_message="You must be logged in as an admin to delete a UDP stream." %}
+<script>
+$(document).ready(function () {
+    $('#udp-table').DataTable({
+        responsive: true,
+        scrollX: true,
+        order: [[0, 'asc'], [2, 'asc']],
+        language: { emptyTable: 'No UDP streams have been configured.' }
+    });
+});
+</script>
 {% endblock %}

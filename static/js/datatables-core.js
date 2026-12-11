@@ -40,6 +40,23 @@ $.extend(true, $.fn.dataTable.defaults, {
     }
 });
 
+// Hide "Show N entries" and the page buttons while the whole table fits on
+// the smallest page size (10 rows), so short lists are not cluttered with
+// "Previous 1 Next". Uses the unfiltered row count, so the controls do not
+// jump in and out while someone types in the filter box.
+$(document).on('draw.dt', function (e, settings) {
+    if (!settings.oFeatures.bPaginate) {
+        return;
+    }
+    const menu = settings.aLengthMenu;
+    const sizes = (Array.isArray(menu[0]) ? menu[0] : menu).filter(function (n) { return n > 0; });
+    const smallest = sizes.length ? Math.min.apply(null, sizes) : settings._iDisplayLength;
+    const fits = settings.fnRecordsTotal() <= smallest;
+    $(settings.nTableWrapper)
+        .find('.dataTables_length, .dataTables_paginate')
+        .toggle(!fits);
+});
+
 // The filter box no longer has a visible label, so give it a name that
 // screen readers announce.
 $(document).on('init.dt', function (e, settings) {

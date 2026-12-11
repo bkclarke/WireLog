@@ -85,11 +85,25 @@ $(function () {
 
         if (mode === 'htmx') {
             // Sent through HTMX so the CSRF header from base.html is added.
-            htmx.ajax('DELETE', url, {
-                source: pendingRow,
-                target: pendingRow,
-                swap: 'outerHTML swap:1s'
-            });
+            const row = pendingRow;
+            const $table = $(row).closest('table');
+            if ($.fn.DataTable && $.fn.DataTable.isDataTable($table)) {
+                // DataTables keeps its own copy of the rows for paging and
+                // filtering, so remove the row through it: a row HTMX only
+                // took out of the page would come back on the next draw.
+                row.addEventListener('htmx:afterRequest', function (event) {
+                    if (event.detail.successful) {
+                        $table.DataTable().row(row).remove().draw(false);
+                    }
+                }, { once: true });
+                htmx.ajax('DELETE', url, { source: row, target: row, swap: 'none' });
+            } else {
+                htmx.ajax('DELETE', url, {
+                    source: row,
+                    target: row,
+                    swap: 'outerHTML swap:1s'
+                });
+            }
             return;
         }
 
