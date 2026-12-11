@@ -74,13 +74,14 @@
         <!-- Start / End Cast button (always visible, right-aligned) -->
         <div class="btn-container ml-auto mr-2">
             {% if template_name != 'caststart.html' and template_name != 'castend.html' %}
-                {% if last.enddate %}
-                    <a href="{% url 'caststart' %}" class="btn btn-danger btn-md">
-                        Start Cast
-                    </a>
-                {% else %}
+                {# A cast is in progress only if the latest cast exists and has not ended. #}
+                {% if last and not last.enddate %}
                     <a href="{% url 'cast_end' %}" class="btn btn-danger btn-lg">
                         Cast in progress – End Cast
+                    </a>
+                {% else %}
+                    <a href="{% url 'caststart' %}" class="btn btn-danger btn-md">
+                        Start Cast
                     </a>
                 {% endif %}
             {% endif %}
