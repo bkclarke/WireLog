@@ -54,11 +54,11 @@
                         <p><strong>Operator:</strong> {{ calibration.operator }}</p>
                         <p><strong>Wire:</strong> {{ calibration.wire }}</p>
                         <p><strong>Winch:</strong> {{ calibration.winch }}</p>
-                        <p><strong>Factor of safety:</strong> {{ calibration.factorofsafety }}</p>
-                        <p><strong>Safe working tension (free end):</strong> {{ calibration.safeworkingtension }}</p>
-                        <p><strong>Monitoring accuracy:</strong> {{ calibration.tensionmonitoringaccuracy }} %</p>
-                        <p><strong>Calibration high setpoint:</strong> {{ calibration.calhighsetpoint }}</p>
-                        <p><strong>Calibration low setpoint:</strong> {{ calibration.callowsetpoint }}</p>
+                        <p><strong>Factor of safety:</strong> {{ calibration.factorofsafety|default_if_none:"—" }}</p>
+                        <p><strong>Safe working tension (free end):</strong> {{ calibration.safeworkingtension|default_if_none:"—" }}</p>
+                        <p><strong>Monitoring accuracy:</strong> {% if calibration.tensionmonitoringaccuracy is not None %}{{ calibration.tensionmonitoringaccuracy }} %{% else %}—{% endif %}</p>
+                        <p><strong>Calibration high setpoint:</strong> {{ calibration.calhighsetpoint|default_if_none:"—" }}</p>
+                        <p><strong>Calibration low setpoint:</strong> {{ calibration.callowsetpoint|default_if_none:"—" }}</p>
                     </div>
                 </div>
                 <div class="d-grid gap-2">

@@ -76,75 +76,83 @@ class Calibration(models.Model):
     @property
     def get_active_fos(self):
         wire=self.wire
-        fos=wire.factorofsafety.factorofsafety
-        return fos
+        if not wire or not wire.factorofsafety_id:
+            return None
+        return wire.factorofsafety.factorofsafety
 
     @property
     def get_abl(self):
         wire=self.wire
-        abl=wire.absolute_breaking_load
-        return abl
+        if not wire:
+            return None
+        return wire.absolute_breaking_load
+
+    # The calculations below return None when an input is missing (no
+    # factor of safety, no breaking load) or a rule does not apply (factor
+    # of safety 5.0 or more has no alarm factor or monitoring accuracy here),
+    # instead of crashing the save.
 
     @property
     def get_swt(self):
         fos=self.get_active_fos
         abl=self.get_abl
-        swt=abl/fos
-        return swt
-    
+        if not fos or abl is None:
+            return None
+        return abl/fos
+
     @property
     def get_alarm_factor(self):
         fos=self.get_active_fos
+        if fos is None:
+            return None
         if fos<2:
-            af=1.7
+            return 1.7
         elif fos<2.5:
-            af=2.2
+            return 2.2
         elif fos<5:
-            af=2.8
-        else:
-            af=None
-        return af
+            return 2.8
+        return None
 
     @property
     def get_tension_monitoring_accuracy(self):
         fos=self.get_active_fos
+        if fos is None:
+            return None
         if fos<2.5:
-            tma=3
+            return 3
         elif fos<5:
-            tma=4
-        else:
-            af=None
-        return tma
+            return 4
+        return None
 
     @property
     def get_alarm_setpoint(self):
         abl=self.get_abl
         af=self.get_alarm_factor
-        alarm = (abl/af)-1
-        return alarm
+        if abl is None or af is None:
+            return None
+        return (abl/af)-1
 
     @property
     def cal_high_setpoint(self):
         swt=self.get_swt
-        high=swt*0.97
-        return high
+        return None if swt is None else swt*0.97
 
     @property
     def cal_low_setpoint(self):
         swt=self.get_swt
-        low=swt*0.10
-        return low
+        return None if swt is None else swt*0.10
 
     def worksheet_calculation(self):
         if self.wire:
-
+            high=self.cal_high_setpoint
+            low=self.cal_low_setpoint
             self.winch=self.get_active_winch
             self.factorofsafety=self.get_active_fos
             self.safeworkingtension=self.get_swt
             self.alarm_factor=self.get_alarm_factor
             self.alarmsetpoint=self.get_alarm_setpoint
-            self.calhighsetpoint=int(self.cal_high_setpoint)
-            self.callowsetpoint=int(self.cal_low_setpoint)
+            self.calhighsetpoint=None if high is None else int(high)
+            self.callowsetpoint=None if low is None else int(low)
             self.tensionmonitoringaccuracy=self.get_tension_monitoring_accuracy
 
 class TensionVerification(models.Model):
