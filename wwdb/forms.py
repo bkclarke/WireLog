@@ -965,6 +965,12 @@ class WireAddForm(ModelForm):
             ),
         }
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # wireadd() works out the wire's length from the wet and dry end
+        # tags, so an empty dry end tag crashed the save with a server error.
+        self.fields['dryendtag'].required = True
+
     def clean(self):
         cleaned_data = super().clean()
 
