@@ -21,22 +21,7 @@ $(function() {
         window.location.href = "{% url 'caststartend' %}";
     });
 
-    /* -------------------------------
-       Delete modal + permissions
-    -------------------------------- */
-    const deleteModal = new bootstrap.Modal(
-        document.getElementById('deleteConfirmModal')
-    );
-
-    $('.delete-button').on('click', function () {
-        const isSuperUser = '{{ user.is_superuser|yesno:"true,false" }}' === 'true';
-        if (!isSuperUser) {
-            alert('You must be logged in as an admin to delete this cast.');
-            return;
-        }
-        $('#deleteForm').attr('action', $(this).data('url'));
-        deleteModal.show();
-    });
+    /* Delete buttons are handled by the shared delete-modal.js. */
 
     $('.edit-button').on('click', function (e) {
         const isSuperUser = '{{ user.is_superuser|yesno:"true,false" }}' === 'true';

@@ -1,0 +1,112 @@
+/*
+ * Shared delete confirmation dialog.
+ * Markup and options: wwdb/templates/wwdb/includes/delete_modal.html
+ *
+ * Clicking a ".delete-button" that has a data-url opens the dialog (or, for
+ * users who are not admins, shows an alert). Confirming sends the delete in
+ * the way the page's include asked for: a normal form POST, a background POST
+ * ("ajax"), or an HTMX DELETE that removes the button's table row ("htmx").
+ * The server checks permissions itself; the admin check here only explains
+ * why the button does nothing.
+ */
+$(function () {
+    const modalEl = document.getElementById('deleteConfirmModal');
+    if (!modalEl) {
+        return;  // This page has no delete dialog.
+    }
+
+    const deleteModal = new bootstrap.Modal(modalEl);
+    const feedbackEl = document.getElementById('feedbackModal');
+    const feedbackModal = feedbackEl ? new bootstrap.Modal(feedbackEl) : null;
+    const defaultFeedback = $('#feedbackMessage').text().trim();
+
+    const mode = modalEl.dataset.mode || 'form';
+    const isSuperUser = modalEl.dataset.isSuperuser === 'true';
+    const $form = $('#deleteForm');
+    let pendingRow = null;
+    let lastConfirmClosed = Promise.resolve();
+
+    function showFeedback(message) {
+        lastConfirmClosed.then(function () {
+            if (feedbackModal) {
+                $('#feedbackMessage').text(message || defaultFeedback);
+                feedbackModal.show();
+            } else {
+                alert(message || 'The record could not be deleted.');
+            }
+        });
+    }
+
+    function serverMessage(xhr) {
+        try {
+            return JSON.parse(xhr.responseText).message || null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    // Only buttons with a data-url use this dialog. Buttons that do their own
+    // HTMX delete (hx-delete with hx-confirm) are left alone.
+    $(document).on('click', '.delete-button[data-url]', function (e) {
+        e.preventDefault();
+
+        if (!isSuperUser) {
+            alert(modalEl.dataset.adminMessage);
+            return;
+        }
+
+        $form.attr('action', $(this).data('url'));
+        $('#deleteDescription').text($(this).data('description') || '');
+        pendingRow = $(this).closest('tr')[0] || null;
+        deleteModal.show();
+    });
+
+    $form.on('submit', function (e) {
+        if (mode === 'form') {
+            return;  // Normal POST; the page follows the server's redirect.
+        }
+
+        e.preventDefault();
+        // Bootstrap 4 cannot open a second dialog while the first is still
+        // closing (it leaves the dark backdrop behind), so failures wait for
+        // the confirmation dialog to finish closing.
+        const confirmClosed = new Promise(function (resolve) {
+            $(modalEl).one('hidden.bs.modal', resolve);
+        });
+        deleteModal.hide();
+        const url = $form.attr('action');
+        lastConfirmClosed = confirmClosed;
+
+        if (mode === 'htmx') {
+            // Sent through HTMX so the CSRF header from base.html is added.
+            htmx.ajax('DELETE', url, {
+                source: pendingRow,
+                target: pendingRow,
+                swap: 'outerHTML swap:1s'
+            });
+            return;
+        }
+
+        $.ajax({ url: url, method: 'POST', data: $form.serialize() })
+            .done(function (response) {
+                if (response && response.success === false) {
+                    showFeedback(response.message);
+                } else {
+                    location.reload();
+                }
+            })
+            .fail(function (xhr) {
+                const refused = xhr.status === 400 || xhr.status === 403;
+                showFeedback(serverMessage(xhr) ||
+                             (refused ? null : 'An unexpected error occurred.'));
+            });
+    });
+
+    if (mode === 'htmx') {
+        // HTMX does not swap error responses; explain why a delete failed.
+        document.body.addEventListener('htmx:responseError', function (event) {
+            showFeedback(serverMessage(event.detail.xhr) ||
+                         'The record could not be deleted.');
+        });
+    }
+});
