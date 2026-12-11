@@ -1,20 +1,204 @@
-from django.db.models import Count, Q
-from django.db.models import Avg, Count, Min, Sum, Max
-from .models import Cast
+"""Tests for the WireLog web app.
+
+Run them in the web container:
+
+    docker compose exec web python manage.py test
+
+They use a throwaway SQLite database, never persistent/winchdb.db, and do
+not touch the MySQL telemetry database.
+"""
+import re
+
+from django.apps import apps
+from django.contrib.auth.models import User
+from django.db import transaction
+from django.test import TestCase
+from django.urls import URLPattern, URLResolver, get_resolver, reverse
+
+from .models import (
+    Breaktest, Cast, Location, Lubrication, Winch, Wire, WireRopeData,
+)
 
 
+def named_patterns(resolver=None):
+    """Yield every named URL pattern outside the Django admin, once each."""
+    resolver = resolver or get_resolver()
+    for pattern in resolver.url_patterns:
+        if isinstance(pattern, URLResolver):
+            if pattern.namespace != 'admin':
+                yield from named_patterns(pattern)
+        elif isinstance(pattern, URLPattern) and pattern.name:
+            yield pattern
 
-class Winches:
-    def __init__(self, winch):
-        self.winch=winch 
 
-startdate="2023-7-1 14:18:00"
-enddate="2024-2-2 15:40:00"
-casts=Cast.objects.filter(startdate__range=[startdate, enddate])
-winches=Cast.objects.filter(startdate__range=[startdate, enddate]).values('winch').distinct()
+def url_with_ids(pattern, pk):
+    """Reverse a pattern, giving every URL argument the same record id."""
+    names = re.findall(r'<(?:\w+:)?(\w+)>', str(pattern.pattern))
+    return reverse(pattern.name, kwargs={name: pk for name in names})
 
-instancenames=['winch1','winch2','winch3']
 
-holder={name:Winches(name=name) for name in instancenames}
+# Pages that are expected to refuse a plain GET with no query string.
+NOT_PAGES = {
+    'logout',           # Logs the test client out.
+    'chart_data_zoom',  # JSON endpoint: 400 without start/end/winch.
+}
 
-holder['winch1'].name
+
+class EveryPageLoadsTests(TestCase):
+    """Open every page with one bare record of each model in the database.
+
+    Catches views that crash (500) because a template is missing, a view's
+    arguments do not match its URL, or a form names a field that no longer
+    exists.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.winch = Winch.objects.create(name='Winch 1')
+        for model in apps.get_app_config('wwdb').get_models():
+            if model is Winch:
+                continue
+            extra = {'winch': cls.winch, 'port': 5000} if model.__name__ == 'UDPStream' else {}
+            with transaction.atomic():
+                model.objects.create(**extra)
+
+    def assert_no_page_crashes(self, user):
+        self.client.force_login(user)
+        crashes = []
+        for pattern in named_patterns():
+            if pattern.name in NOT_PAGES:
+                continue
+            url = url_with_ids(pattern, 1)
+            try:
+                response = self.client.get(url)
+            except Exception as error:  # The test client re-raises view errors.
+                crashes.append(f'{pattern.name} {url}: {type(error).__name__}: {error}')
+                continue
+            if response.status_code >= 500:
+                crashes.append(f'{pattern.name} {url}: HTTP {response.status_code}')
+        self.assertEqual(crashes, [], 'Pages crashed:\n' + '\n'.join(crashes))
+
+    def test_every_page_loads_for_an_admin(self):
+        self.assert_no_page_crashes(User.objects.create_superuser('admin', password='x'))
+
+    def test_every_page_loads_for_a_user(self):
+        self.assert_no_page_crashes(User.objects.create_user('user', password='x'))
+
+
+class LoginRequiredTests(TestCase):
+
+    def test_home_page_is_public(self):
+        self.assertEqual(self.client.get(reverse('home')).status_code, 200)
+
+    def test_site_root_redirects_to_home(self):
+        self.assertRedirects(self.client.get('/'), reverse('home'))
+
+    def test_other_pages_redirect_to_login(self):
+        for name in ('wirelist', 'castreport', 'breaktestlist', 'charts'):
+            with self.subTest(page=name):
+                url = reverse(name)
+                response = self.client.get(url)
+                self.assertRedirects(
+                    response, f"{reverse('login')}?next={url}",
+                    fetch_redirect_response=False,
+                )
+
+    def test_there_is_no_signup_page(self):
+        self.assertEqual(self.client.get('/accounts/signup/').status_code, 404)
+
+
+class AdminOnlyTests(TestCase):
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser('admin', password='x')
+        self.user = User.objects.create_user('user', password='x')
+
+    def test_status_pages_are_admin_only(self):
+        for name in ('servicestatus', 'logging_status'):
+            with self.subTest(page=name):
+                self.client.force_login(self.user)
+                self.assertNotEqual(self.client.get(reverse(name)).status_code, 200)
+                self.client.force_login(self.admin)
+                self.assertEqual(self.client.get(reverse(name)).status_code, 200)
+
+    def test_cast_editing_is_admin_only(self):
+        cast = Cast.objects.create()
+        for name in ('castedit', 'castmanualedit'):
+            with self.subTest(page=name):
+                self.client.force_login(self.user)
+                self.assertEqual(self.client.get(reverse(name, args=[cast.pk])).status_code, 403)
+                self.client.force_login(self.admin)
+                self.assertEqual(self.client.get(reverse(name, args=[cast.pk])).status_code, 200)
+
+
+class DeleteTests(TestCase):
+    """Deletes must be POST requests from an administrator."""
+
+    # (URL name, model) for the function-view deletes that take an id.
+    DELETES = [
+        ('wiredelete', Wire),
+        ('wireropedatadelete', WireRopeData),
+        ('locationdelete', Location),
+    ]
+    # (URL name, model) for the class-based DeleteViews.
+    CLASS_DELETES = [
+        ('castdelete', Cast),
+        ('breaktestdelete', Breaktest),
+        ('lubricationdelete', Lubrication),
+    ]
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser('admin', password='x')
+        self.user = User.objects.create_user('user', password='x')
+
+    def test_deletes_refuse_get(self):
+        self.client.force_login(self.admin)
+        for name, model in self.DELETES:
+            with self.subTest(url=name):
+                record = model.objects.create()
+                self.assertEqual(self.client.get(reverse(name, args=[record.pk])).status_code, 405)
+                self.assertTrue(model.objects.filter(pk=record.pk).exists())
+
+    def test_users_cannot_delete(self):
+        self.client.force_login(self.user)
+        for name, model in self.DELETES + self.CLASS_DELETES:
+            with self.subTest(url=name):
+                record = model.objects.create()
+                response = self.client.post(reverse(name, args=[record.pk]))
+                self.assertEqual(response.status_code, 403)
+                self.assertTrue(model.objects.filter(pk=record.pk).exists())
+
+    def test_admins_can_delete(self):
+        self.client.force_login(self.admin)
+        for name, model in self.DELETES + self.CLASS_DELETES:
+            with self.subTest(url=name):
+                record = model.objects.create()
+                response = self.client.post(reverse(name, args=[record.pk]))
+                self.assertLess(response.status_code, 400)
+                self.assertFalse(model.objects.filter(pk=record.pk).exists())
+
+
+class DetailPageTests(TestCase):
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_user('user', password='x'))
+
+    def test_detail_pages_show_the_record(self):
+        for name, model in (('breaktestdetail', Breaktest), ('lubricationdetail', Lubrication)):
+            with self.subTest(page=name):
+                record = model.objects.create()
+                self.assertEqual(self.client.get(reverse(name, args=[record.pk])).status_code, 200)
+
+    def test_detail_pages_404_for_missing_records(self):
+        for name in ('breaktestdetail', 'lubricationdetail'):
+            with self.subTest(page=name):
+                self.assertEqual(self.client.get(reverse(name, args=[999])).status_code, 404)
+
+
+class WireListTests(TestCase):
+
+    def test_wire_without_breaking_load_does_not_break_the_list(self):
+        self.client.force_login(User.objects.create_user('user', password='x'))
+        Wire.objects.create(status=True, wirerope=WireRopeData.objects.create(name='No load'))
+        Wire.objects.create(status=True)  # No wire rope data at all.
+        self.assertEqual(self.client.get(reverse('wirelist')).status_code, 200)
