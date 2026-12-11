@@ -1452,7 +1452,15 @@ def wireropedataadd(request):
 
 @require_POST
 def wireropedatadelete(request, id):
-    wireropedata = WireRopeData.objects.get(pk=id)
+    # Only administrators can delete wire rope data.
+    if not request.user.is_superuser:
+        return JsonResponse(
+            {'success': False,
+             'message': 'You must be logged in as an admin to delete wire rope data.'},
+            status=403,
+        )
+
+    wireropedata = get_object_or_404(WireRopeData, pk=id)
     wireropedata.delete()
     return HttpResponse()
 
@@ -1558,7 +1566,15 @@ def wireadd(request):
 
 @require_POST
 def wiredelete(request, id):
-    wire = Wire.objects.get(pk=id)
+    # Only administrators can delete wires.
+    if not request.user.is_superuser:
+        return JsonResponse(
+            {'success': False,
+             'message': 'You must be logged in as an admin to delete wires.'},
+            status=403,
+        )
+
+    wire = get_object_or_404(Wire, pk=id)
     wire.delete()
     return HttpResponse()
 
