@@ -37,7 +37,7 @@ from dateutil import parser
 import traceback
 from django.db import transaction
 from django.utils import timezone
-from django.contrib.auth.decorators import user_passes_test
+from django.contrib.auth.decorators import login_not_required, user_passes_test
 from django.conf import settings
 from django.contrib import messages
 from django.db import IntegrityError
@@ -563,6 +563,8 @@ def custom_logout(request):
     logout(request)  # Logs out the user
     return redirect('home')  # Redirects to the homepage
 
+# The home page is a public landing page; everything else requires a login.
+@login_not_required
 def home(request):
     template = loader.get_template('wwdb/home.html')
     context = {

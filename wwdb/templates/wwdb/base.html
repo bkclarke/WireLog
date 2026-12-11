@@ -167,7 +167,7 @@
             </ul>
         </div>
     </nav>
-    {% if service_health_error %}
+    {% if user.is_authenticated and service_health_error %}
     <div class="alert alert-danger text-center mb-0 rounded-0" role="alert">
         <strong>Data logging error:</strong>
         One or more system services are inactive.
