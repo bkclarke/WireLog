@@ -12,6 +12,13 @@ services:
       - ./:/app
     env_file:
       - .env
+    environment:
+      # The web container reaches MySQL over the Compose network. The values
+      # in .env (127.0.0.1:3307) are for the logger, which uses host networking.
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+    depends_on:
+      - mysql
     restart: unless-stopped
 
   mysql:
