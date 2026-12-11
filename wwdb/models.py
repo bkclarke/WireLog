@@ -901,7 +901,6 @@ class Wire(models.Model):
                 wetend=self.active_wire_cutback.wetendtag
                 length=(wetend-dryend)
                 abslength=abs(length)
-                print(abslength)
                 return abslength
             else:
                 None

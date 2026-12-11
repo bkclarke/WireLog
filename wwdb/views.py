@@ -35,7 +35,6 @@ import random
 import time
 from math import ceil
 from dateutil import parser
-import traceback
 from django.db import transaction
 from django.utils import timezone
 from django.contrib.auth.decorators import login_not_required, user_passes_test
@@ -44,7 +43,6 @@ from django.contrib import messages
 from django.db import IntegrityError
 from django.http import HttpResponseForbidden
 from django.views.decorators.http import require_http_methods, require_POST
-import traceback
 
 from django.contrib.auth.mixins import UserPassesTestMixin
 from django.core.exceptions import PermissionDenied
@@ -223,7 +221,7 @@ MAX_CAP = 5000
 MIN_BIN_SEC = 1 
 
 def get_fake_data_for_testing(start_date, end_date, winch=None):
-    print("Generating fake data...")
+    logger.debug("Generating fake data")
     simulated_delay = 6  # seconds to simulate slowness
 
     import time
@@ -284,8 +282,7 @@ def chart_data_zoom(request):
         })
 
     except Exception as e:
-        traceback.print_exc()
-        print("chart_data_zoom ERROR:", e)
+        logger.exception("chart_data_zoom failed")
         return JsonResponse({"error": str(e)}, status=400)
 
 def bin_data(data_points, *, bin_minutes: float) -> list:
@@ -425,7 +422,7 @@ def get_data_from_external_db(start_date, end_date, winch_id):
         ]
 
     except Exception as e:
-        print(f"Error fetching data: {e}")
+        logger.exception("Error fetching data")
         return None
 
 
@@ -626,7 +623,7 @@ def caststartend(request):
             cast.save()
             return HttpResponseRedirect('/wwdb/reports/castreport')  # This should redirect to the cast report
         else:
-            print(form.errors)
+            logger.debug("Cast form errors: %s", form.errors.as_json())
 
     # No need to redefine form if it's already defined
     submitted = 'submitted' in request.GET
@@ -1564,8 +1561,7 @@ def wireadd(request):
                         )
 
             except Exception:
-                print("ERROR WHILE ADDING WIRE:")
-                traceback.print_exc()
+                logger.exception("Error while adding wire")
                 raise
 
             return HttpResponseRedirect('/wwdb/inventories/wirelist')
