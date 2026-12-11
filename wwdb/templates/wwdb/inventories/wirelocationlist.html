@@ -36,16 +36,62 @@
         <td>{{wirelocation.enteredby}}</td>
         <td>{{wirelocation.notes}}</td>
         <td>
-            <button class="btn btn-danger btn-sm delete-button"
-                    hx-target="closest tr"
-                    hx-swap="outerHTML swap:1s"
-                    hx-delete="{% url 'wirelocationdelete' wirelocation.pk %}">
+            <button type="button"
+                    class="btn btn-danger btn-sm delete-button"
+                    data-url="{% url 'wirelocationdelete' wirelocation.pk %}"
+                    data-description="{{ wirelocation.wireid|default:'No wire' }} at {{ wirelocation.location|default:'no location' }}, {{ wirelocation.date|default:'no date' }}">
                 Delete
             </button>
         </td>
     </tr>
     {% endfor %}
 </table>
+
+<!-- Delete Confirmation Modal (Bootstrap 4) -->
+<div class="modal fade" id="deleteConfirmModal" tabindex="-1"
+     aria-labelledby="deleteConfirmLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="dialog">
+        <div class="modal-content">
+
+            <div class="modal-header">
+                <h5 class="modal-title" id="deleteConfirmLabel">
+                    Confirm Deletion
+                </h5>
+
+                <!-- CLOSE (X) BUTTON -->
+                <button type="button"
+                        class="close"
+                        data-dismiss="modal"
+                        aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+
+            <div class="modal-body">
+                Are you sure you want to delete this movement record?
+                <div class="font-weight-bold mt-2" id="deleteDescription"></div>
+            </div>
+
+            <div class="modal-footer">
+                <!-- CANCEL BUTTON -->
+                <button type="button"
+                        class="btn btn-secondary"
+                        data-dismiss="modal">
+                    Cancel
+                </button>
+
+                <!-- DELETE BUTTON -->
+                <button type="button"
+                        class="btn btn-danger"
+                        id="confirmDeleteButton">
+                    Delete
+                </button>
+            </div>
+
+        </div>
+    </div>
+</div>
+
 <script>
     $(document).ready(function () {
         // Initialize DataTables
@@ -69,14 +115,45 @@
 </script>
 <script>
     $(document).ready(function () {
-        $('.delete-button').click(function (event) {
-            // Check if the user is a superuser
-            const isSuperUser = '{{ user.is_superuser|yesno:"true,false" }}' === 'true';
+        /* -------------------------------
+           Delete modal + permissions
+        -------------------------------- */
+        const deleteModal = new bootstrap.Modal(
+            document.getElementById('deleteConfirmModal')
+        );
+        let pendingDelete = null;
 
+        $(document).on('click', '.delete-button', function () {
+            const isSuperUser = '{{ user.is_superuser|yesno:"true,false" }}' === 'true';
             if (!isSuperUser) {
-                event.preventDefault(); // Prevent the default action (link click)
                 alert('You must be logged in as an admin to delete this movement.');
+                return;
             }
+
+            pendingDelete = {
+                url: $(this).data('url'),
+                row: $(this).closest('tr')[0]
+            };
+            $('#deleteDescription').text($(this).data('description'));
+            deleteModal.show();
+        });
+
+        /* -------------------------------
+           Delete after confirmation
+        -------------------------------- */
+        $('#confirmDeleteButton').on('click', function () {
+            if (!pendingDelete) {
+                return;
+            }
+
+            // Sent through HTMX so the CSRF header from base.html is added.
+            htmx.ajax('DELETE', pendingDelete.url, {
+                source: pendingDelete.row,
+                target: pendingDelete.row,
+                swap: 'outerHTML swap:1s'
+            });
+            pendingDelete = null;
+            deleteModal.hide();
         });
 
         // HTMX does not swap error responses; tell the user why a delete failed.
