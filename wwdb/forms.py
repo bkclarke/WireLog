@@ -801,6 +801,14 @@ class WireEditForm(ModelForm):
         to_field_name="factorofsafety"
     )
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # The choices are keyed by factor value (to_field_name), but a bound
+        # instance supplies its FactorOfSafety id, which matches no choice, so
+        # the wire's current factor of safety was never preselected.
+        if self.instance.pk and self.instance.factorofsafety_id:
+            self.initial['factorofsafety'] = self.instance.factorofsafety.factorofsafety
+
     class Meta:
         model = Wire
         fields = [
@@ -1244,6 +1252,12 @@ class UDPStreamForm(ModelForm):
             'port',
             'enabled',
         ]
+
+    def clean_port(self):
+        port = self.cleaned_data.get('port')
+        if port is not None and not 1 <= port <= 65535:
+            raise ValidationError('A UDP port must be between 1 and 65535.')
+        return port
 
     def clean(self):
         cleaned_data = super().clean()
