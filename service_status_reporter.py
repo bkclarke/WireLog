@@ -1,5 +1,21 @@
-
 #!/usr/bin/env python3
+"""
+Report the health of the WireLog Docker containers for the web interface.
+
+Run this on the Docker host (not inside a container), from the repository
+directory, with a user that can run `docker`:
+
+    python3 service_status_reporter.py
+
+Every few seconds it checks the MySQL, web and logger containers of the
+Compose project and writes persistent/host_service_status.json, which the
+Service Status page and the site-wide warning banner read. Only the Python
+standard library and the docker CLI are required.
+
+Settings (environment variables):
+    WIRELOG_COMPOSE_PROJECT   Compose project name (default: wirelog)
+    WIRELOG_STATUS_INTERVAL   Seconds between checks (default: 5)
+"""
 
 import json
 import os
@@ -12,77 +28,79 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent
 STATUS_FILE = BASE_DIR / "persistent" / "host_service_status.json"
 
+COMPOSE_PROJECT = os.getenv("WIRELOG_COMPOSE_PROJECT", "wirelog")
+INTERVAL_SECONDS = float(os.getenv("WIRELOG_STATUS_INTERVAL", "5"))
+LOG_LINES = 50
+
+# Status keys (read by the web app) mapped to Compose service names.
 SERVICES = {
     "mysql": "mysql",
-    "nginx": "nginx",
-    "gunicorn": "gunicorn",
+    "web": "web",
+    "logger": "logger",
 }
 
-def get_recent_logs(command):
-    """Return the latest 50 lines from a service log source."""
+
+def run_docker(args, timeout=10):
+    """Run a docker CLI command and return (returncode, combined output)."""
     try:
         result = subprocess.run(
-            command,
+            ["docker", *args],
             capture_output=True,
             text=True,
-            timeout=10,
+            timeout=timeout,
+        )
+    except FileNotFoundError:
+        return 127, "The docker command was not found on this host."
+    except (subprocess.SubprocessError, OSError) as error:
+        return 1, f"docker {args[0]} failed: {error}"
+
+    return result.returncode, (result.stdout + result.stderr).strip()
+
+
+def find_container(service):
+    """Return the container name for a Compose service, or None."""
+    code, output = run_docker([
+        "ps", "--all",
+        "--filter", f"label=com.docker.compose.project={COMPOSE_PROJECT}",
+        "--filter", f"label=com.docker.compose.service={service}",
+        "--format", "{{.Names}}",
+    ])
+
+    if code != 0 or not output:
+        return None
+
+    return output.splitlines()[0]
+
+
+def container_status(service):
+    """Return (is_running, recent_logs) for a Compose service."""
+    container = find_container(service)
+
+    if container is None:
+        return False, (
+            f"No container found for service '{service}' in Compose "
+            f"project '{COMPOSE_PROJECT}'."
         )
 
-        output = (result.stdout + result.stderr).strip()
+    code, state = run_docker([
+        "inspect", "--format", "{{.State.Status}}", container,
+    ])
+    running = code == 0 and state == "running"
 
-        if result.returncode != 0:
-            return output or "Unable to retrieve logs."
+    code, logs = run_docker([
+        "logs", "--tail", str(LOG_LINES), container,
+    ])
 
-        return output or "No recent log entries."
+    header = f"Container {container}: {state or 'unknown'}"
+    return running, f"{header}\n\n{logs or 'No recent log entries.'}"
 
-    except (subprocess.SubprocessError, OSError) as error:
-        return f"Unable to retrieve logs: {error}"
 
 def collect_status():
     services = {}
+    logs = {}
 
-    # Check host-level services
-    for name, unit in {
-        "mysql": "mysql",
-        "nginx": "nginx",
-    }.items():
-        result = subprocess.run(
-            ["systemctl", "is-active", unit],
-            capture_output=True,
-            text=True,
-            timeout=5,
-        )
-        services[name] = result.stdout.strip() == "active"
-
-    # Check Gunicorn running inside the Docker web container
-    result = subprocess.run(
-        [
-            "docker", "inspect",
-            "--format={{.State.Running}}",
-            "wirelog-web-1",
-        ],
-        capture_output=True,
-        text=True,
-        timeout=5,
-    )
-    services["gunicorn"] = result.stdout.strip().lower() == "true"
-
-    logs = {
-        "mysql": get_recent_logs([
-            "journalctl", "-u", "mysql.service", "-n", "50", "--no-pager"
-        ]),
-        "nginx": get_recent_logs([
-            "journalctl", "-u", "nginx.service", "-n", "50", "--no-pager"
-        ]),
-        "gunicorn": get_recent_logs([
-            "docker", "logs", "--tail", "50",
-            "wirelog-web-1"
-        ]),
-        "docker_logger": get_recent_logs([
-            "docker", "logs", "--tail", "50",
-            "wirelog-logger-1"
-        ]),
-    }
+    for key, service in SERVICES.items():
+        services[key], logs[key] = container_status(service)
 
     return {
         "updated_at": datetime.now(timezone.utc).isoformat(),
@@ -97,23 +115,36 @@ def write_status():
     fd, temp_name = tempfile.mkstemp(
         prefix="host_service_status_",
         suffix=".tmp",
-        dir=BASE_DIR / "persistent",
+        dir=STATUS_FILE.parent,
         text=True,
     )
 
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as file:
             json.dump(data, file, indent=2)
+        # Readable by the web container, which may run as a different user.
+        os.chmod(temp_name, 0o644)
         os.replace(temp_name, STATUS_FILE)
     finally:
         if os.path.exists(temp_name):
             os.unlink(temp_name)
 
 
-while True:
-    try:
-        write_status()
-    except Exception as error:
-        print(f"Could not update host service status: {error}", flush=True)
+def main():
+    print(
+        f"Reporting status of Compose project '{COMPOSE_PROJECT}' "
+        f"to {STATUS_FILE} every {INTERVAL_SECONDS:g}s",
+        flush=True,
+    )
 
-    time.sleep(5)
+    while True:
+        try:
+            write_status()
+        except Exception as error:
+            print(f"Could not update service status: {error}", flush=True)
+
+        time.sleep(INTERVAL_SECONDS)
+
+
+if __name__ == "__main__":
+    main()

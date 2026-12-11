@@ -44,85 +44,7 @@
     {% endfor %}
 </table>
 
-<!-- Delete Confirmation Modal (Bootstrap 4) -->
-<div class="modal fade" id="deleteConfirmModal" tabindex="-1"
-     aria-labelledby="deleteConfirmLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered" role="dialog">
-        <div class="modal-content">
-
-            <div class="modal-header">
-                <h5 class="modal-title" id="deleteConfirmLabel">
-                    Confirm Deletion
-                </h5>
-
-                <!-- CLOSE (X) BUTTON -->
-                <button type="button"
-                        class="close"
-                        data-dismiss="modal"
-                        aria-label="Close">
-                    <span aria-hidden="true">&times;</span>
-                </button>
-            </div>
-
-            <div class="modal-body">
-                Are you sure you want to delete?
-            </div>
-
-            <div class="modal-footer">
-                <form id="deleteForm" method="post">
-                    {% csrf_token %}
-
-                    <!-- CANCEL BUTTON -->
-                    <button type="button"
-                            class="btn btn-secondary"
-                            data-dismiss="modal">
-                        Cancel
-                    </button>
-
-                    <!-- DELETE BUTTON -->
-                    <button type="submit"
-                            class="btn btn-danger">
-                        Delete
-                    </button>
-                </form>
-            </div>
-
-        </div>
-    </div>
-</div>
-
-
-
-<!-- FK Constraint Feedback Modal -->
-<div class="modal fade" id="feedbackModal" tabindex="-1"
-     aria-labelledby="feedbackLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered" role="dialog">
-        <div class="modal-content">
-            <div class="modal-header bg-warning text-dark">
-                <h5 class="modal-title" id="feedbackLabel">
-                    Deletion Not Possible
-                </h5>
-                <button type="button"
-                        class="btn-close"
-                        data-bs-dismiss="modal"
-                        aria-label="Close"></button>
-            </div>
-
-            <div class="modal-body">
-                Object is associated with events in the database.
-                Deletion not possible.
-            </div>
-
-            <div class="modal-footer">
-                <button type="button"
-                        class="btn btn-secondary"
-                        data-bs-dismiss="modal">
-                    OK
-                </button>
-            </div>
-        </div>
-    </div>
-</div>
+{% include "wwdb/includes/delete_modal.html" with admin_message="You must be logged in as an admin to delete this cutback." %}
 
 <script>
 $(function () {
@@ -139,26 +61,6 @@ $(function () {
     -------------------------------- */
     $('#cutbackreterminationadd').on('click', function () {
         window.location.href = "{% url 'cutbackreterminationadd' %}";
-    });
-
-    /* -------------------------------
-       Delete modal + permissions
-    -------------------------------- */
-    const deleteModal = new bootstrap.Modal(
-        document.getElementById('deleteConfirmModal')
-    );
-
-    $(document).on('click', '.delete-button', function (e) {
-        e.preventDefault();
-
-        const isSuperUser = '{{ user.is_superuser|yesno:"true,false" }}' === 'true';
-        if (!isSuperUser) {
-            alert('You must be logged in as an admin to delete this cutback.');
-            return;
-        }
-
-        $('#deleteForm').attr('action', $(this).data('url'));
-        deleteModal.show();
     });
 
 });

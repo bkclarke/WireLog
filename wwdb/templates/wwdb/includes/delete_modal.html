@@ -1,0 +1,96 @@
+{% comment %}
+Shared delete confirmation dialog, driven by static/js/delete-modal.js.
+
+Include it once on a page, and give each delete button the class
+"delete-button" and a data-url (the delete endpoint). An optional
+data-description is shown in bold under the question.
+
+    {% include "wwdb/includes/delete_modal.html" with mode="ajax" admin_message="..." %}
+
+Options:
+  message        Question shown in the dialog.
+                 Default: "Are you sure you want to delete?"
+  admin_message  Alert shown to users who are not admins.
+                 Default: "You must be logged in as an admin to delete this item."
+  mode           How the delete is sent once confirmed:
+                   form  (default) normal POST; the page follows the server's redirect
+                   ajax  POST in the background; reload on success, explain a failure
+                   htmx  DELETE through HTMX; the button's table row is removed
+{% endcomment %}
+<!-- Delete Confirmation Modal (Bootstrap 4) -->
+<div class="modal fade" id="deleteConfirmModal" tabindex="-1"
+     aria-labelledby="deleteConfirmLabel" aria-hidden="true"
+     data-mode="{{ mode|default:'form' }}"
+     data-is-superuser="{{ user.is_superuser|yesno:'true,false' }}"
+     data-admin-message="{{ admin_message|default:'You must be logged in as an admin to delete this item.' }}">
+    <div class="modal-dialog modal-dialog-centered" role="dialog">
+        <div class="modal-content">
+
+            <div class="modal-header">
+                <h5 class="modal-title" id="deleteConfirmLabel">
+                    Confirm Deletion
+                </h5>
+                <button type="button"
+                        class="close"
+                        data-dismiss="modal"
+                        aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+
+            <div class="modal-body">
+                {{ message|default:"Are you sure you want to delete?" }}
+                <div class="font-weight-bold mt-2" id="deleteDescription"></div>
+            </div>
+
+            <div class="modal-footer">
+                <form id="deleteForm" method="post">
+                    {% csrf_token %}
+                    <button type="button"
+                            class="btn btn-secondary"
+                            data-dismiss="modal">
+                        Cancel
+                    </button>
+                    <button type="submit"
+                            class="btn btn-danger">
+                        Delete
+                    </button>
+                </form>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<!-- Shown when a background or HTMX delete is refused or fails -->
+<div class="modal fade" id="feedbackModal" tabindex="-1"
+     aria-labelledby="feedbackLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="dialog">
+        <div class="modal-content">
+            <div class="modal-header bg-warning text-dark">
+                <h5 class="modal-title" id="feedbackLabel">
+                    Deletion Not Possible
+                </h5>
+                <button type="button"
+                        class="close"
+                        data-dismiss="modal"
+                        aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+
+            <div class="modal-body" id="feedbackMessage">
+                Object is associated with events in the database.
+                Deletion not possible.
+            </div>
+
+            <div class="modal-footer">
+                <button type="button"
+                        class="btn btn-secondary"
+                        data-dismiss="modal">
+                    OK
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

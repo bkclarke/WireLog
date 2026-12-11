@@ -13,6 +13,7 @@ import pandas as pd
 import mysql.connector
 import logging
 import os
+from django.conf import settings
 
 
 logging.basicConfig(filename='debug.txt', level=logging.DEBUG, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -42,9 +43,9 @@ class Breaktest(models.Model):
 
     @property
     def format_date(self):
-        date=self.date
-        formatdate=date.strftime("%Y-%m-%d")
-        return formatdate
+        if not self.date:
+            return ""
+        return self.date.strftime("%Y-%m-%d")
 
 class Calibration(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)   
@@ -332,10 +333,8 @@ class Cast(models.Model):
 
         try:
             conn = mysql.connector.connect(
-                host='127.0.0.1',
-                user='winch_logger',
-                password=os.environ["MYSQL_PASSWORD"],
-                database='winch_data'
+                **settings.WINCH_DATA_DB,
+                connection_timeout=5,
             )
 
             startcal = self.startdate
@@ -471,7 +470,7 @@ class Cast(models.Model):
 
 class Cruise(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)   
-    number = models.TextField(db_column='Number', blank=True, null=True, verbose_name='Cruise number', validators=[validate_commas])   
+    number = models.TextField(db_column='Number', null=True, verbose_name='Cruise number', validators=[validate_commas])   
     startdate = models.DateField(db_column='StartDate', blank=True, null=True, verbose_name='Start date')   
     enddate = models.DateField(db_column='EndDate', blank=True, null=True, verbose_name='End date')   
     winchnotes = models.TextField(db_column='WinchNotes', blank=True, null=True, verbose_name='Winch Notes', validators=[validate_commas])   
@@ -487,9 +486,9 @@ class Cruise(models.Model):
 
     @property
     def format_startdate(self):
-        date=self.startdate
-        formatdate=date.strftime("%Y-%m-%d")
-        return formatdate
+        if not self.startdate:
+            return ""
+        return self.startdate.strftime("%Y-%m-%d")
 
     @property
     def format_enddate(self):
@@ -580,7 +579,7 @@ class TerminationType(models.Model):
 class DeploymentType(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)  
     status = models.BooleanField(db_column='Status', blank=True, null=True, verbose_name='Status')  
-    name = models.TextField(db_column='Name', blank=True, null=True, verbose_name='Name', validators=[validate_commas])
+    name = models.TextField(db_column='Name', null=True, verbose_name='Name', validators=[validate_commas])
     equipment = models.TextField(db_column='Equipment', blank=True, null=True, verbose_name='Equipment', validators=[validate_commas])  
     notes = models.TextField(db_column='Notes', blank=True, null=True, verbose_name='Notes', validators=[validate_commas])  
 
@@ -598,7 +597,7 @@ class DeploymentType(models.Model):
 
 class Location(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)  
-    location = models.TextField(db_column='Location', blank=True, null=True, verbose_name='Location', validators=[validate_commas])  
+    location = models.TextField(db_column='Location', null=True, verbose_name='Location', validators=[validate_commas])  
 
     class Meta:
         managed = True
@@ -658,9 +657,9 @@ class Lubrication(models.Model):
 
     @property
     def format_date(self):
-        date=self.date
-        formatdate=date.strftime("%Y-%m-%d")
-        return formatdate
+        if not self.date:
+            return ""
+        return self.date.strftime("%Y-%m-%d")
 
 class FactorOfSafety(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)  
@@ -677,7 +676,7 @@ class FactorOfSafety(models.Model):
 
 class Winch(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)  
-    name = models.TextField(db_column='Name', blank=True, null=True, verbose_name='Name', validators=[validate_commas])
+    name = models.TextField(db_column='Name', null=True, verbose_name='Name', validators=[validate_commas])
     ship = models.TextField(db_column='Ship', blank=True, null=True, verbose_name='Ship', validators=[validate_commas])  
     institution = models.TextField(db_column='Institution', blank=True, null=True, verbose_name='Institution', validators=[validate_commas])  
     manufacturer = models.TextField(db_column='Manufacturer', blank=True, null=True, verbose_name='Manufacturer', validators=[validate_commas])  
@@ -776,8 +775,8 @@ class UDPStream(models.Model):
 class WinchOperator(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)    
     status = models.BooleanField(db_column='Status', blank=True, null=True, verbose_name='Status')  
-    firstname = models.TextField(db_column='FirstName', blank=True, null=True, verbose_name='First name', validators=[validate_commas])  
-    lastname = models.TextField(db_column='LastName', blank=True, null=True, verbose_name='Last name', validators=[validate_commas])  
+    firstname = models.TextField(db_column='FirstName', null=True, verbose_name='First name', validators=[validate_commas])  
+    lastname = models.TextField(db_column='LastName', null=True, verbose_name='Last name', validators=[validate_commas])  
     username = models.TextField(db_column='UserName', blank=True, null=True, verbose_name='User name', validators=[validate_commas])  
 
 
@@ -795,7 +794,7 @@ class WinchOperator(models.Model):
 
 class WireRopeData(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)  
-    name = models.TextField(db_column='Name', blank=True, null=True, verbose_name='Name', validators=[validate_commas])
+    name = models.TextField(db_column='Name', null=True, verbose_name='Name', validators=[validate_commas])
     manufacturer = models.TextField(db_column='Manufacturer',blank=True, null=True, verbose_name='Manufacturer', validators=[validate_commas])
     manufacturerpartnumber = models.TextField(db_column='ManufacturerPartNumber', blank=True, null=True, verbose_name='Manufacturer part number', validators=[validate_commas])  
     cabletype = models.TextField(db_column='CableType', blank=True, null=True, verbose_name='Cable type', validators=[validate_commas])  

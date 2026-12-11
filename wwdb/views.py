@@ -37,13 +37,27 @@ from dateutil import parser
 import traceback
 from django.db import transaction
 from django.utils import timezone
-from django.contrib.auth.decorators import user_passes_test
+from django.contrib.auth.decorators import login_not_required, user_passes_test
 from django.conf import settings
 from django.contrib import messages
 from django.db import IntegrityError
 from django.http import HttpResponseForbidden
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 import traceback
+
+from django.contrib.auth.mixins import UserPassesTestMixin
+from django.core.exceptions import PermissionDenied
+
+
+class AdminRequiredMixin(UserPassesTestMixin):
+    """Allow a class-based view only for administrators (superusers).
+
+    Logged-in users who are not admins get 403 Forbidden.
+    """
+
+    def test_func(self):
+        return self.request.user.is_superuser
+
 
 def winch_logging_edit(request, winch_id):
     winch = get_object_or_404(Winch, pk=winch_id)
@@ -172,6 +186,10 @@ def udpstream_edit(request, stream_id):
 
 
 def udpstream_delete(request, stream_id):
+    # Only administrators can delete UDP streams.
+    if not request.user.is_superuser:
+        raise PermissionDenied
+
     stream = get_object_or_404(UDPStream, pk=stream_id)
 
     if request.method == 'POST':
@@ -390,10 +408,7 @@ def auto_bin_to_target(data_points, max_points=MAX_POINTS):
 def get_data_from_external_db(start_date, end_date, winch_id):
     try:
         conn = mysql.connector.connect(
-            host='127.0.0.1',
-            user='winch_logger',
-            password='user_pass',
-            database='winch_data',
+            **settings.WINCH_DATA_DB,
             connection_timeout=5,
         )
         cursor = conn.cursor()
@@ -566,6 +581,8 @@ def custom_logout(request):
     logout(request)  # Logs out the user
     return redirect('home')  # Redirects to the homepage
 
+# The home page is a public landing page; everything else requires a login.
+@login_not_required
 def home(request):
     template = loader.get_template('wwdb/home.html')
     context = {
@@ -651,7 +668,10 @@ def castlist(request):
     return render(request, 'wwdb/reports/castlist.html', context=context)
 
 def cast_end(request):
-    last = Cast.objects.latest('pk')
+    last = Cast.objects.order_by('-pk').first()
+    if last is None:
+        # No casts recorded yet: send the user to start one instead.
+        return redirect('caststart')
     return redirect('castend', id=last.pk)
 	
 def castend(request, id):
@@ -746,7 +766,7 @@ def castdetail(request, id):
     context["cast"] = Cast.objects.get(id = id)     
     return render(request, "wwdb/casts/castdetail.html", context)
 
-class CastDelete(DeleteView):
+class CastDelete(AdminRequiredMixin, DeleteView):
     model = Cast
     template_name="wwdb/casts/castdelete.html"
     success_url= reverse_lazy('castreport')
@@ -1285,8 +1305,17 @@ def wirelocationedit(request, id):
     context["form"] = form
     return render(request, "wwdb/inventories/wirelocationedit.html", context)
 
+@require_http_methods(['POST', 'DELETE'])
 def wirelocationdelete(request, id):
-    wirelocation = WireLocation.objects.get(pk=id)
+    # Only administrators can delete wire location records.
+    if not request.user.is_superuser:
+        return JsonResponse(
+            {'success': False,
+             'message': 'You must be logged in as an admin to delete this movement.'},
+            status=403,
+        )
+
+    wirelocation = get_object_or_404(WireLocation, pk=id)
     wirelocation.delete()
     return HttpResponse()
 
@@ -1335,6 +1364,7 @@ def locationedit(request, id):
     context["form"] = form
     return render(request, "wwdb/inventories/locationedit.html", context)
 
+@require_POST
 @require_POST
 def locationdelete(request, id):
 
@@ -1448,8 +1478,17 @@ def wireropedataadd(request):
 
     return render(request, "wwdb/inventories/wireropedataadd.html", context)
 
+@require_POST
 def wireropedatadelete(request, id):
-    wireropedata = WireRopeData.objects.get(pk=id)
+    # Only administrators can delete wire rope data.
+    if not request.user.is_superuser:
+        return JsonResponse(
+            {'success': False,
+             'message': 'You must be logged in as an admin to delete wire rope data.'},
+            status=403,
+        )
+
+    wireropedata = get_object_or_404(WireRopeData, pk=id)
     wireropedata.delete()
     return HttpResponse()
 
@@ -1553,8 +1592,17 @@ def wireadd(request):
 
     return render(request, "wwdb/inventories/wireadd.html", context)
 
+@require_POST
 def wiredelete(request, id):
-    wire = Wire.objects.get(pk=id)
+    # Only administrators can delete wires.
+    if not request.user.is_superuser:
+        return JsonResponse(
+            {'success': False,
+             'message': 'You must be logged in as an admin to delete wires.'},
+            status=403,
+        )
+
+    wire = get_object_or_404(Wire, pk=id)
     wire.delete()
     return HttpResponse()
 
@@ -1578,6 +1626,7 @@ def swttableadd(request):
     context = {'form': SWTTableForm()}
     return render(request, 'wwdb/configuration/swttableadd.html', context)
 
+@require_POST
 def swttableaddsubmit(request):
     context = {}
     form = SWTTableForm(request.POST)
@@ -1591,10 +1640,37 @@ def swttableaddsubmit(request):
 def swttableaddcancel(request):
     return HttpResponse()
 
-def swttabledelete(request, wire_pk):
-    wire = Wire.objects.get(pk=wire_pk)
-    wire.delete()
+def admin_table_delete(request, model, pk, noun):
+    """Delete one row from a configuration table, for admins only.
+
+    The table rows send these deletes through HTMX. A refusal comes back as
+    JSON with a message, which static/js/delete-modal.js shows to the user.
+    """
+    if not request.user.is_superuser:
+        return JsonResponse(
+            {'success': False,
+             'message': f'You must be logged in as an admin to delete this {noun}.'},
+            status=403,
+        )
+
+    obj = get_object_or_404(model, pk=pk)
+    try:
+        obj.delete()
+    except IntegrityError:
+        # Casts and other records point at this row, and the database
+        # refuses to leave them pointing at nothing.
+        return JsonResponse(
+            {'success': False,
+             'message': f'This {noun} cannot be deleted because other records '
+                        f'in the database, such as casts, use it.'},
+            status=409,
+        )
     return HttpResponse()
+
+
+@require_http_methods(['POST', 'DELETE'])
+def swttabledelete(request, wire_pk):
+    return admin_table_delete(request, Wire, wire_pk, 'wire')
 
 def swttableedit(request, wire_pk):
     wire = Wire.objects.get(pk=wire_pk)
@@ -1627,6 +1703,7 @@ def winchtableadd(request):
     context = {'form': WinchTableForm()}
     return render(request, 'wwdb/configuration/winchtableadd.html', context)
 
+@require_POST
 def winchtableaddsubmit(request):
     context = {}
     form = WinchTableForm(request.POST)
@@ -1640,10 +1717,9 @@ def winchtableaddsubmit(request):
 def winchtableaddcancel(request):
     return HttpResponse()
 
+@require_http_methods(['POST', 'DELETE'])
 def winchtabledelete(request, winch_pk):
-    winch = Winch.objects.get(pk=winch_pk)
-    winch.delete()
-    return HttpResponse()
+    return admin_table_delete(request, Winch, winch_pk, 'winch')
 
 def winchtableedit(request, winch_pk):
     winch = Winch.objects.get(pk=winch_pk)
@@ -1733,6 +1809,7 @@ def operatortableadd(request):
     context = {'form': WinchOperatorTableForm()}
     return render(request, 'wwdb/configuration/operatortableadd.html', context)
 
+@require_POST
 def operatortableaddsubmit(request):
     context = {}
     form = WinchOperatorTableForm(request.POST)
@@ -1746,10 +1823,9 @@ def operatortableaddsubmit(request):
 def operatortableaddcancel(request):
     return HttpResponse()
 
+@require_http_methods(['POST', 'DELETE'])
 def operatortabledelete(request, winchoperator_pk):
-    winchoperator = WinchOperator.objects.get(pk=winchoperator_pk)
-    winchoperator.delete()
-    return HttpResponse()
+    return admin_table_delete(request, WinchOperator, winchoperator_pk, 'operator')
 
 def operatortableedit(request, winchoperator_pk):
     winchoperator = WinchOperator.objects.get(pk=winchoperator_pk)
@@ -1838,7 +1914,7 @@ CALIBRATIONS
 Classes related to calibrations
 """
 
-class CalibrationDelete(DeleteView):
+class CalibrationDelete(AdminRequiredMixin, DeleteView):
     model = Calibration
     template_name="wwdb/maintenance/calibrationdelete.html"
     success_url= reverse_lazy('calibrationlist')
@@ -1995,6 +2071,7 @@ def deploymenttableadd(request):
     context = {'form': DeploymentTableForm()}
     return render(request, 'wwdb/configuration/deploymenttableadd.html', context)
 
+@require_POST
 def deploymenttableaddsubmit(request):
     context = {}
     form = DeploymentTableForm(request.POST)
@@ -2008,10 +2085,9 @@ def deploymenttableaddsubmit(request):
 def deploymenttableaddcancel(request):
     return HttpResponse()
 
+@require_http_methods(['POST', 'DELETE'])
 def deploymenttabledelete(request, deployment_pk):
-    deployment = DeploymentType.objects.get(pk=deployment_pk)
-    deployment.delete()
-    return HttpResponse()
+    return admin_table_delete(request, DeploymentType, deployment_pk, 'deployment type')
 
 def deploymenttableedit(request, deployment_pk):
     deployment = DeploymentType.objects.get(pk=deployment_pk)
@@ -2093,7 +2169,7 @@ BREAKTESTS
 Classes related to create, update, view Breaktest model
 """
 
-class BreaktestDelete(DeleteView):
+class BreaktestDelete(AdminRequiredMixin, DeleteView):
     model = Breaktest
     template_name="wwdb/maintenance/breaktestdelete.html"
     success_url= reverse_lazy('breaktestlist')
@@ -2206,7 +2282,7 @@ def lubricationedit(request, id):
     context["form"] = form
     return render(request, "wwdb/maintenance/lubricationedit.html", context)
 
-class LubricationDelete(DeleteView):
+class LubricationDelete(AdminRequiredMixin, DeleteView):
     model = Lubrication
     template_name="wwdb/maintenance/lubricationdelete.html"
     success_url= reverse_lazy('lubricationlist')
@@ -2269,7 +2345,7 @@ def cutbackreterminationadd(request):
     context = {'form': form, 'submitted': submitted}
     return render(request, 'wwdb/maintenance/cutbackreterminationadd.html', context)
 
-class CutbackreterminationDelete(DeleteView):
+class CutbackreterminationDelete(AdminRequiredMixin, DeleteView):
     model = CutbackRetermination
     template_name="wwdb/maintenance/cutbackreterminationdelete.html"
     success_url= reverse_lazy('cutbackreterminationlist')
@@ -2288,6 +2364,7 @@ def cruisetableadd(request):
     context = {'form': CruiseTableForm()}
     return render(request, 'wwdb/configuration/cruisetableadd.html', context)
 
+@require_POST
 def cruisetableaddsubmit(request):
     context = {}
     form = CruiseTableForm(request.POST)
@@ -2301,10 +2378,9 @@ def cruisetableaddsubmit(request):
 def cruisetableaddcancel(request):
     return HttpResponse()
 
+@require_http_methods(['POST', 'DELETE'])
 def cruisetabledelete(request, cruise_pk):
-    cruise = Cruise.objects.get(pk=cruise_pk)
-    cruise.delete()
-    return HttpResponse()
+    return admin_table_delete(request, Cruise, cruise_pk, 'cruise')
 
 def cruisetableedit(request, cruise_pk):
     cruise = Cruise.objects.get(pk=cruise_pk)
@@ -2363,40 +2439,10 @@ def cruiseadd(request):
 
     return render(request, 'wwdb/configuration/cruiseadd.html', context)
 
-class CruiseDelete(DeleteView):
+class CruiseDelete(AdminRequiredMixin, DeleteView):
     model = Cruise
     template_name="wwdb/cruiseconfiguration/cruisedelete.html"
     success_url= reverse_lazy('cruiseconfigurehome')
-
-def check_service_status(service_name):
-    try:
-        # Check the status of the service using systemctl
-        result = subprocess.run(['systemctl', 'is-active', service_name], capture_output=True, text=True)
-        return result.stdout.strip() == "active"
-    except Exception:
-        return False
-
-
-def get_service_logs(service_name):
-    """Get recent logs when the required host command is available."""
-    try:
-        result = subprocess.run(
-            ['journalctl', '-u', service_name, '--no-pager', '-n', '50'],
-            capture_output=True,
-            text=True,
-            check=True,
-            timeout=5,
-        )
-        return result.stdout or "No recent logs available."
-
-    except FileNotFoundError:
-        return (
-            "System logs are not available from the web container. "
-            "Use the Ubuntu terminal to inspect host service logs."
-        )
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-        return f"Error fetching service logs: {error}"
-
 
 def check_docker_logger_status():
     """Check whether the Docker logger is updating its status file."""
@@ -2420,35 +2466,11 @@ def check_docker_logger_status():
     except (OSError, json.JSONDecodeError, ValueError, TypeError):
         return False
 
-def get_recent_logger_logs():
-    """Return recent logs from the Docker logger container."""
-    try:
-        result = subprocess.run(
-            [
-                'docker', 'logs',
-                '--since', '10m',
-                '--tail', '100',
-                'wirelog-logger-1',
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
-            timeout=5,
-        )
-        return (
-            (result.stdout + result.stderr).strip()
-            or "No logger activity in the last 10 minutes."
-        )
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-        return f"Unable to retrieve recent Docker logger logs: {error}"
-
-
-
 @user_passes_test(lambda user: user.is_superuser)
 def servicestatus(request):
     service_data = []
 
-    # Read host service statuses and collected logs.
+    # Read container statuses and logs written by service_status_reporter.py.
     host_status_file = settings.BASE_DIR / 'persistent' / 'host_service_status.json'
 
     try:
@@ -2462,24 +2484,25 @@ def servicestatus(request):
         host_status = {}
         logs = {}
 
-    # Host services and Docker web container.
-    for service_name in ['mysql', 'nginx', 'gunicorn']:
-        is_active = host_status.get(service_name, False)
+    # Containers reported by service_status_reporter.py on the Docker host.
+    containers = [
+        ('mysql', 'MySQL'),
+        ('web', 'Web (gunicorn)'),
+        ('logger', 'UDP logger'),
+    ]
+
+    for key, label in containers:
+        is_active = host_status.get(key, False)
+
+        # The logger must also be writing its heartbeat file.
+        if key == 'logger':
+            is_active = is_active and check_docker_logger_status()
 
         service_data.append({
-            'name': service_name,
+            'name': label,
             'is_active': is_active,
-            'logs': logs.get(service_name, 'No logs available.'),
+            'logs': logs.get(key, 'No logs available. Is service_status_reporter.py running on the host?'),
         })
-
-    # Docker UDP logger.
-    logger_active = check_docker_logger_status()
-
-    service_data.append({
-        'name': 'Docker logger',
-        'is_active': logger_active,
-        'logs': logs.get('docker_logger', 'No logs available.'),
-    })
 
     context = {
         'service_data': service_data,

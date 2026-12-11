@@ -9,14 +9,14 @@ def cast_context(request):
 
 
 def service_health_context(request):
-    """Check host services and Docker logger health using persistent status files."""
+    """Check container and logger health using persistent status files."""
 
     base_dir = Path(__file__).resolve().parent
     persistent_dir = base_dir / "persistent"
 
     inactive_services = []
 
-    # Check MySQL, Nginx, and Docker web/Gunicorn.
+    # Check the MySQL, web and logger containers (service_status_reporter.py).
     host_status_file = persistent_dir / "host_service_status.json"
 
     try:

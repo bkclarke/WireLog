@@ -18,8 +18,8 @@
     <script type="text/javascript" src={% static 'js/Chart.min.js' %} crossorigin="anonymous"></script>
     <script type="text/javascript" src={% static 'js/highcharts.js' %} crossorigin="anonymous"></script>
     <script type="text/javascript" src={% static 'js/exporting.js' %} crossorigin="anonymous"></script>
-    <script type="text/javascript" src={% static 'js/bootstrap.min.js' %} crossorigin="anonymous"></script>
-    <script type="text/javascript" src={% static 'js/popper.js' %} crossorigin="anonymous"></script>
+    <!-- Bootstrap 4.3.1 bundle: includes the Popper 1.x that its tooltips and dropdowns need. -->
+    <script type="text/javascript" src={% static 'js/bootstrap.bundle.min.js' %} crossorigin="anonymous"></script>
     <script type="text/javascript" src={% static 'js/moment.js' %} crossorigin="anonymous"></script>
     <script type="text/javascript" src={% static 'js/bootstrap-datepicker.min.js' %} crossorigin="anonymous"></script>
     <script type="text/javascript" src={% static 'js/datatables.js' %} crossorigin="anonymous"></script>
@@ -38,6 +38,7 @@
     <script type="text/javascript" src={% static 'js/plotly-latest.min.js' %} crossorigin="anonymous"></script>
     <script type="text/javascript" src={% static 'js/dataTables.fixedHeader.min.js' %} crossorigin="anonymous"></script>
     <script type="text/javascript" src={% static 'js/datatables-core.js' %} crossorigin="anonymous"></script>
+    <!-- Shared delete confirmation dialog (wwdb/includes/delete_modal.html) -->
     <script type="text/javascript" src={% static 'js/delete-modal.js' %} crossorigin="anonymous"></script>
 
     <script>
@@ -71,16 +72,17 @@
             <span class="navbar-toggler-icon"></span>
         </button>
 
-        <!-- Start / End Cast button (always visible, right-aligned) -->
+        <!-- Start / End Cast button (logged-in users only, right-aligned) -->
         <div class="btn-container ml-auto mr-2">
-            {% if template_name != 'caststart.html' and template_name != 'castend.html' %}
-                {% if last.enddate %}
-                    <a href="{% url 'caststart' %}" class="btn btn-danger btn-md">
-                        Start Cast
-                    </a>
-                {% else %}
+            {% if user.is_authenticated and template_name != 'caststart.html' and template_name != 'castend.html' %}
+                {# A cast is in progress only if the latest cast exists and has not ended. #}
+                {% if last and not last.enddate %}
                     <a href="{% url 'cast_end' %}" class="btn btn-danger btn-lg">
                         Cast in progress – End Cast
+                    </a>
+                {% else %}
+                    <a href="{% url 'caststart' %}" class="btn btn-danger btn-md">
+                        Start Cast
                     </a>
                 {% endif %}
             {% endif %}
@@ -166,7 +168,7 @@
             </ul>
         </div>
     </nav>
-    {% if service_health_error %}
+    {% if user.is_authenticated and service_health_error %}
     <div class="alert alert-danger text-center mb-0 rounded-0" role="alert">
         <strong>Data logging error:</strong>
         One or more system services are inactive.
@@ -197,11 +199,6 @@
                     <span>
                         <button id="login" class="btn btn-secondary btn-sm">log in</button>
                     </span>
-                    <span>
-                        <span>
-                            <button id="signup" class="btn btn-secondary btn-sm">Sign up</button>
-                        </span>
-                    </span>
                     {% endif %}
                     </li>
                 </div>
@@ -225,11 +222,6 @@
     $(document).ready(function () {
         $('#login').click(function () {
             window.location.href = "{% url 'login' %}";
-        });
-    });
-    $(document).ready(function () {
-        $('#signup').click(function () {
-            window.location.href = "{% url 'signup' %}";
         });
     });
     $(document).ready(function () {

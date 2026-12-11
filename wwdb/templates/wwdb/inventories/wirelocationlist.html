@@ -36,16 +36,19 @@
         <td>{{wirelocation.enteredby}}</td>
         <td>{{wirelocation.notes}}</td>
         <td>
-            <button class="btn btn-danger btn-sm delete-button"
-                    hx-target="closest tr"
-                    hx-swap="outerHTML swap:1s"
-                    hx-delete="{% url 'wirelocationdelete' wirelocation.pk %}">
+            <button type="button"
+                    class="btn btn-danger btn-sm delete-button"
+                    data-url="{% url 'wirelocationdelete' wirelocation.pk %}"
+                    data-description="{{ wirelocation.wireid|default:'No wire' }} at {{ wirelocation.location|default:'no location' }}, {{ wirelocation.date|default:'no date' }}">
                 Delete
             </button>
         </td>
     </tr>
     {% endfor %}
 </table>
+
+{% include "wwdb/includes/delete_modal.html" with mode="htmx" message="Are you sure you want to delete this movement record?" admin_message="You must be logged in as an admin to delete this movement." %}
+
 <script>
     $(document).ready(function () {
         // Initialize DataTables
@@ -69,15 +72,6 @@
 </script>
 <script>
     $(document).ready(function () {
-        $('.delete-button').click(function (event) {
-            // Check if the user is a superuser
-            const isSuperUser = '{{ user.is_superuser|yesno:"true,false" }}' === 'true';
-
-            if (!isSuperUser) {
-                event.preventDefault(); // Prevent the default action (link click)
-                alert('You must be logged in as an admin to delete this movement.');
-            }
-        });
     });
 </script>
 {% endblock %}
