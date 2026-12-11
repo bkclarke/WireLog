@@ -2368,36 +2368,6 @@ class CruiseDelete(DeleteView):
     template_name="wwdb/cruiseconfiguration/cruisedelete.html"
     success_url= reverse_lazy('cruiseconfigurehome')
 
-def check_service_status(service_name):
-    try:
-        # Check the status of the service using systemctl
-        result = subprocess.run(['systemctl', 'is-active', service_name], capture_output=True, text=True)
-        return result.stdout.strip() == "active"
-    except Exception:
-        return False
-
-
-def get_service_logs(service_name):
-    """Get recent logs when the required host command is available."""
-    try:
-        result = subprocess.run(
-            ['journalctl', '-u', service_name, '--no-pager', '-n', '50'],
-            capture_output=True,
-            text=True,
-            check=True,
-            timeout=5,
-        )
-        return result.stdout or "No recent logs available."
-
-    except FileNotFoundError:
-        return (
-            "System logs are not available from the web container. "
-            "Use the Ubuntu terminal to inspect host service logs."
-        )
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-        return f"Error fetching service logs: {error}"
-
-
 def check_docker_logger_status():
     """Check whether the Docker logger is updating its status file."""
     status_file = settings.BASE_DIR / 'persistent' / 'logging_status.json'
@@ -2420,35 +2390,11 @@ def check_docker_logger_status():
     except (OSError, json.JSONDecodeError, ValueError, TypeError):
         return False
 
-def get_recent_logger_logs():
-    """Return recent logs from the Docker logger container."""
-    try:
-        result = subprocess.run(
-            [
-                'docker', 'logs',
-                '--since', '10m',
-                '--tail', '100',
-                'wirelog-logger-1',
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
-            timeout=5,
-        )
-        return (
-            (result.stdout + result.stderr).strip()
-            or "No logger activity in the last 10 minutes."
-        )
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-        return f"Unable to retrieve recent Docker logger logs: {error}"
-
-
-
 @user_passes_test(lambda user: user.is_superuser)
 def servicestatus(request):
     service_data = []
 
-    # Read host service statuses and collected logs.
+    # Read container statuses and logs written by service_status_reporter.py.
     host_status_file = settings.BASE_DIR / 'persistent' / 'host_service_status.json'
 
     try:
@@ -2462,24 +2408,25 @@ def servicestatus(request):
         host_status = {}
         logs = {}
 
-    # Host services and Docker web container.
-    for service_name in ['mysql', 'nginx', 'gunicorn']:
-        is_active = host_status.get(service_name, False)
+    # Containers reported by service_status_reporter.py on the Docker host.
+    containers = [
+        ('mysql', 'MySQL'),
+        ('web', 'Web (gunicorn)'),
+        ('logger', 'UDP logger'),
+    ]
+
+    for key, label in containers:
+        is_active = host_status.get(key, False)
+
+        # The logger must also be writing its heartbeat file.
+        if key == 'logger':
+            is_active = is_active and check_docker_logger_status()
 
         service_data.append({
-            'name': service_name,
+            'name': label,
             'is_active': is_active,
-            'logs': logs.get(service_name, 'No logs available.'),
+            'logs': logs.get(key, 'No logs available. Is service_status_reporter.py running on the host?'),
         })
-
-    # Docker UDP logger.
-    logger_active = check_docker_logger_status()
-
-    service_data.append({
-        'name': 'Docker logger',
-        'is_active': logger_active,
-        'logs': logs.get('docker_logger', 'No logs available.'),
-    })
 
     context = {
         'service_data': service_data,
