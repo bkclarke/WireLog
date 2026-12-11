@@ -34,8 +34,13 @@
                         <a href="{% url 'udpstream_edit' stream.id %}"
                            class="btn btn-sm btn-primary">Edit</a>
 
+                        {% if user.is_superuser %}
                         <a href="{% url 'udpstream_delete' stream.id %}"
                            class="btn btn-sm btn-danger">Delete</a>
+                        {% else %}
+                        <button type="button" class="btn btn-sm btn-danger"
+                                onclick="alert('You must be logged in as an admin to delete a UDP stream.')">Delete</button>
+                        {% endif %}
                     </td>
                 </tr>
                 {% empty %}

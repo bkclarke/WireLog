@@ -46,6 +46,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 import traceback
 
 from django.contrib.auth.mixins import UserPassesTestMixin
+from django.core.exceptions import PermissionDenied
 
 
 class AdminRequiredMixin(UserPassesTestMixin):
@@ -185,6 +186,10 @@ def udpstream_edit(request, stream_id):
 
 
 def udpstream_delete(request, stream_id):
+    # Only administrators can delete UDP streams.
+    if not request.user.is_superuser:
+        raise PermissionDenied
+
     stream = get_object_or_404(UDPStream, pk=stream_id)
 
     if request.method == 'POST':
@@ -761,7 +766,7 @@ def castdetail(request, id):
     context["cast"] = Cast.objects.get(id = id)     
     return render(request, "wwdb/casts/castdetail.html", context)
 
-class CastDelete(DeleteView):
+class CastDelete(AdminRequiredMixin, DeleteView):
     model = Cast
     template_name="wwdb/casts/castdelete.html"
     success_url= reverse_lazy('castreport')
@@ -1909,7 +1914,7 @@ CALIBRATIONS
 Classes related to calibrations
 """
 
-class CalibrationDelete(DeleteView):
+class CalibrationDelete(AdminRequiredMixin, DeleteView):
     model = Calibration
     template_name="wwdb/maintenance/calibrationdelete.html"
     success_url= reverse_lazy('calibrationlist')
@@ -2164,7 +2169,7 @@ BREAKTESTS
 Classes related to create, update, view Breaktest model
 """
 
-class BreaktestDelete(DeleteView):
+class BreaktestDelete(AdminRequiredMixin, DeleteView):
     model = Breaktest
     template_name="wwdb/maintenance/breaktestdelete.html"
     success_url= reverse_lazy('breaktestlist')
@@ -2277,7 +2282,7 @@ def lubricationedit(request, id):
     context["form"] = form
     return render(request, "wwdb/maintenance/lubricationedit.html", context)
 
-class LubricationDelete(DeleteView):
+class LubricationDelete(AdminRequiredMixin, DeleteView):
     model = Lubrication
     template_name="wwdb/maintenance/lubricationdelete.html"
     success_url= reverse_lazy('lubricationlist')
@@ -2340,7 +2345,7 @@ def cutbackreterminationadd(request):
     context = {'form': form, 'submitted': submitted}
     return render(request, 'wwdb/maintenance/cutbackreterminationadd.html', context)
 
-class CutbackreterminationDelete(DeleteView):
+class CutbackreterminationDelete(AdminRequiredMixin, DeleteView):
     model = CutbackRetermination
     template_name="wwdb/maintenance/cutbackreterminationdelete.html"
     success_url= reverse_lazy('cutbackreterminationlist')
