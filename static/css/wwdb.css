@@ -238,3 +238,23 @@
         background-color: #ffd800;
         opacity: 1;
     }
+
+/* Table "Actions" column: pencil (edit) and trash (delete) buttons.
+   See wwdb/templates/wwdb/includes/row_actions.html. */
+th.actions-col,
+td.actions-col {
+    width: 1%;
+    white-space: nowrap;
+    text-align: center;
+}
+
+.row-actions {
+    display: inline-flex;
+    gap: 0.25rem;
+}
+
+/* The edit dialog shows each edit page's form without its page heading. */
+#editModalBody form > h1,
+#editModalBody form > h2 {
+    display: none;
+}

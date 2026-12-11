@@ -1,0 +1,18 @@
+{% extends "wwdb/base.html" %}
+{% load bootstrap4 %}
+{% comment %}
+Generic edit page, used by views.edit_object(). The Actions column's pencil
+opens this form in the edit dialog (static/js/edit-modal.js); opened
+directly, it is an ordinary page.
+{% endcomment %}
+
+{% block content %}
+<form action="" method="post" data-modal-form
+      {% if form.is_multipart %}enctype="multipart/form-data"{% endif %}>
+    <h1>{{ title }}</h1>
+    {% csrf_token %}
+    {% bootstrap_form form %}
+    <button type="submit" class="btn btn-primary">Save</button>
+    <a href="{{ cancel_url }}" class="btn btn-secondary" data-modal-hide>Cancel</a>
+</form>
+{% endblock content %}

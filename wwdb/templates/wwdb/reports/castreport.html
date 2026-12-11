@@ -65,9 +65,7 @@
                 <th>factor of Safety</th>
                 <th>Safe working tension (lbs)</th>
                 <th>Wire in at max tension</th>
-                <th>Edit cast<img src="{% static 'img/info_icon.png' %}" alt="Example Image" data-toggle="tooltip" data-placement="left" title="Edit a cast and automatically calculate max payout and tension."></th>
-                <th>Manual edit<img src="{% static 'img/info_icon.png' %}" alt="Example Image" data-toggle="tooltip" data-placement="left" title="Use only if payout and tension need to be manually entered"></th>
-                <th>Delete</th>
+                <th class="actions-col all" data-orderable="false">Actions</th>
             </tr>
         </thead>
         <tbody>
@@ -99,22 +97,11 @@
                 <td>{{cast.factorofsafety}}</td>
                 <td>{{cast.safeworkingtension}}</td>
                 <td>{{cast.wire_in}}</td>
-                <td>
-                    <a href="{% url 'castedit' cast.pk %}"
-                       class="btn btn-primary btn-sm edit-button"
-                       data-url="{% url 'castedit' cast.pk %}">Edit</a>
-                </td>
-                <td>
-                    <a href="{% url 'castmanualedit' cast.pk %}"
-                       class="btn btn-secondary btn-sm edit-button"
-                       data-url="{% url 'castmanualedit' cast.pk %}">Manual Edit</a>
-                </td>
-                <td>
-                    <button type="button"
-                            class="btn btn-danger btn-sm delete-button"
-                            data-url="{% url 'castdelete' cast.pk %}">
-                        Delete
-                    </button>
+                <td class="actions-col">
+                    {% url 'castedit' cast.pk as edit_url %}
+                    {% url 'castmanualedit' cast.pk as alt_edit_url %}
+                    {% url 'castdelete' cast.pk as delete_url %}
+                    {% include "wwdb/includes/row_actions.html" with edit_title="Edit cast (calculates max payout and tension)" alt_edit_title="Manual edit (enter payout and tension yourself)" edit_admin_message="You must be logged in as an admin to edit this cast." description=cast.startdate %}
                 </td>
             </tr>
             {% endfor %}
@@ -310,19 +297,21 @@
                 // Proceed with CSV download logic
                 var data = table.rows({ search: 'applied' }).data();
                 var totalRows = table.rows().count();
+                // Leave the Actions column (edit/delete buttons) out of the file.
+                var exportColumns = table.columns(':not(.actions-col)').indexes().toArray();
 
                 var csv = [];
 
                 // Add headers
                 var headers = [];
-                table.columns().every(function () {
-                    headers.push(this.header().innerText.trim());
+                exportColumns.forEach(function (index) {
+                    headers.push(table.column(index).header().innerText.trim());
                 });
                 csv.push(headers.join(','));
 
                 // Add data rows
                 data.each(function (row) {
-                    csv.push(row.join(','));
+                    csv.push(exportColumns.map(function (index) { return row[index]; }).join(','));
                 });
 
                 // Create download link
@@ -339,18 +328,6 @@
             } else {
                 alert('DataTable is not initialized.');
             }
-        });
-    });
-    $(document).ready(function () {
-        // Restrict Edit buttons to admins
-        $('.edit-button').click(function (e) {
-            const isSuperUser = '{{ user.is_superuser|yesno:"true,false" }}' === 'true';
-            if (!isSuperUser) {
-                e.preventDefault();
-                alert('You must be logged in as an admin to edit this cast.');
-                return false;
-            }
-            // Otherwise proceed with normal link navigation
         });
     });
 </script>

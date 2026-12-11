@@ -19,24 +19,22 @@
             <th>Start lube mark</th>
             <th>End lube mark</th>
             <th>Notes</th>
-            <th>Delete</th>
+            <th class="actions-col all" data-orderable="false">Actions</th>
         </tr>
     </thead>
     {% for lubrication in lubrication %}
     <tr>
-        <td><a href="{% url 'lubricationedit' lubrication.pk %}">{{ lubrication.format_date }}</a></td>
+        <td>{{ lubrication.format_date }}</td>
         <td>{{ lubrication.wire }}</td>
         <td>{{ lubrication.lubetype }}</td>
         <td>{{ lubrication.lubelength }}</td>
         <td>{{ lubrication.lubestartmetermark }}</td>
         <td>{{ lubrication.lubeendmetermark }}</td>
         <td>{{ lubrication.notes }}</td>
-        <td>
-            <button type="button"
-                    class="btn btn-danger btn-sm delete-button"
-                    data-url="{% url 'lubricationdelete' lubrication.pk %}">
-                Delete
-            </button>
+        <td class="actions-col">
+            {% url 'lubricationedit' lubrication.pk as edit_url %}
+            {% url 'lubricationdelete' lubrication.pk as delete_url %}
+            {% include "wwdb/includes/row_actions.html" with edit_title="Edit lubrication" description=lubrication.format_date %}
         </td>
     </tr>
     {% endfor %}

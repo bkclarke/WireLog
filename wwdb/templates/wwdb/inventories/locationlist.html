@@ -24,26 +24,17 @@
     <thead>
         <tr>
             <th>Location</th>
-            <th>Edit</th>
-            <th>Delete</th>
+            <th class="actions-col all" data-orderable="false">Actions</th>
         </tr>
     </thead>
     <tbody>
         {% for location in locations %}
         <tr>
             <td>{{ location.location }}</td>
-            <td>
-                <a href="{% url 'locationedit' location.pk %}"
-                   class="btn btn-outline-wwdb btn-sm">
-                    Edit
-                </a>
-            </td>
-            <td>
-                <button type="button"
-                        class="btn btn-outline-danger btn-sm delete-button"
-                        data-url="{% url 'locationdelete' location.pk %}">
-                    Delete
-                </button>
+            <td class="actions-col">
+                {% url 'locationedit' location.pk as edit_url %}
+                {% url 'locationdelete' location.pk as delete_url %}
+                {% include "wwdb/includes/row_actions.html" with edit_title="Edit location" description=location.location %}
             </td>
         </tr>
         {% endfor %}

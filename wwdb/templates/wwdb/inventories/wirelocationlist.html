@@ -14,34 +14,29 @@
 <table id="table" class="display nowrap" style="width:100%">
     <thead>
         <tr>
-            <th>Edit</th>
             <th>Date</th>
             <th>NSF-id</th>
             <th>location</th>
             <th>winch</th>
             <th>entered by</th>
             <th>notes</th>
-            <th></th>
+            <th class="actions-col all" data-orderable="false">Actions</th>
         </tr>
     </thead>
     {% for wirelocation in wirelocations %}
     <tr>
-        <td>
-            <a href="{% url 'wirelocationedit' wirelocation.pk %}" class="btn btn-primary btn-sm">Edit</a>
-        </td>
         <td>{{wirelocation.date}}</td>
         <td>{{wirelocation.wireid}}</td>
         <td>{{wirelocation.location}}</td>
         <td>{{wirelocation.winch}}</td>
         <td>{{wirelocation.enteredby}}</td>
         <td>{{wirelocation.notes}}</td>
-        <td>
-            <button type="button"
-                    class="btn btn-danger btn-sm delete-button"
-                    data-url="{% url 'wirelocationdelete' wirelocation.pk %}"
-                    data-description="{{ wirelocation.wireid|default:'No wire' }} at {{ wirelocation.location|default:'no location' }}, {{ wirelocation.date|default:'no date' }}">
-                Delete
-            </button>
+        <td class="actions-col">
+            {% url 'wirelocationedit' wirelocation.pk as edit_url %}
+            {% url 'wirelocationdelete' wirelocation.pk as delete_url %}
+            {% with wire=wirelocation.wireid|default:'No wire'|stringformat:'s' place=wirelocation.location|default:'no location'|stringformat:'s' when=wirelocation.date|date|default:'no date' %}
+            {% include "wwdb/includes/row_actions.html" with edit_title="Edit wire location" description=wire|add:" at "|add:place|add:", "|add:when %}
+            {% endwith %}
         </td>
     </tr>
     {% endfor %}
@@ -55,7 +50,7 @@
         $('#table').DataTable({
             responsive: true,
             scrollX: true,
-            order: [[1, "desc"]]
+            order: [[0, "desc"]]
             // Add more options as needed
         });
 

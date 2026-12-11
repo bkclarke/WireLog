@@ -30,8 +30,7 @@
                             <th>Cruise number</th>
                             <th>Start date</th>
                             <th>End date</th>
-                            <th>Edit</th>
-                            <th>Delete</th>
+                            <th class="actions-col all" data-orderable="false">Actions</th>
                         </tr>
                     </thead>
                     {% for cruise in cruises %}
@@ -39,15 +38,10 @@
                         <td>{{ cruise.number }}</td>
                         <td>{{ cruise.format_startdate }}</td>
                         <td>{{ cruise.format_enddate }}</td>
-                        <td>
-                            <a href="{% url 'cruiseedit' cruise.pk %}" class="btn btn-primary btn-sm">Edit</a>
-                        </td>
-                        <td>
-                            <button type="button"
-                                    class="btn btn-danger btn-sm delete-button"
-                                    data-url="{% url 'cruisedelete' cruise.pk %}">
-                                Delete
-                            </button>
+                        <td class="actions-col">
+                            {% url 'cruiseedit' cruise.pk as edit_url %}
+                            {% url 'cruisedelete' cruise.pk as delete_url %}
+                            {% include "wwdb/includes/row_actions.html" with edit_title="Edit cruise" description=cruise.number %}
                         </td>
                     </tr>
                     {% endfor %}

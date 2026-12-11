@@ -16,6 +16,9 @@ Options:
                    form  (default) normal POST; the page follows the server's redirect
                    ajax  POST in the background; reload on success, explain a failure
                    htmx  DELETE through HTMX; the button's table row is removed
+                 A button's own data-mode overrides this.
+
+The Actions cell include (wwdb/includes/row_actions.html) draws these buttons.
 {% endcomment %}
 <!-- Delete Confirmation Modal (Bootstrap 4) -->
 <div class="modal fade" id="deleteConfirmModal" tabindex="-1"

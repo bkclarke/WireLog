@@ -12,33 +12,27 @@
 <table id="table" class="display nowrap" style="width:100%">
     <thead>
         <tr>
-            <th>Edit</th>
             <th>Date</th>
             <th>Wire</th>
             <th>Wet end tag</th>
             <th>Dry end tag</th>
             <th>Length after cutback</th>
             <th>Notes</th>
-            <th>Delete</th>
+            <th class="actions-col all" data-orderable="false">Actions</th>
         </tr>
     </thead>
     {% for cutbackretermination in cutbacks_reterminations %}
     <tr>
-        <td>
-            <a href="{% url 'cutbackreterminationedit' cutbackretermination.pk %}" class="btn btn-primary btn-sm">Edit</a>
-        </td>
         <td>{{ cutbackretermination.format_date }}</td>
         <td>{{ cutbackretermination.wire }}</td>
         <td>{{ cutbackretermination.wetendtag }}</td>
         <td>{{ cutbackretermination.dryendtag }}</td>
         <td>{{ cutbackretermination.lengthaftercutback }}</td>
         <td>{{ cutbackretermination.notes }}</td>
-        <td>
-            <button type="button"
-                    class="btn btn-danger btn-sm delete-button"
-                    data-url="{% url 'cutbackreterminationdelete' cutbackretermination.pk %}">
-                Delete
-            </button>
+        <td class="actions-col">
+            {% url 'cutbackreterminationedit' cutbackretermination.pk as edit_url %}
+            {% url 'cutbackreterminationdelete' cutbackretermination.pk as delete_url %}
+            {% include "wwdb/includes/row_actions.html" with edit_title="Edit cutback/retermination" description=cutbackretermination.format_date %}
         </td>
     </tr>
     {% endfor %}
@@ -53,7 +47,7 @@ $(function () {
        Initialize DataTable (shared core)
     -------------------------------- */
     window.wireInventoryTable = window.initFixedHeaderTable('#table', {
-        order: [[1, 'desc']]
+        order: [[0, 'desc']]
     });
 
     /* -------------------------------

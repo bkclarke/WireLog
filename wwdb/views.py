@@ -59,6 +59,25 @@ class AdminRequiredMixin(UserPassesTestMixin):
         return self.request.user.is_superuser
 
 
+def edit_object(request, model, pk, form_class, title, success_url):
+    """Edit one record with a ModelForm on the generic edit page.
+
+    The Actions column's pencil opens that page's form in the edit dialog
+    (static/js/edit-modal.js), which treats the redirect after a successful
+    save as success and shows the page again if the input was rejected.
+    """
+    obj = get_object_or_404(model, pk=pk)
+    form = form_class(request.POST or None, request.FILES or None, instance=obj)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        return redirect(success_url)
+    return render(request, 'wwdb/edit_form.html', {
+        'form': form,
+        'title': title,
+        'cancel_url': reverse(success_url),
+    })
+
+
 def winch_logging_edit(request, winch_id):
     winch = get_object_or_404(Winch, pk=winch_id)
 
@@ -151,38 +170,8 @@ def udpstream_add(request):
 
 
 def udpstream_edit(request, stream_id):
-    stream = get_object_or_404(UDPStream, pk=stream_id)
-
-    if request.method == 'POST':
-        form = UDPStreamForm(request.POST, instance=stream)
-
-        if form.is_valid():
-            form.save()
-            return redirect('logging_configuration')
-    else:
-        form = UDPStreamForm(instance=stream)
-
-    streams = UDPStream.objects.select_related('winch').all()
-
-    winches = Winch.objects.all()
-    winch_forms = [
-        {
-            'winch': winch,
-            'form': WinchLoggingForm(instance=winch),
-        }
-        for winch in winches
-    ]
-
-    return render(
-        request,
-        'wwdb/configuration/logging_configuration.html',
-        {
-            'streams': streams,
-            'form': form,
-            'editing_stream': stream,
-            'winch_forms':winch_forms,
-        }
-    )
+    return edit_object(request, UDPStream, stream_id, UDPStreamForm,
+                       'Edit UDP stream', 'logging_configuration')
 
 
 def udpstream_delete(request, stream_id):
@@ -1673,26 +1662,8 @@ def swttabledelete(request, wire_pk):
     return admin_table_delete(request, Wire, wire_pk, 'wire')
 
 def swttableedit(request, wire_pk):
-    wire = Wire.objects.get(pk=wire_pk)
-    context = {}
-    context['wire'] = wire
-    context['form'] = SWTTableForm(initial={
-        'factorofsafety': wire.factorofsafety,
-    })
-
-    return render(request, 'wwdb/configuration/swttableedit.html', context)
-
-def swttableeditsubmit(request, wire_pk):
-    wire = Wire.objects.get(pk=wire_pk)
-    context = {}
-    context['wire'] = wire
-    if request.method == 'POST':
-        form = SWTTableForm(request.POST, instance=wire)
-        if form.is_valid():
-            form.save()
-        else:
-            return render(request, 'wwdb/configuration/swttableedit.html', context)
-    return render(request, 'wwdb/configuration/swttablerow.html', context)
+    return edit_object(request, Wire, wire_pk, SWTTableForm, 'Edit safe working tension',
+                       'cruiseconfigurehome')
 
 def winchtablelistget(request):
     context = {}
@@ -1722,28 +1693,8 @@ def winchtabledelete(request, winch_pk):
     return admin_table_delete(request, Winch, winch_pk, 'winch')
 
 def winchtableedit(request, winch_pk):
-    winch = Winch.objects.get(pk=winch_pk)
-    context = {}
-    context['winch'] = winch
-    context['form'] = WinchTableForm(initial={
-        'name':winch.name,
-        'status': winch.status,
-        'ship':winch.ship,
-        'institution':winch.institution,
-    })
-    return render(request, 'wwdb/configuration/winchtableedit.html', context)
-
-def winchtableeditsubmit(request, winch_pk):
-    context = {}
-    winch= Winch.objects.get(pk=winch_pk)
-    context['winch'] = winch
-    if request.method == 'POST':
-        form = WinchTableForm(request.POST, instance=winch)
-        if form.is_valid():
-            form.save()
-        else:
-            return render(request, 'wwdb/configuration/winchtablerow.html', context)
-    return render(request, 'wwdb/configuration/winchtablerow.html', context)
+    return edit_object(request, Winch, winch_pk, WinchTableForm, 'Edit winch',
+                       'cruiseconfigurehome')
 
 class WinchList(ListView):
     model = Winch
@@ -1828,29 +1779,8 @@ def operatortabledelete(request, winchoperator_pk):
     return admin_table_delete(request, WinchOperator, winchoperator_pk, 'operator')
 
 def operatortableedit(request, winchoperator_pk):
-    winchoperator = WinchOperator.objects.get(pk=winchoperator_pk)
-    context = {}
-    context['winchoperator'] = winchoperator
-    context['form'] = WinchOperatorTableForm(initial={
-        'firstname':winchoperator.firstname,
-        'lastname': winchoperator.lastname,
-        'status': winchoperator.status,
-        'username': winchoperator.username,
-    })
-    return render(request, 'wwdb/configuration/operatortableedit.html', context)
-
-def operatortableeditsubmit(request, winchoperator_pk):
-    context = {}
-    winchoperator = WinchOperator.objects.get(pk=winchoperator_pk)
-    context['winchoperator'] = winchoperator
-    if request.method == 'POST':
-        form = WinchOperatorTableForm(request.POST, instance=winchoperator)
-        if form.is_valid():
-            form.save()
-        else:
-            return render(request, 'wwdb/configuration/operatortableedit.html', context)
-    return render(request, 'wwdb/configuration/operatortablerow.html', context)
-
+    return edit_object(request, WinchOperator, winchoperator_pk, WinchOperatorTableForm, 'Edit operator',
+                       'cruiseconfigurehome')
 
 class OperatorList(ListView):
     model = WinchOperator
@@ -2090,28 +2020,8 @@ def deploymenttabledelete(request, deployment_pk):
     return admin_table_delete(request, DeploymentType, deployment_pk, 'deployment type')
 
 def deploymenttableedit(request, deployment_pk):
-    deployment = DeploymentType.objects.get(pk=deployment_pk)
-    context = {}
-    context['deployment'] = deployment
-    context['form'] = DeploymentTableForm(initial={
-        'status':deployment.status,
-        'name': deployment.name,
-        'equipment': deployment.equipment,
-        'notes': deployment.notes,
-    })
-    return render(request, 'wwdb/configuration/deploymenttableedit.html', context)
-
-def deploymenttableeditsubmit(request, deployment_pk):
-    context = {}
-    deployment = DeploymentType.objects.get(pk=deployment_pk)
-    context['deployment'] = deployment
-    if request.method == 'POST':
-        form = DeploymentTableForm(request.POST, instance=deployment)
-        if form.is_valid():
-            form.save()
-        else:
-            return render(request, 'wwdb/configuration/deploymenttableedit.html', context)
-    return render(request, 'wwdb/configuration/deploymenttablerow.html', context)
+    return edit_object(request, DeploymentType, deployment_pk, DeploymentTableForm, 'Edit deployment type',
+                       'cruiseconfigurehome')
 
 class DeploymentList(ListView):
     model = DeploymentType

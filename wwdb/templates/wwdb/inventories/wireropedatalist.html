@@ -12,33 +12,27 @@
 <table id="table" class="display nowrap" style="width:100%">
     <thead>
         <tr>
-            <th>Edit</th>
             <th>Name</th>
             <th>Manufacturer</th>
             <th>Manufacturer part number</th>
             <th>Cable type</th>
             <th>Nominal breaking load</th>
             <th>Weight per foot</th>
-            <th>Delete</th>
+            <th class="actions-col all" data-orderable="false">Actions</th>
         </tr>
     </thead>
     {% for wire in wireropes %}
     <tr>
-        <td>
-            <a href="{% url 'wireropedataedit' wire.pk %}" class="btn btn-primary btn-sm">Edit</a>
-        </td>
         <td>{{ wire.name }}</td>
         <td>{{ wire.manufacturer }}</td>
         <td>{{ wire.manufacturerpartnumber }}</td>
         <td>{{ wire.cabletype }}</td>
         <td>{{ wire.nominalbreakingload }}</td>
         <td>{{ wire.weightperfoot }}</td>
-        <td>
-            <button type="button"
-                    class="btn btn-danger btn-sm delete-button"
-                    data-url="{% url 'wireropedatadelete' wire.pk %}">
-                Delete
-            </button>
+        <td class="actions-col">
+            {% url 'wireropedataedit' wire.pk as edit_url %}
+            {% url 'wireropedatadelete' wire.pk as delete_url %}
+            {% include "wwdb/includes/row_actions.html" with edit_title="Edit wire type" description=wire.name %}
         </td>
     </tr>
     {% endfor %}
@@ -53,7 +47,7 @@ $(function () {
        Initialize DataTable (shared core)
     -------------------------------- */
     window.wireRopeTable = window.initFixedHeaderTable('#table', {
-        order: [[1, 'desc']]
+        order: [[0, 'desc']]
     });
 
     /* -------------------------------

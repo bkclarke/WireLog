@@ -6,7 +6,7 @@
 {% block content %}
 <h1>Manually edit Cast</h1>
 <p>Submitting this form will not automatically calculate values.  Only values absolutely necessary for logging are included.</p>
-<form action="" method="post">
+<form action="" method="post" data-modal-form>
     {% csrf_token %}
     {% bootstrap_form form %}
     <input type="submit" value="update">

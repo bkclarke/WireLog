@@ -40,6 +40,8 @@
     <script type="text/javascript" src={% static 'js/datatables-core.js' %} crossorigin="anonymous"></script>
     <!-- Shared delete confirmation dialog (wwdb/includes/delete_modal.html) -->
     <script type="text/javascript" src={% static 'js/delete-modal.js' %} crossorigin="anonymous"></script>
+    <!-- Shared edit dialog (#editModal below) -->
+    <script type="text/javascript" src={% static 'js/edit-modal.js' %} crossorigin="anonymous"></script>
 
     <script>
         document.addEventListener('htmx:afterRequest', function (evt) {
@@ -183,6 +185,27 @@
 
         {% block content %}
         {% endblock content %}
+
+        <!-- Shared edit dialog, driven by static/js/edit-modal.js -->
+        <div class="modal fade" id="editModal" tabindex="-1"
+             aria-labelledby="editModalLabel" aria-hidden="true"
+             data-is-superuser="{{ user.is_superuser|yesno:'true,false' }}">
+            <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable" role="dialog">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="editModalLabel">Edit</h5>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                            <span aria-hidden="true">&times;</span>
+                        </button>
+                    </div>
+                    <div class="modal-body" id="editModalBody"></div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
+                        <button type="button" class="btn btn-primary" id="editModalSave">Save</button>
+                    </div>
+                </div>
+            </div>
+        </div>
         </br>
         </br>
     </div>

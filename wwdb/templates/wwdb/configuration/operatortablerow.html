@@ -5,28 +5,9 @@
     <td>{{ winchoperator.lastname }}</td>
     <td>{{ winchoperator.status }}</td>
     <td>{{ winchoperator.username }}</td>
-    <td>
-        <button class='btn btn-primary btn-sm'
-                hx-get="{% url 'operatortableedit' winchoperator.pk %}"
-                hx-target="closest tr"
-                hx-swap="outerHTML">
-            Edit
-        </button>
-    </td>
-    <td>
-        {% if user.is_superuser %}
-        <button class='btn btn-danger btn-sm'
-                hx-confirm="Are you sure? Operators cannot be deleted if they have logged casts in the database"
-                hx-target="closest tr"
-                hx-swap="outerHTML swap:1s"
-                hx-delete="{% url 'operatortabledelete' winchoperator.pk %}">
-            Delete
-        </button>
-        {% else %}
-        <button type="button" class='btn btn-danger btn-sm'
-                onclick="alert('You must be logged in as an admin to delete.')">
-            Delete
-        </button>
-        {% endif %}
+    <td class="actions-col">
+        {% url 'operatortableedit' winchoperator.pk as edit_url %}
+        {% url 'operatortabledelete' winchoperator.pk as delete_url %}
+        {% include "wwdb/includes/row_actions.html" with edit_title="Edit operator" description=winchoperator.firstname|add:" "|add:winchoperator.lastname delete_mode="htmx" %}
     </td>
 </tr>

@@ -12,20 +12,16 @@
 <table id="table" class="display nowrap" style="width:100%">
     <thead>
         <tr>
-            <th>Edit</th>
             <th>Date</th>
             <th>Wire</th>
             <th>Tested Breaking Load</th>
             <th>Notes</th>
             <th>Breaktest Report</th>
-            <th>Delete</th>
+            <th class="actions-col all" data-orderable="false">Actions</th>
         </tr>
     </thead>
     {% for breaktest in break_test %}
     <tr>
-        <td>
-            <a href="{% url 'breaktestedit' breaktest.pk %}" class="btn btn-primary btn-sm">Edit</a>
-        </td>
         <td>{{ breaktest.format_date }}</td>
         <td>{{ breaktest.wire }}</td>
         <td>{{ breaktest.testedbreakingload }}</td>
@@ -37,12 +33,10 @@
                 --
             {% endif %}
         </td>
-        <td>
-            <button type="button"
-                    class="btn btn-danger btn-sm delete-button"
-                    data-url="{% url 'breaktestdelete' breaktest.pk %}">
-                Delete
-            </button>
+        <td class="actions-col">
+            {% url 'breaktestedit' breaktest.pk as edit_url %}
+            {% url 'breaktestdelete' breaktest.pk as delete_url %}
+            {% include "wwdb/includes/row_actions.html" with edit_title="Edit break test" description=breaktest.format_date %}
         </td>
     </tr>
     {% endfor %}
@@ -57,7 +51,7 @@ $(function () {
        Initialize DataTable (shared core)
     -------------------------------- */
     window.breaktestTable = window.initFixedHeaderTable('#table', {
-        order: [[1, 'desc']]
+        order: [[0, 'desc']]
     });
 
     /* -------------------------------

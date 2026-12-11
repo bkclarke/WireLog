@@ -15,24 +15,25 @@
                     <th>Winch</th>
                     <th>Operator</th>
                     <th>notes</th>
-                    <th></th>
+                    <th class="actions-col all" data-orderable="false">Actions</th>
                 </tr>
             </thead>
             {% for calibration in calibrations %}
             <tr>
                 <td>
-                    <a href="{% url 'calibrationdetail' calibration.pk %}" class="btn btn-primary btn-sm">{{calibration.date}}</a>
+                    <a href="{% url 'calibrationdetail' calibration.pk %}" title="Open calibration">{{calibration.date}}</a>
                 </td>
                 <td>{{calibration.wire}}</td>
                 <td>{{calibration.winch}}</td>
                 <td>{{calibration.operator}}</td>
                 <td>{{calibration.notes}}</td>
-                <td>
-                    <button type="button" class="btn btn-danger delete-button" data-url="{% url 'calibrationdelete' calibration.pk %}">
-                        Delete
-                    </button>
+                <td class="actions-col">
+                    {% url 'calibrationeditdetails' calibration.pk as edit_url %}
+                    {% url 'calibrationdelete' calibration.pk as delete_url %}
+                    {% include "wwdb/includes/row_actions.html" with edit_title="Edit calibration details" description=calibration.date %}
                 </td>
-                {% endfor %}
+            </tr>
+            {% endfor %}
         </table>
     {% else %}
     <h3>No past calibrations</h3>

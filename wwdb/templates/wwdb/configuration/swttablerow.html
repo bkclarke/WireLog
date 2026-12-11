@@ -1,15 +1,11 @@
-﻿<!--wwdb/templates/configuration/cruisetablerow.html-->
+﻿<!--wwdb/templates/configuration/swttablerow.html-->
 {% load static %}
 <tr>
     <td>{{ wire.active_winch }}</td>
     <td>{{ wire.nsfid }}</td>
     <td>{{ wire.factorofsafety }}</td>
-    <td>
-        <button class='btn btn-primary btn-sm'
-                hx-get="{% url 'swttableedit' wire.pk %}"
-                hx-target="closest tr"
-                hx-swap="outerHTML">
-        Edit
-        </button>
+    <td class="actions-col">
+        {% url 'swttableedit' wire.pk as edit_url %}
+        {% include "wwdb/includes/row_actions.html" with edit_title="Edit safe working tension" %}
     </td>
 </tr>

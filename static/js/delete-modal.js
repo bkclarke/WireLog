@@ -6,6 +6,7 @@
  * users who are not admins, shows an alert). Confirming sends the delete in
  * the way the page's include asked for: a normal form POST, a background POST
  * ("ajax"), or an HTMX DELETE that removes the button's table row ("htmx").
+ * A button's own data-mode overrides the page's mode.
  * The server checks permissions itself; the admin check here only explains
  * why the button does nothing. A failed HTMX delete anywhere on the page
  * shows the server's reason in the "Deletion Not Possible" dialog.
@@ -21,7 +22,8 @@ $(function () {
     const feedbackModal = feedbackEl ? new bootstrap.Modal(feedbackEl) : null;
     const defaultFeedback = $('#feedbackMessage').text().trim();
 
-    const mode = modalEl.dataset.mode || 'form';
+    const pageMode = modalEl.dataset.mode || 'form';
+    let mode = pageMode;
     const isSuperUser = modalEl.dataset.isSuperuser === 'true';
     const $form = $('#deleteForm');
     let pendingRow = null;
@@ -56,6 +58,9 @@ $(function () {
             return;
         }
 
+        // A button may choose its own mode (data-mode), e.g. HTMX table rows
+        // on a page whose other deletes are normal form posts.
+        mode = this.dataset.mode || pageMode;
         $form.attr('action', $(this).data('url'));
         $('#deleteDescription').text($(this).data('description') || '');
         pendingRow = $(this).closest('tr')[0] || null;
