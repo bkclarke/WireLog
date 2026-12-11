@@ -779,24 +779,26 @@ class UDPStream(models.Model):
         
 
 class WinchOperator(models.Model):
-    id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)    
-    status = models.BooleanField(db_column='Status', blank=True, null=True, verbose_name='Status')  
-    firstname = models.TextField(db_column='FirstName', null=True, verbose_name='First name', validators=[validate_commas])  
-    lastname = models.TextField(db_column='LastName', null=True, verbose_name='Last name', validators=[validate_commas])  
-    username = models.TextField(db_column='UserName', blank=True, null=True, verbose_name='User name', validators=[validate_commas])  
+    """A winch operator, as chosen when starting and ending a cast.
 
+    Only active operators are offered for new casts. (Migration 0012 merged
+    the old first name, last name and user name fields into `name`.)
+    """
+    id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)
+    name = models.TextField(db_column='Name', verbose_name='Name', validators=[validate_commas])
+    status = models.BooleanField(db_column='Status', blank=True, null=True, default=True, verbose_name='Active')
 
     class Meta:
         managed = True
         db_table = 'WinchOperator'
         verbose_name_plural = "WinchOperator"
-        ordering = ['username']
+        ordering = ['name']
 
     def get_absolute_url(self):
         return reverse('operatordetail', kwargs={'pk':self.pk})
 
     def __str__(self):
-        return str(self.username)
+        return self.name
 
 class WireRopeData(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)  

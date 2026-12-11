@@ -231,9 +231,7 @@ class EditOperatorStatusForm(ModelForm):
         model = WinchOperator
   
         fields = [
-            'firstname',
-            'lastname',
-            'username',
+            'name',
             'status',
         ]
 
@@ -444,9 +442,7 @@ class AddOperatorForm(ModelForm):
     class Meta:
         model = WinchOperator
         fields = [
-            'firstname',
-            'lastname',
-            'username',
+            'name',
             'status',
         ]
 
@@ -656,32 +652,19 @@ class UnolsWireReportForm(ModelForm):
                    'enddate': DateTimePickerInput()}
 
 class WinchOperatorTableForm(forms.ModelForm):
-    status = forms.BooleanField(required=False)
+    status = forms.BooleanField(required=False, initial=True, label='Active',
+                                help_text='Only active operators can be chosen for new casts.')
 
     class Meta:
         model = WinchOperator
         exclude = []
 
         widgets = {
-            "firstname": forms.TextInput(
+            "name": forms.TextInput(
                 attrs={
                     "class": "form-control",
                     "style": "max-width: 450px; align: center;",
-                    "placeholder": "Title",
-                }
-            ),
-            "lastname": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 450px; align: center;",
-                    "placeholder": "Title",
-                }
-            ),
-            "username": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 450px; align: center;",
-                    "placeholder": "Title",
+                    "placeholder": "Name as it should appear on casts and reports",
                 }
             ),
         }

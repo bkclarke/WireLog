@@ -1,13 +1,11 @@
-﻿<!--wwdb/templates/configuration/operatortablerow.html-->
+<!--wwdb/templates/configuration/operatortablerow.html-->
 {% load static %}
 <tr>
-    <td>{{ winchoperator.firstname }}</td>
-    <td>{{ winchoperator.lastname }}</td>
-    <td>{{ winchoperator.status }}</td>
-    <td>{{ winchoperator.username }}</td>
+    <td>{{ winchoperator.name }}</td>
+    <td>{{ winchoperator.status|yesno:"Active,Inactive,Inactive" }}</td>
     <td class="actions-col">
         {% url 'operatortableedit' winchoperator.pk as edit_url %}
         {% url 'operatortabledelete' winchoperator.pk as delete_url %}
-        {% include "wwdb/includes/row_actions.html" with edit_title="Edit operator" description=winchoperator.firstname|add:" "|add:winchoperator.lastname delete_mode="htmx" %}
+        {% include "wwdb/includes/row_actions.html" with edit_title="Edit operator" description=winchoperator.name delete_mode="htmx" %}
     </td>
 </tr>

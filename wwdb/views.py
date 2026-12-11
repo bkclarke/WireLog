@@ -1690,7 +1690,7 @@ class OperatorDetail(DetailView):
 class OperatorEdit(UpdateView):
     model = WinchOperator
     template_name="wwdb/configuration/operatoredit.html"
-    fields=['username','firstname','lastname','status']
+    fields=['name','status']
 
 
 def operatoreditstatus(request, id):
@@ -1715,7 +1715,7 @@ def operatoreditstatus(request, id):
 class OperatorAdd(CreateView):
     model = WinchOperator
     template_name="wwdb/configuration/operatoradd.html"
-    fields=['username','firstname','lastname','status']
+    fields=['name','status']
 
 def operatoradd(request):
     context ={}
