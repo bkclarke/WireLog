@@ -13,6 +13,7 @@ import pandas as pd
 import mysql.connector
 import logging
 import os
+from django.conf import settings
 
 
 logging.basicConfig(filename='debug.txt', level=logging.DEBUG, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -42,9 +43,9 @@ class Breaktest(models.Model):
 
     @property
     def format_date(self):
-        date=self.date
-        formatdate=date.strftime("%Y-%m-%d")
-        return formatdate
+        if not self.date:
+            return ""
+        return self.date.strftime("%Y-%m-%d")
 
 class Calibration(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)   
@@ -332,10 +333,8 @@ class Cast(models.Model):
 
         try:
             conn = mysql.connector.connect(
-                host='127.0.0.1',
-                user='winch_logger',
-                password=os.environ["MYSQL_PASSWORD"],
-                database='winch_data'
+                **settings.WINCH_DATA_DB,
+                connection_timeout=5,
             )
 
             startcal = self.startdate
@@ -487,9 +486,9 @@ class Cruise(models.Model):
 
     @property
     def format_startdate(self):
-        date=self.startdate
-        formatdate=date.strftime("%Y-%m-%d")
-        return formatdate
+        if not self.startdate:
+            return ""
+        return self.startdate.strftime("%Y-%m-%d")
 
     @property
     def format_enddate(self):
@@ -658,9 +657,9 @@ class Lubrication(models.Model):
 
     @property
     def format_date(self):
-        date=self.date
-        formatdate=date.strftime("%Y-%m-%d")
-        return formatdate
+        if not self.date:
+            return ""
+        return self.date.strftime("%Y-%m-%d")
 
 class FactorOfSafety(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)  

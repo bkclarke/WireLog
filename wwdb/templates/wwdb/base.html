@@ -197,11 +197,6 @@
                     <span>
                         <button id="login" class="btn btn-secondary btn-sm">log in</button>
                     </span>
-                    <span>
-                        <span>
-                            <button id="signup" class="btn btn-secondary btn-sm">Sign up</button>
-                        </span>
-                    </span>
                     {% endif %}
                     </li>
                 </div>
@@ -225,11 +220,6 @@
     $(document).ready(function () {
         $('#login').click(function () {
             window.location.href = "{% url 'login' %}";
-        });
-    });
-    $(document).ready(function () {
-        $('#signup').click(function () {
-            window.location.href = "{% url 'signup' %}";
         });
     });
     $(document).ready(function () {

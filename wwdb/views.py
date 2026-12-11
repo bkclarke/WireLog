@@ -390,10 +390,7 @@ def auto_bin_to_target(data_points, max_points=MAX_POINTS):
 def get_data_from_external_db(start_date, end_date, winch_id):
     try:
         conn = mysql.connector.connect(
-            host='127.0.0.1',
-            user='winch_logger',
-            password='user_pass',
-            database='winch_data',
+            **settings.WINCH_DATA_DB,
             connection_timeout=5,
         )
         cursor = conn.cursor()
@@ -651,7 +648,10 @@ def castlist(request):
     return render(request, 'wwdb/reports/castlist.html', context=context)
 
 def cast_end(request):
-    last = Cast.objects.latest('pk')
+    last = Cast.objects.order_by('-pk').first()
+    if last is None:
+        # No casts recorded yet: send the user to start one instead.
+        return redirect('caststart')
     return redirect('castend', id=last.pk)
 	
 def castend(request, id):

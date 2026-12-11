@@ -1,10 +1,6 @@
 # accounts/urls.py
+#
+# Self-service signup has been removed. New accounts are created by an
+# administrator in the Django admin (/admin/) or with `manage.py createsuperuser`.
 
-from django.urls import include, path
-from .views import SignUp
-from django.contrib.auth import views as auth_views
-from . import views 
-
-urlpatterns = [
-    path('signup/', SignUp.as_view(), name='signup'),
-]
+urlpatterns = []
