@@ -2463,7 +2463,7 @@ def servicestatus(request):
         logs = {}
 
     # Host services and Docker web container.
-    for service_name in ['mysql', 'nginx', 'gunicorn']:
+    for service_name in ['mysql', 'gunicorn']:
         is_active = host_status.get(service_name, False)
 
         service_data.append({

@@ -4,9 +4,11 @@ set -e
 
 cd "$(dirname "$0")"
 
+CREATE_ENV=true
+
 if [ -f .env ]; then
     echo ".env already exists. Leaving it unchanged."
-    exit 0
+    CREATE_ENV=false
 fi
 
 # Check Docker is installed
@@ -30,16 +32,18 @@ if ! docker info >/dev/null 2>&1; then
     exit 1
 fi
 
-echo "Wirelog initial configuration"
-echo
+if [ "$CREATE_ENV" = true ]; then
 
-read -r -p "Enter the Ubuntu server's LAN IPv4 address: " SERVER_IP
+    echo "Wirelog initial configuration"
+    echo
 
-umask 077
-TEMP_ENV=$(mktemp .env.tmp.XXXXXX)
-trap 'rm -f "$TEMP_ENV"' EXIT
+    read -r -p "Enter the Ubuntu server's LAN IPv4 address: " SERVER_IP
 
-docker run --rm -i python:3.14-slim python - "$SERVER_IP" > "$TEMP_ENV" <<'PY'
+    umask 077
+    TEMP_ENV=$(mktemp .env.tmp.XXXXXX)
+    trap 'rm -f "$TEMP_ENV"' EXIT
+
+    docker run --rm -i python:3.14-slim python - "$SERVER_IP" > "$TEMP_ENV" <<'PY'
 
 from pathlib import Path
 import secrets
@@ -71,10 +75,41 @@ for key, value in settings.items():
 
 PY
 
-mv "$TEMP_ENV" .env
-chmod 600 .env
-trap - EXIT
+    mv "$TEMP_ENV" .env
+    chmod 600 .env
+    trap - EXIT
+
+    echo
+    echo "Wirelog configuration created successfully."
+    echo "Website address: http://$SERVER_IP:8001"
+
+fi
 
 echo
-echo "Wirelog configuration created successfully."
-echo "Website address: http://$SERVER_IP:8001"
+echo "Installing Wirelog service status reporter..."
+
+INSTALL_DIR="$(pwd)"
+INSTALL_USER="$(id -un)"
+
+sudo tee /etc/systemd/system/wirelog-status-reporter.service > /dev/null <<EOF
+[Unit]
+Description=Wirelog Service Status Reporter
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+User=$INSTALL_USER
+WorkingDirectory=$INSTALL_DIR
+ExecStart=/usr/bin/python3 $INSTALL_DIR/service_status_reporter.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now wirelog-status-reporter.service
+
+echo "Wirelog service status reporter installed and enabled."
