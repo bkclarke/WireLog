@@ -62,8 +62,7 @@ Options:
     </div>
 </div>
 
-{% if mode == "ajax" or mode == "htmx" %}
-<!-- Shown when a background delete is refused or fails -->
+<!-- Shown when a background or HTMX delete is refused or fails -->
 <div class="modal fade" id="feedbackModal" tabindex="-1"
      aria-labelledby="feedbackLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="dialog">
@@ -95,4 +94,3 @@ Options:
         </div>
     </div>
 </div>
-{% endif %}

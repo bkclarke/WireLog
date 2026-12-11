@@ -7,7 +7,8 @@
  * the way the page's include asked for: a normal form POST, a background POST
  * ("ajax"), or an HTMX DELETE that removes the button's table row ("htmx").
  * The server checks permissions itself; the admin check here only explains
- * why the button does nothing.
+ * why the button does nothing. A failed HTMX delete anywhere on the page
+ * shows the server's reason in the "Deletion Not Possible" dialog.
  */
 $(function () {
     const modalEl = document.getElementById('deleteConfirmModal');
@@ -102,11 +103,14 @@ $(function () {
             });
     });
 
-    if (mode === 'htmx') {
-        // HTMX does not swap error responses; explain why a delete failed.
-        document.body.addEventListener('htmx:responseError', function (event) {
-            showFeedback(serverMessage(event.detail.xhr) ||
-                         'The record could not be deleted.');
-        });
-    }
+    // HTMX does not swap error responses, so explain why a delete failed.
+    // This covers the dialog's own "htmx" mode and any hx-delete button on
+    // the page, such as the configuration table rows.
+    document.body.addEventListener('htmx:responseError', function (event) {
+        if (event.detail.requestConfig.verb !== 'delete') {
+            return;
+        }
+        showFeedback(serverMessage(event.detail.xhr) ||
+                     'The record could not be deleted.');
+    });
 });

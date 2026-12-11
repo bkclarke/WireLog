@@ -45,6 +45,19 @@ from django.http import HttpResponseForbidden
 from django.views.decorators.http import require_http_methods, require_POST
 import traceback
 
+from django.contrib.auth.mixins import UserPassesTestMixin
+
+
+class AdminRequiredMixin(UserPassesTestMixin):
+    """Allow a class-based view only for administrators (superusers).
+
+    Logged-in users who are not admins get 403 Forbidden.
+    """
+
+    def test_func(self):
+        return self.request.user.is_superuser
+
+
 def winch_logging_edit(request, winch_id):
     winch = get_object_or_404(Winch, pk=winch_id)
 
@@ -1622,11 +1635,37 @@ def swttableaddsubmit(request):
 def swttableaddcancel(request):
     return HttpResponse()
 
+def admin_table_delete(request, model, pk, noun):
+    """Delete one row from a configuration table, for admins only.
+
+    The table rows send these deletes through HTMX. A refusal comes back as
+    JSON with a message, which static/js/delete-modal.js shows to the user.
+    """
+    if not request.user.is_superuser:
+        return JsonResponse(
+            {'success': False,
+             'message': f'You must be logged in as an admin to delete this {noun}.'},
+            status=403,
+        )
+
+    obj = get_object_or_404(model, pk=pk)
+    try:
+        obj.delete()
+    except IntegrityError:
+        # Casts and other records point at this row, and the database
+        # refuses to leave them pointing at nothing.
+        return JsonResponse(
+            {'success': False,
+             'message': f'This {noun} cannot be deleted because other records '
+                        f'in the database, such as casts, use it.'},
+            status=409,
+        )
+    return HttpResponse()
+
+
 @require_http_methods(['POST', 'DELETE'])
 def swttabledelete(request, wire_pk):
-    wire = Wire.objects.get(pk=wire_pk)
-    wire.delete()
-    return HttpResponse()
+    return admin_table_delete(request, Wire, wire_pk, 'wire')
 
 def swttableedit(request, wire_pk):
     wire = Wire.objects.get(pk=wire_pk)
@@ -1675,9 +1714,7 @@ def winchtableaddcancel(request):
 
 @require_http_methods(['POST', 'DELETE'])
 def winchtabledelete(request, winch_pk):
-    winch = Winch.objects.get(pk=winch_pk)
-    winch.delete()
-    return HttpResponse()
+    return admin_table_delete(request, Winch, winch_pk, 'winch')
 
 def winchtableedit(request, winch_pk):
     winch = Winch.objects.get(pk=winch_pk)
@@ -1783,9 +1820,7 @@ def operatortableaddcancel(request):
 
 @require_http_methods(['POST', 'DELETE'])
 def operatortabledelete(request, winchoperator_pk):
-    winchoperator = WinchOperator.objects.get(pk=winchoperator_pk)
-    winchoperator.delete()
-    return HttpResponse()
+    return admin_table_delete(request, WinchOperator, winchoperator_pk, 'operator')
 
 def operatortableedit(request, winchoperator_pk):
     winchoperator = WinchOperator.objects.get(pk=winchoperator_pk)
@@ -2047,9 +2082,7 @@ def deploymenttableaddcancel(request):
 
 @require_http_methods(['POST', 'DELETE'])
 def deploymenttabledelete(request, deployment_pk):
-    deployment = DeploymentType.objects.get(pk=deployment_pk)
-    deployment.delete()
-    return HttpResponse()
+    return admin_table_delete(request, DeploymentType, deployment_pk, 'deployment type')
 
 def deploymenttableedit(request, deployment_pk):
     deployment = DeploymentType.objects.get(pk=deployment_pk)
@@ -2342,9 +2375,7 @@ def cruisetableaddcancel(request):
 
 @require_http_methods(['POST', 'DELETE'])
 def cruisetabledelete(request, cruise_pk):
-    cruise = Cruise.objects.get(pk=cruise_pk)
-    cruise.delete()
-    return HttpResponse()
+    return admin_table_delete(request, Cruise, cruise_pk, 'cruise')
 
 def cruisetableedit(request, cruise_pk):
     cruise = Cruise.objects.get(pk=cruise_pk)
@@ -2403,7 +2434,7 @@ def cruiseadd(request):
 
     return render(request, 'wwdb/configuration/cruiseadd.html', context)
 
-class CruiseDelete(DeleteView):
+class CruiseDelete(AdminRequiredMixin, DeleteView):
     model = Cruise
     template_name="wwdb/cruiseconfiguration/cruisedelete.html"
     success_url= reverse_lazy('cruiseconfigurehome')

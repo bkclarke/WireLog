@@ -14,11 +14,19 @@
         </button>
     </td>
     <td>
-        <button class='btn btn-danger btn-sm delete-button'
-                hx-confirm="{% if user.is_superuser %}Are you sure? Deployment types cannot be deleted if they have been used for a deployment in the database{% else %}You must be logged in as an admin to delete.{% endif %}"                hx-target="closest tr"
+        {% if user.is_superuser %}
+        <button class='btn btn-danger btn-sm'
+                hx-confirm="Are you sure? Deployment types cannot be deleted if they have been used for a deployment in the database"
+                hx-target="closest tr"
                 hx-swap="outerHTML swap:1s"
                 hx-delete="{% url 'deploymenttabledelete' deployment.pk %}">
-        Delete
+            Delete
         </button>
+        {% else %}
+        <button type="button" class='btn btn-danger btn-sm'
+                onclick="alert('You must be logged in as an admin to delete.')">
+            Delete
+        </button>
+        {% endif %}
     </td>
 </tr>
