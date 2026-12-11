@@ -116,7 +116,6 @@ urlpatterns = [
     path('reports/safeworkingtensions/', views.safeworkingtensions, name='safeworkingtensions'),
     path('reports/safeworkingtensions_file/', views.safeworkingtensions_file, name='safeworkingtensions_file'),
     path('reports/<int:pk>/cruisereport/', views.cruisereport, name='cruisereport'),
-    path('reports/castplot/<int:pk>/', views.castplot, name='castplot'),
     path('reports/cruiselist/', views.cruiselist, name='cruiselist'),
     path('<int:pk>/cruise_report_file', views.cruise_report_file, name='cruise_report_file'),
     path('reports/<int:pk>/wirereport/', views.wirereport, name='wirereport'),

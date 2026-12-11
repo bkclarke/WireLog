@@ -14,7 +14,6 @@ from .forms import *
 from django.shortcuts import render, get_object_or_404, redirect
 import pandas as pd
 from django.db.models import Count, Q
-import pyodbc 
 from django.db.models import Avg, Count, Min, Sum, Max
 import logging
 from .filters import *
@@ -1064,29 +1063,6 @@ def cruise_report_file(request, pk):
         ])
 
     return response
-
-def castplot(request, pk):
-
-    obj = get_object_or_404(Cast, id=pk)
-
-    conn = pyodbc.connect('Driver={SQL Server};'
-                            'Server=192.168.1.90, 1433;'
-                            'Database=WinchDb;'
-                            'Trusted_Connection=no;'
-			        'UID=remoteadmin;'
-			        'PWD=eris.2003;')
-
-    winch=(obj.winch.name)
-    startcal=str(obj.startdate)
-    endcal=str(obj.enddate)
-
-    df=pd.read_sql_query("SELECT * FROM " + winch + " WHERE DateTime BETWEEN '" + startcal + "' AND '" + endcal + "'", conn)
-
-    df_tension_datetime=df.loc[:,['DateTime','Tension','Payout']]
-    df_json=df_tension_datetime.to_json(orient='records')
-
-    return render(request, 'wwdb/reports/castplot.html', {'df_json': df_json})
-
 
 """
 Postings

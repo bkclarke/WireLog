@@ -8,7 +8,6 @@ from django.core.validators import MaxValueValidator
 from django.core.exceptions import ValidationError
 from datetime import datetime, date
 from pandas.core.base import NoNewAttributesMixin
-import pyodbc 
 import pandas as pd
 import mysql.connector
 import logging

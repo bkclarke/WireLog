@@ -6,11 +6,6 @@ ENV PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
-# Install the Linux ODBC runtime required by pyodbc.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends libodbc2 \
-    && rm -rf /var/lib/apt/lists/*
-
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
