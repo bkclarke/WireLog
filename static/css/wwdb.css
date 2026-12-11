@@ -282,3 +282,9 @@ td.actions-col {
 .dataTables_filter input {
     margin-left: 0;
 }
+/* DataTables centers "No data available in table" across the full table
+   width; in a wide scrolling table (the cast report has 25 columns) that
+   puts it off-screen, so the row looked blank. Start it at the left. */
+table.dataTable tbody td.dataTables_empty {
+    text-align: left;
+}
