@@ -71,9 +71,9 @@
             <span class="navbar-toggler-icon"></span>
         </button>
 
-        <!-- Start / End Cast button (always visible, right-aligned) -->
+        <!-- Start / End Cast button (logged-in users only, right-aligned) -->
         <div class="btn-container ml-auto mr-2">
-            {% if template_name != 'caststart.html' and template_name != 'castend.html' %}
+            {% if user.is_authenticated and template_name != 'caststart.html' and template_name != 'castend.html' %}
                 {# A cast is in progress only if the latest cast exists and has not ended. #}
                 {% if last and not last.enddate %}
                     <a href="{% url 'cast_end' %}" class="btn btn-danger btn-lg">
