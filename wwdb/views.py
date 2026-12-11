@@ -1287,7 +1287,15 @@ def wirelocationedit(request, id):
 
 @require_http_methods(['POST', 'DELETE'])
 def wirelocationdelete(request, id):
-    wirelocation = WireLocation.objects.get(pk=id)
+    # Only administrators can delete wire location records.
+    if not request.user.is_superuser:
+        return JsonResponse(
+            {'success': False,
+             'message': 'You must be logged in as an admin to delete this movement.'},
+            status=403,
+        )
+
+    wirelocation = get_object_or_404(WireLocation, pk=id)
     wirelocation.delete()
     return HttpResponse()
 
