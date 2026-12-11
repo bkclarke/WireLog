@@ -913,21 +913,26 @@ class Wire(models.Model):
 
     @property
     def nominal_breaking_load(self):
-        w=Wire.wirerope.get_object(self)
-        n=w.nominalbreakingload
-        return n
-
-    @property 
-    def absolute_breaking_load(self):
-        wire=Wire.wirerope.get_object(self)
-        nominal=wire.nominalbreakingload
-        if not self.active_break_test:
+        # A wire's rope type is optional; without one there is no nominal load.
+        if not self.wirerope_id:
             return None
-        tested=self.active_break_test.testedbreakingload
-        if nominal > tested:
+        return self.wirerope.nominalbreakingload
+
+    @property
+    def absolute_breaking_load(self):
+        """The lower of the nominal and tested breaking loads.
+
+        None until the wire has a tested breaking load, as before. A wire
+        with no nominal load (no rope type, or none entered) uses the tested
+        load. Missing values used to crash the wire list.
+        """
+        tested = self.tested_breaking_load
+        if tested is None:
+            return None
+        nominal = self.nominal_breaking_load
+        if nominal is None:
             return tested
-        else:
-            return nominal
+        return min(nominal, tested)
 
     @property 
     def safe_working_tension(self):
