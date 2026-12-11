@@ -1,138 +1,43 @@
-﻿<!--template/cruiseconfiguration.html-->
-<!DOCTYPE html>
 {% extends "wwdb/base.html" %}
-{% load static %}
-
 {% block content %}
-<h1>Configuration</h1>
-<div class="container mt-5 mb-5">
-    <div class="container">
-        <!-- Nav tabs -->
-        <ul class="nav nav-tabs">
-            <li class="nav-item"><a class="nav-link active" data-toggle="tab" href="#cruise">Cruise</a></li>
-            <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#operators">Operators</a></li>
-            <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#deployments">Deployments</a></li>
-            <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#winches">Winches</a></li>
-            <li class="nav-item"><a class="nav-link" data-toggle="tab" href="#wires">SWT</a></li>
-        </ul>
-
-        <!-- Tab panes -->
-        <div class="tab-content mt-3">
-            <!-- Cruise Tab -->
-            <div class="tab-pane container fade show active" id="cruise">
-                <h1>Cruises</h1>
-                <div class="table-actions">
-                {% url 'cruiseadd' as add_url %}
-                {% include "wwdb/includes/add_button.html" with label="Add cruise" %}
-                </div>
-                <table id="table" class="display nowrap" style="width:100%">
-                    <thead class="thead-light">
-                        <tr>
-                            <th>Cruise number</th>
-                            <th>Start date</th>
-                            <th>End date</th>
-                            <th class="actions-col all" data-orderable="false">Actions</th>
-                        </tr>
-                    </thead>
-                    {% for cruise in cruises %}
-                    <tr>
-                        <td>{{ cruise.number }}</td>
-                        <td>{{ cruise.format_startdate }}</td>
-                        <td>{{ cruise.format_enddate }}</td>
-                        <td class="actions-col">
-                            {% url 'cruiseedit' cruise.pk as edit_url %}
-                            {% url 'cruisedelete' cruise.pk as delete_url %}
-                            {% include "wwdb/includes/row_actions.html" with edit_title="Edit cruise" description=cruise.number %}
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </table>
-            </div>
-
-            <!-- Operators Tab -->
-            <div class="tab-pane container fade" id="operators">
-                <div hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
-                    <h1>Operators</h1>
-                    <div class="table-actions">
-                    {% url 'operatortableadd' as add_url %}
-                    {% include "wwdb/includes/add_button.html" with label="Add operator" %}
-                    </div>
-                    <div id="query_result"
-                         hx-target="this"
-                         hx-swap="innerHTML"
-                         hx-get="{% url 'operatortablelistget' %}"
-                         hx-trigger="load delay:0.5s">
-                    </div>
-                </div>
-            </div>
-
-            <!-- Deployments Tab -->
-            <div class="tab-pane container fade" id="deployments">
-                <div hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
-                    <h1>Deployments</h1>
-                    <div class="table-actions">
-                    {% url 'deploymenttableadd' as add_url %}
-                    {% include "wwdb/includes/add_button.html" with label="Add deployment type" %}
-                    </div>
-                    <div id="query_result"
-                         hx-target="this"
-                         hx-swap="innerHTML"
-                         hx-get="{% url 'deploymenttablelistget' %}"
-                         hx-trigger="load delay:0.5s">
-                    </div>
-                </div>
-            </div>
-
-            <!-- Winches Tab -->
-            <div class="tab-pane container fade" id="winches">
-                <div hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
-                    <h1>Winches</h1>
-                    <div class="table-actions">
-                    {% url 'winchtableadd' as add_url %}
-                    {% include "wwdb/includes/add_button.html" with label="Add winch" %}
-                    </div>
-                    <div id="query_result"
-                         hx-target="this"
-                         hx-swap="innerHTML"
-                         hx-get="{% url 'winchtablelistget' %}"
-                         hx-trigger="load delay:0.5s">
-                    </div>
-                </div>
-            </div>
-
-            <!-- SWT Tab -->
-            <div class="tab-pane container fade" id="wires">
-                <div hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
-                    <h1>Factors of Safety</h1>
-                    <br />
-                    <div id="query_result"
-                         hx-target="this"
-                         hx-swap="innerHTML"
-                         hx-get="{% url 'swttablelistget' %}"
-                         hx-trigger="load delay:0.5s">
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
+<div class="table-actions">
+{% url 'cruiseadd' as add_url %}
+{% include "wwdb/includes/add_button.html" with label="Add cruise" %}
 </div>
+<table id="table" class="display nowrap" style="width:100%">
+    <thead>
+        <tr>
+            <th>Cruise number</th>
+            <th>Start date</th>
+            <th>End date</th>
+            <th class="actions-col all" data-orderable="false">Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for cruise in cruises %}
+        <tr>
+            <td>{{ cruise.number }}</td>
+            <td>{{ cruise.format_startdate }}</td>
+            <td>{{ cruise.format_enddate }}</td>
+            <td class="actions-col">
+                {% url 'cruiseedit' cruise.pk as edit_url %}
+                {% url 'cruisedelete' cruise.pk as delete_url %}
+                {% include "wwdb/includes/row_actions.html" with edit_title="Edit cruise" description=cruise.number %}
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
 
 {% include "wwdb/includes/delete_modal.html" with admin_message="You must be logged in as an admin to delete this item." %}
 
 <script>
 $(document).ready(function () {
-    // Tabs initialization
-    $('.nav-tabs a').on('click', function (e) {
-        if (!$(this).hasClass('edit-link')) {
-            e.preventDefault();
-            $(this).tab('show');
-        }
+    $('#table').DataTable({
+        responsive: true,
+        scrollX: true,
+        order: [[1, 'desc']]
     });
-    $('.nav-tabs .nav-link.active').tab('show');
-
-    // Cruise add button
-
 });
 </script>
-{% endblock %}
-
+{% endblock content %}

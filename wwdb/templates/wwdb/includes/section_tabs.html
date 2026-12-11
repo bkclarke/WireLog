@@ -1,0 +1,12 @@
+{% comment %}
+  The current section's title and its pages as tabs (wwdb/navigation.py).
+  base.html shows it on any page that is one of a section's tabs.
+{% endcomment %}
+<h1 class="mb-3">{{ current_section.title }}</h1>
+<ul class="nav nav-tabs section-tabs mb-4">
+    {% for tab in current_section.tabs %}
+    <li class="nav-item">
+        <a class="nav-link{% if tab.active %} active{% endif %}" href="{{ tab.url }}"{% if tab.active %} aria-current="page"{% endif %}>{{ tab.label }}</a>
+    </li>
+    {% endfor %}
+</ul>

@@ -98,6 +98,7 @@ TEMPLATES = [
                 'django.contrib.messages.context_processors.messages',
                 'context_processors.cast_context',
                 'context_processors.service_health_context',
+                'wwdb.navigation.section_nav',
             ],
         },
     },

@@ -752,21 +752,8 @@ Classes related to starting a cruise including updating WinchOperators and Deplo
 """
 
 def cruiseconfigurehome(request):
-    operators = WinchOperator.objects.all()
-    deployments = DeploymentType.objects.all()
-    active_wire = Wire.objects.filter(status=True)
-    winches = Winch.objects.all()
-    cruises = Cruise.objects.all()
-
-    context = {
-        'operators': operators,
-        'deployments': deployments,
-        'active_wire': active_wire,
-        'winches': winches,
-        'cruises' : cruises,
-       }
-
-    return render(request, 'wwdb/configuration/cruiseconfiguration.html', context=context)
+    """Configuration > Cruises."""
+    return render(request, 'wwdb/configuration/cruiseconfiguration.html', {'cruises': Cruise.objects.all()})
 
 def wireeditfactorofsafety(request, id):
     context ={}
@@ -777,7 +764,7 @@ def wireeditfactorofsafety(request, id):
         if form.is_valid():
             form.save()
             wireid=Wire.objects.get(id=id)
-            return HttpResponseRedirect("/wwdb/configuration/cruiseconfiguration")
+            return redirect('swtlist')
     else:
         form = EditFactorofSafetyForm(instance = obj)
         if form.is_valid():
@@ -1579,17 +1566,11 @@ def wiredelete(request, id):
 WINCHES
 Classes related to create, update, view Winch model
 """
-def swttablelistget(request):
-    context = {}
+def swtlist(request):
     wires = Wire.objects.all()
     # Filter in Python based on the active_winch property
     wires_with_active_winch = [wire for wire in wires if wire.active_winch is not None]
-    
-    context = {
-        'wires': wires_with_active_winch
-    }
-    
-    return render(request, 'wwdb/configuration/swttablelist.html', context)
+    return render(request, 'wwdb/configuration/swtlist.html', {'wires': wires_with_active_winch})
 
 def admin_table_delete(request, model, pk, noun):
     """Delete one row from a configuration table, for admins only.
@@ -1621,15 +1602,13 @@ def admin_table_delete(request, model, pk, noun):
 
 def swttableedit(request, wire_pk):
     return edit_object(request, Wire, wire_pk, SWTTableForm, 'Edit safe working tension',
-                       'cruiseconfigurehome')
+                       'swtlist')
 
-def winchtablelistget(request):
-    context = {}
-    context['winch'] = Winch.objects.all()
-    return render(request, 'wwdb/configuration/winchtablelist.html', context)
+def winchlist(request):
+    return render(request, 'wwdb/configuration/winchlist.html', {'winch': Winch.objects.all()})
 
 def winchtableadd(request):
-    return add_object(request, WinchTableForm, 'Add winch', 'cruiseconfigurehome')
+    return add_object(request, WinchTableForm, 'Add winch', 'winchlist')
 
 @require_http_methods(['POST', 'DELETE'])
 def winchtabledelete(request, winch_pk):
@@ -1637,11 +1616,7 @@ def winchtabledelete(request, winch_pk):
 
 def winchtableedit(request, winch_pk):
     return edit_object(request, Winch, winch_pk, WinchTableForm, 'Edit winch',
-                       'cruiseconfigurehome')
-
-class WinchList(ListView):
-    model = Winch
-    template_name="wwdb/inventories/winchlist.html"
+                       'winchlist')
 
 class WinchDetail(DetailView):
     model = Winch
@@ -1661,7 +1636,7 @@ def wincheditstatus(request, id):
         if form.is_valid():
             form.save()
             winchid=Winch.objects.get(id=id)
-            return HttpResponseRedirect("/wwdb/configuration/cruiseconfiguration")
+            return redirect('winchlist')
     else:
         form = EditWinchStatusForm(instance = obj)
         if form.is_valid():
@@ -1678,7 +1653,7 @@ def winchadd(request):
         form = WinchAddForm(request.POST, request.FILES)
         if form.is_valid():
             form.save()
-            return HttpResponseRedirect('/wwdb/configuration/cruiseconfiguration')
+            return redirect('winchlist')
     else:
         form = WinchAddForm 
         if 'submitted' in request.GET:
@@ -1694,13 +1669,11 @@ WINCH OPERATORS
 Classes related to create, update, view WinchOperators model
 """
 
-def operatortablelistget(request):
-    context = {}
-    context['winchoperator'] = WinchOperator.objects.all()
-    return render(request, 'wwdb/configuration/operatortablelist.html', context)
+def operatorlist(request):
+    return render(request, 'wwdb/configuration/operatorlist.html', {'winchoperator': WinchOperator.objects.all()})
 
 def operatortableadd(request):
-    return add_object(request, WinchOperatorTableForm, 'Add operator', 'cruiseconfigurehome')
+    return add_object(request, WinchOperatorTableForm, 'Add operator', 'operatorlist')
 
 @require_http_methods(['POST', 'DELETE'])
 def operatortabledelete(request, winchoperator_pk):
@@ -1708,11 +1681,7 @@ def operatortabledelete(request, winchoperator_pk):
 
 def operatortableedit(request, winchoperator_pk):
     return edit_object(request, WinchOperator, winchoperator_pk, WinchOperatorTableForm, 'Edit operator',
-                       'cruiseconfigurehome')
-
-class OperatorList(ListView):
-    model = WinchOperator
-    template_name="wwdb/configuration/operatorlist.html"
+                       'operatorlist')
 
 class OperatorDetail(DetailView):
     model = WinchOperator
@@ -1733,7 +1702,7 @@ def operatoreditstatus(request, id):
         if form.is_valid():
             form.save()
             operatorid=WinchOperator.objects.get(id=id)
-            return HttpResponseRedirect("/wwdb/configuration/cruiseconfiguration")
+            return redirect('operatorlist')
     else:
         form = EditOperatorStatusForm(instance = obj)
         if form.is_valid():
@@ -1755,7 +1724,7 @@ def operatoradd(request):
         form = AddOperatorForm(request.POST, request.FILES)
         if form.is_valid():
             form.save()
-            return HttpResponseRedirect("/wwdb/configuration/cruiseconfiguration")
+            return redirect('operatorlist')
     else:
         form = AddOperatorForm 
         if 'submitted' in request.GET:
@@ -1920,13 +1889,11 @@ def calibrationeditdetails(request, pk):
 DEPLOYMENTS 
 Classes related to create, update, view DeploymentType model
 """
-def deploymenttablelistget(request):
-    context = {}
-    context['deployment'] = DeploymentType.objects.all()
-    return render(request, 'wwdb/configuration/deploymenttablelist.html', context)
+def deploymentlist(request):
+    return render(request, 'wwdb/configuration/deploymentlist.html', {'deployment': DeploymentType.objects.all()})
 
 def deploymenttableadd(request):
-    return add_object(request, DeploymentTableForm, 'Add deployment type', 'cruiseconfigurehome')
+    return add_object(request, DeploymentTableForm, 'Add deployment type', 'deploymentlist')
 
 @require_http_methods(['POST', 'DELETE'])
 def deploymenttabledelete(request, deployment_pk):
@@ -1934,11 +1901,7 @@ def deploymenttabledelete(request, deployment_pk):
 
 def deploymenttableedit(request, deployment_pk):
     return edit_object(request, DeploymentType, deployment_pk, DeploymentTableForm, 'Edit deployment type',
-                       'cruiseconfigurehome')
-
-class DeploymentList(ListView):
-    model = DeploymentType
-    template_name="wwdb/configuration/deploymentlist.html"
+                       'deploymentlist')
 
 class DeploymentDetail(DetailView):
     model = DeploymentType
@@ -1959,7 +1922,7 @@ def deploymenteditstatus(request, id):
         if form.is_valid():
             form.save()
             deploymentid=DeploymentType.objects.get(id=id)
-            return HttpResponseRedirect("/wwdb/configuration/cruiseconfiguration")
+            return redirect('deploymentlist')
     else:
         form = EditDeploymentStatusForm(instance = obj)
         if form.is_valid():
@@ -1976,7 +1939,7 @@ def deploymentadd(request):
         form = AddDeploymentForm(request.POST, request.FILES)
         if form.is_valid():
             form.save()
-            return HttpResponseRedirect("/wwdb/configuration/cruiseconfiguration")
+            return redirect('deploymentlist')
     else:
         form = AddDeploymentForm 
         if 'submitted' in request.GET:
@@ -2187,7 +2150,7 @@ def cruiseedit(request, id):
         form = EditCruiseForm(request.POST, instance=obj)
         if form.is_valid():
             form.save()
-            return redirect('/wwdb/configuration/cruiseconfiguration')  
+            return redirect('cruiseconfigurehome')
     else:
         form = EditCruiseForm(instance=obj)
 
@@ -2203,7 +2166,7 @@ def cruiseadd(request):
         form = CruiseAddForm(request.POST, request.FILES)
         if form.is_valid():
             form.save()
-            return HttpResponseRedirect("/wwdb/configuration/cruiseconfiguration")
+            return redirect('cruiseconfigurehome')
     else:
         form = CruiseAddForm 
         if 'submitted' in request.GET:

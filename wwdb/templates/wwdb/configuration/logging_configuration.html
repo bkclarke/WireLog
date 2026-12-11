@@ -2,15 +2,13 @@
 {% extends "wwdb/base.html" %}
 
 {% block content %}
-<div class="container">
-
-    <h1 class="mb-2">Logging Configuration</h1>
+<div>
     <p class="text-muted">
         Configure UDP streams and measurement logging behavior for each winch.
     </p>
 
     <!-- UDP STREAMS -->
-    <h2 class="mt-4">Configured UDP Streams</h2>
+    <h2>Configured UDP Streams</h2>
     {% url 'udpstream_add' as add_url %}
     <div class="table-actions">
     {% include "wwdb/includes/add_button.html" with label="Add UDP stream" %}

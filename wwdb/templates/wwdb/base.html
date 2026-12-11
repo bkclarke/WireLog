@@ -43,14 +43,6 @@
     <!-- Shared edit dialog (#editModal below) -->
     <script type="text/javascript" src={% static 'js/edit-modal.js' %} crossorigin="anonymous"></script>
 
-    <script>
-        document.addEventListener('htmx:afterRequest', function (evt) {
-            $('table.display').DataTable({
-                retrieve: true,
-                responsive: true
-            });
-        });
-    </script>
     {{form.media}}
 </head>
 
@@ -94,21 +86,23 @@
         <div class="collapse navbar-collapse" id="navbarSupportedContent">
             <ul class="navbar-nav mr-auto">
 
-                <li class="nav-item">
-                    <a class="nav-link" href="{% url 'cruiseconfigurehome' %}">
-                        Configuration
-                    </a>
+                {% with section=sections.configuration %}
+                <li class="nav-item{% if current_section.key == section.key %} active{% endif %}">
+                    <a class="nav-link" href="{{ section.url }}">{{ section.title }}</a>
                 </li>
+                {% endwith %}
 
                 <li class="nav-item dropdown">
                     <a class="nav-link dropdown-toggle"
                     href="#"
                     id="reportsDropdown"
                     role="button"
-                    data-toggle="dropdown">
+                    data-toggle="dropdown"
+                    aria-haspopup="true"
+                    aria-expanded="false">
                         Reports
                     </a>
-                    <div class="dropdown-menu">
+                    <div class="dropdown-menu" aria-labelledby="reportsDropdown">
                         <a class="dropdown-item" href="{% url 'castreport' %}">Casts</a>
                         <a class="dropdown-item" href="{% url 'cruiselist' %}">Cruises</a>
                         <a class="dropdown-item" href="{% url 'safeworkingtensions' %}">Safe working tensions</a>
@@ -116,57 +110,22 @@
                     </div>
                 </li>
 
-                <li class="nav-item dropdown">
-                    <a class="nav-link dropdown-toggle"
-                    href="#"
-                    id="maintenanceDropdown"
-                    role="button"
-                    data-toggle="dropdown">
-                        Maintenance
-                    </a>
-                    <div class="dropdown-menu">
-                        <a class="dropdown-item" href="{% url 'cutbackreterminationlist' %}">Cutbacks/reterminations</a>
-                        <a class="dropdown-item" href="{% url 'calibrationlist' %}">Calibrations</a>
-                        <a class="dropdown-item" href="{% url 'breaktestlist' %}">Breaktests</a>
-                        <a class="dropdown-item" href="{% url 'lubricationlist' %}">Lubrications</a>
-                    </div>
+                {# Each section opens on its first page; its other pages are tabs (wwdb/navigation.py). #}
+                {% with section=sections.maintenance %}
+                <li class="nav-item{% if current_section.key == section.key %} active{% endif %}">
+                    <a class="nav-link" href="{{ section.url }}">{{ section.title }}</a>
                 </li>
-
-                <li class="nav-item dropdown">
-                    <a class="nav-link dropdown-toggle"
-                    href="#"
-                    id="inventoriesDropdown"
-                    role="button"
-                    data-toggle="dropdown">
-                        Inventories
-                    </a>
-                    <div class="dropdown-menu">
-                        <a class="dropdown-item" href="{% url 'wirelist' %}">Tension members</a>
-                        <a class="dropdown-item" href="{% url 'wireropedatalist' %}">Wire data</a>
-                        <a class="dropdown-item" href="{% url 'locationlist' %}"> Locations</a>
-                    </div> 
-		<li class="nav-item dropdown">
-		    <a class="nav-link dropdown-toggle"
-       		    href="#"
-       		    id="systemDropdown"
-       		    role="button"
-       		    data-toggle="dropdown"
-       		    aria-haspopup="true"
-       		    aria-expanded="false">
-        		System
-    		    </a>
-    		    <div class="dropdown-menu" aria-labelledby="systemDropdown">
-        		<a class="dropdown-item" href="{% url 'logging_status' %}">
-            		Logging Status
-        		</a>
-        		<a class="dropdown-item" href="{% url 'servicestatus' %}">
-            		Service Status
-        		</a>
-                        <a class="dropdown-item" href="{% url 'logging_configuration' %}">
-                        UDP Logger Configuration
-                        </a>
-    		    </div>
-		</li>
+                {% endwith %}
+                {% with section=sections.inventories %}
+                <li class="nav-item{% if current_section.key == section.key %} active{% endif %}">
+                    <a class="nav-link" href="{{ section.url }}">{{ section.title }}</a>
+                </li>
+                {% endwith %}
+                {% with section=sections.system %}
+                <li class="nav-item{% if current_section.key == section.key %} active{% endif %}">
+                    <a class="nav-link" href="{{ section.url }}">{{ section.title }}</a>
+                </li>
+                {% endwith %}
             </ul>
         </div>
     </nav>
@@ -182,6 +141,8 @@
     {% endif %}
 
     <div class="container mt-5 mb-5">
+
+        {% if current_section %}{% include "wwdb/includes/section_tabs.html" %}{% endif %}
 
         {% block content %}
         {% endblock content %}

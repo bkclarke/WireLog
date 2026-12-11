@@ -110,11 +110,11 @@ sudo ufw allow 5000/udp    # one rule per winch UDP port
 Open `http://<server>:8001/`, log in, and:
 
 1. Add each winch under **Configuration** (Winches tab).
-2. Under **System → UDP Logger Configuration**, add a UDP stream for each
+2. Under **System → Logging configuration**, add a UDP stream for each
    winch: the listen address (`0.0.0.0` for all interfaces) and the port
    it sends to. The logger picks up changes within a few seconds; no
    restart is needed.
-3. Check **System → Logging Status** and **System → Service Status**.
+3. Check the **Logging status** and **Service status** tabs under **System**.
 
 Each winch must send one UDP message per reading, in this format:
 

@@ -1,9 +1,8 @@
-﻿<!--template/lubricationlist.html-->
+<!--template/lubricationlist.html-->
 <!DOCTYPE html>
 {% extends "wwdb/base.html" %}
 
 {% block content %}
-<h2>Lubrications</h2>
 <div class="table-actions">
 {% url 'lubricationadd' as add_url %}
 {% include "wwdb/includes/add_button.html" with label="Add lubrication" %}

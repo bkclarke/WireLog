@@ -13,24 +13,8 @@
  *     that form again with its error messages;
  *   - anything else is reported in the dialog.
  * Without JavaScript the add and edit pages still work on their own.
- *
- * It also keeps the current Bootstrap tab in the address (#tab-id), so a
- * reload after saving returns to the same tab.
  */
 $(function () {
-    // ---- Keep the open tab across reloads ---------------------------------
-    const tabLinks = 'a[data-toggle="tab"], a[data-toggle="pill"]';
-    if (location.hash) {
-        const $link = $(tabLinks).filter('[href="' + location.hash + '"]');
-        if ($link.length) {
-            $link.tab('show');
-        }
-    }
-    $(document).on('shown.bs.tab', tabLinks, function (e) {
-        history.replaceState(null, '', e.target.getAttribute('href'));
-    });
-
-    // ---- Edit dialog -------------------------------------------------------
     const modalEl = document.getElementById('editModal');
     if (!modalEl) {
         return;

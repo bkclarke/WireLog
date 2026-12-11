@@ -1,0 +1,14 @@
+{% extends "wwdb/base.html" %}
+{% block content %}
+{% include "wwdb/configuration/swttablelist.html" %}
+
+<script>
+$(document).ready(function () {
+    $('#config-table').DataTable({
+        responsive: true,
+        scrollX: true,
+        order: [[0, 'asc']]
+    });
+});
+</script>
+{% endblock content %}

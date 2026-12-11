@@ -1,8 +1,7 @@
 {% extends "wwdb/base.html" %}
 {% load static %}
 {% block content %}
-<div class="container p-5">
-    <h2>Past calibrations</h2>
+<div>
     <div class="table-actions">
     {% url 'calibrationworksheet' as add_url %}
     {% include "wwdb/includes/add_button.html" with label="Add calibration" title="Add calibration (step 1: details)" follow_redirect=True %}

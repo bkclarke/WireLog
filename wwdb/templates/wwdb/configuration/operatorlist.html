@@ -1,11 +1,20 @@
-﻿<!--templates/operatorlist.html-->
 {% extends "wwdb/base.html" %}
-
 {% block content %}
-{% for operator in winchoperator_list %}
-<div class="operator-entry">
-    <h2><a href="{% url 'operatordetail' operator.pk %}">{{operator.id}}</a></h2>
+<div class="table-actions">
+{% url 'operatortableadd' as add_url %}
+{% include "wwdb/includes/add_button.html" with label="Add operator" %}
 </div>
-{% endfor %}
-<a href="{% url 'operatoradd' %}"> Add an Operator</a>
+{% include "wwdb/configuration/operatortablelist.html" %}
+
+{% include "wwdb/includes/delete_modal.html" with admin_message="You must be logged in as an admin to delete this item." %}
+
+<script>
+$(document).ready(function () {
+    $('#config-table').DataTable({
+        responsive: true,
+        scrollX: true,
+        order: [[0, 'asc']]
+    });
+});
+</script>
 {% endblock content %}
