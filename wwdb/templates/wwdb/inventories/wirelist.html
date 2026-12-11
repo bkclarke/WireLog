@@ -5,12 +5,11 @@
 
 {% block content %}
 <h2>Tension member inventory</h2>
-<br>
+<div class="table-actions">
+<button id="wirelocationlist" class="btn btn-primary btn-sm">Edit location of wires</button>
 {% url 'wireadd' as add_url %}
 {% include "wwdb/includes/add_button.html" with label="Add tension member" %}
-<br><br>
-<button id="wirelocationlist" class="btn btn-primary btn-sm">Edit location of wires</button>
-<br><br>
+</div>
 
 <table id="table" class="display nowrap">
     <thead>

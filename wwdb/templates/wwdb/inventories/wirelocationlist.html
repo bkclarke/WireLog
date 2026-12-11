@@ -4,14 +4,13 @@
 
 {% block content %}
 <h2>Wire location changes</h2>
-</br>
-{% url 'wirelocationadd' as add_url %}
-{% include "wwdb/includes/add_button.html" with label="Add wire location change" %}
-<small class="form-text text-muted">
+<small class="form-text text-muted mb-2">
     *Change inventory location and/or the winch a wire is associated with.
 </small>
-</br>
-</br>
+<div class="table-actions">
+{% url 'wirelocationadd' as add_url %}
+{% include "wwdb/includes/add_button.html" with label="Add wire location change" %}
+</div>
 <table id="table" class="display nowrap" style="width:100%">
     <thead>
         <tr>

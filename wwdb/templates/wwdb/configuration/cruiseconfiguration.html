@@ -21,10 +21,10 @@
             <!-- Cruise Tab -->
             <div class="tab-pane container fade show active" id="cruise">
                 <h1>Cruises</h1>
-                <br />
+                <div class="table-actions">
                 {% url 'cruiseadd' as add_url %}
                 {% include "wwdb/includes/add_button.html" with label="Add cruise" %}
-                <br /><br />
+                </div>
                 <table id="table" class="display nowrap" style="width:100%">
                     <thead class="thead-light">
                         <tr>
@@ -53,9 +53,10 @@
             <div class="tab-pane container fade" id="operators">
                 <div hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
                     <h1>Operators</h1>
-                    <br />
+                    <div class="table-actions">
                     {% url 'operatortableadd' as add_url %}
                     {% include "wwdb/includes/add_button.html" with label="Add operator" %}
+                    </div>
                     <div id="query_result"
                          hx-target="this"
                          hx-swap="innerHTML"
@@ -69,9 +70,10 @@
             <div class="tab-pane container fade" id="deployments">
                 <div hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
                     <h1>Deployments</h1>
-                    <br />
+                    <div class="table-actions">
                     {% url 'deploymenttableadd' as add_url %}
                     {% include "wwdb/includes/add_button.html" with label="Add deployment type" %}
+                    </div>
                     <div id="query_result"
                          hx-target="this"
                          hx-swap="innerHTML"
@@ -85,9 +87,10 @@
             <div class="tab-pane container fade" id="winches">
                 <div hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
                     <h1>Winches</h1>
-                    <br />
+                    <div class="table-actions">
                     {% url 'winchtableadd' as add_url %}
                     {% include "wwdb/includes/add_button.html" with label="Add winch" %}
+                    </div>
                     <div id="query_result"
                          hx-target="this"
                          hx-swap="innerHTML"

@@ -262,8 +262,25 @@ td.actions-col {
 /* DataTables controls (layout set in datatables-core.js) */
 .dt-top {
     display: flex;
-    justify-content: flex-end;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: .5rem;
     margin-bottom: .5rem;
+}
+/* A table's Add buttons: right of the filter box once the table is set up
+   (datatables-core.js moves them), or on their own row if there is no
+   table. */
+.table-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+    margin-bottom: .5rem;
+}
+.dt-top .table-actions {
+    margin-left: auto;
+    margin-bottom: 0;
 }
 .dt-bottom {
     display: flex;
@@ -279,7 +296,7 @@ td.actions-col {
     float: none;
     padding-top: 0;
 }
-.dataTables_filter input {
+.dataTables_wrapper .dataTables_filter input {
     margin-left: 0;
 }
 /* DataTables centers "No data available in table" across the full table

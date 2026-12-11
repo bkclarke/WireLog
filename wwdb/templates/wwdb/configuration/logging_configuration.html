@@ -12,7 +12,9 @@
     <!-- UDP STREAMS -->
     <h2 class="mt-4">Configured UDP Streams</h2>
     {% url 'udpstream_add' as add_url %}
-    {% include "wwdb/includes/add_button.html" with label="Add UDP stream" extra_class="mb-3" %}
+    <div class="table-actions">
+    {% include "wwdb/includes/add_button.html" with label="Add UDP stream" %}
+    </div>
 
     <div class="table-responsive">
         <table id="udp-table" class="display nowrap" style="width:100%">

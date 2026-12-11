@@ -4,11 +4,10 @@
 
 {% block content %}
 <h2>Cutbacks and reterminations</h2>
-<br />
+<div class="table-actions">
 {% url 'cutbackreterminationadd' as add_url %}
 {% include "wwdb/includes/add_button.html" with label="Add cutback/retermination" %}
-<br />
-<br />
+</div>
 
 <table id="table" class="display nowrap" style="width:100%">
     <thead>

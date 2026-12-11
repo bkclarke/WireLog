@@ -16,11 +16,10 @@
         </div>
     {% endfor %}
 {% endif %}
-</br>
+<div class="table-actions">
 {% url 'locationadd' as add_url %}
 {% include "wwdb/includes/add_button.html" with label="Add location" %}
-</br>
-</br>
+</div>
 <table id="table" class="display nowrap">
     <thead>
         <tr>

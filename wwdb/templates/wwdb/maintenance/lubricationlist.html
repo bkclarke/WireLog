@@ -4,11 +4,10 @@
 
 {% block content %}
 <h2>Lubrications</h2>
-<br />
+<div class="table-actions">
 {% url 'lubricationadd' as add_url %}
 {% include "wwdb/includes/add_button.html" with label="Add lubrication" %}
-<br />
-<br />
+</div>
 
 <table id="table" class="display nowrap" style="width:100%">
     <thead>

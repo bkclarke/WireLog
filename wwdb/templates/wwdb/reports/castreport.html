@@ -16,14 +16,14 @@
         transition: opacity .15s;
     }
 </style>
+<div class="table-actions">
 {% url 'caststartend' as add_url %}
 {% include "wwdb/includes/add_button.html" with label="Add past cast" title="Add past cast (calculates max payout and tension)" %}
 <img src="{% static 'img/info_icon.png' %}" alt="Example Image" data-toggle="tooltip" data-placement="left" title="Use to retroactively enter a cast and calculate payout and tension from the database">
 {% url 'castmanualenter' as add_url %}
 {% include "wwdb/includes/add_button.html" with label="Add cast without calculation" title="Add cast without calculation (enter payout and tension yourself)" follow_redirect=True %}
 <img src="{% static 'img/info_icon.png' %}" alt="Example Image" data-toggle="tooltip" data-placement="left" title="Use only if payout and tension need to be manually entered">
-</br>
-<br />
+</div>
 <form method="get">
     {{ form.winch }}
     {{ form.wire }}
