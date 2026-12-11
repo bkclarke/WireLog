@@ -15,7 +15,9 @@
     <p>Max tension: {{cast.maxtension}}</p>
     <p>Max payout: {{cast.maxpayout}}</p>
 </div>
+{% if user.is_superuser %}
 <ul>
     <a href="{% url 'castedit' cast.pk %}"> Edit Cast</a>
 </ul>
+{% endif %}
 {% endblock content %}

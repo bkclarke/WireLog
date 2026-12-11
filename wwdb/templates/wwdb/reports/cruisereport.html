@@ -154,7 +154,7 @@
 
         {% for cast in cast %}
         <tr>
-            <td><a href="{% url 'castedit' cast.pk %}">{{cast.format_startdate}}</a></td>
+            <td>{% if user.is_superuser %}<a href="{% url 'castedit' cast.pk %}">{{cast.format_startdate}}</a>{% else %}{{cast.format_startdate}}{% endif %}</td>
             <td>{{cast.winch}}</td>
             <td>{{cast.deploymenttype}}</td>
             <td>{{cast.startoperator}}</td>

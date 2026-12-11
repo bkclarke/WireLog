@@ -1,3 +1,4 @@
+from functools import wraps
 from typing_extensions import Concatenate
 from django import template
 from django.db.models.query import QuerySet
@@ -47,6 +48,19 @@ import traceback
 
 from django.contrib.auth.mixins import UserPassesTestMixin
 from django.core.exceptions import PermissionDenied
+
+
+def admin_required(view):
+    """Allow a function view only for administrators (superusers).
+
+    Logged-in users who are not admins get 403 Forbidden.
+    """
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        return view(request, *args, **kwargs)
+    return wrapper
 
 
 class AdminRequiredMixin(UserPassesTestMixin):
@@ -675,6 +689,7 @@ def castend(request, id):
 
     return render(request, "wwdb/casts/castend.html", context)
 
+@admin_required
 def castedit(request, id):
     cast = get_object_or_404(Cast, id=id)
 
@@ -713,9 +728,10 @@ def castmanualenter(request):
 
     return render(request, "wwdb/casts/castmanualenter.html", context)
 
+@admin_required
 def castmanualedit(request, id):
     context ={}
-    obj = Cast.objects.get(id=id)
+    obj = get_object_or_404(Cast, id=id)
     if request.method == 'POST':
         form = ManualCastForm(request.POST, instance = obj)
         if form.is_valid():
@@ -732,9 +748,9 @@ def castmanualedit(request, id):
     return render(request, "wwdb/casts/castmanualedit.html", context)
 
 
-def castdetail(request, id):
+def castdetail(request, pk):
     context ={}
-    context["cast"] = Cast.objects.get(id = id)     
+    context["cast"] = get_object_or_404(Cast, pk=pk)
     return render(request, "wwdb/casts/castdetail.html", context)
 
 class CastDelete(AdminRequiredMixin, DeleteView):
