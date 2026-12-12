@@ -30,6 +30,7 @@ import django
 django.setup()
 
 from wwdb.models import UDPStream, Winch
+from wwdb.grafana_live import GrafanaLiveWriter
 
 
 # ============================================================
@@ -66,6 +67,7 @@ def load_winch_logging_settings():
 
     for winch in Winch.objects.all():
         settings[winch.id] = {
+            "name": winch.name or f"winch_{winch.id}",
             "tension_threshold": winch.logging_tension_threshold,
             "speed_threshold": winch.logging_speed_threshold,
             "inactive_mode": winch.logging_inactive_mode,
@@ -310,6 +312,7 @@ def write_status_file():
             }
             for stream in sockets
         ],
+        "grafana_live": grafana_live.get_stats() if grafana_live else None,
     }
 
     temp_file = STATUS_FILE + ".tmp"
@@ -448,6 +451,16 @@ def flush_expired_bins(now):
             state["last_periodic_log"] = now
 
 # ============================================================
+# GRAFANA LIVE
+# ============================================================
+
+# Sends every parsed reading to Grafana Live when GRAFANA_LIVE_URL is set.
+grafana_live = GrafanaLiveWriter.from_environment()
+
+if grafana_live:
+    print(f"Sending readings to Grafana Live at {grafana_live.push_url}")
+
+# ============================================================
 # UDP SOCKETS
 # ============================================================
 
@@ -531,6 +544,18 @@ while True:
             # From here on, the winch is identified by its database id,
             # which is what readings are stored and looked up under.
             winch_id = stream["winch_id"]
+
+            # Grafana Live gets every reading, idle or not, before the
+            # idle filter and binning decide what is stored in MySQL.
+            if grafana_live:
+                grafana_live.write_reading(
+                    winch_id,
+                    winch_logging_settings.get(winch_id, {}).get(
+                        "name", f"winch_{winch_id}"),
+                    payout,
+                    speed,
+                    tension,
+                )
 
             # Determine whether this measurement represents activity.
             active = check_winch_activity(

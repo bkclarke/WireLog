@@ -2230,3 +2230,100 @@ class WinchListeningTests(TestCase):
         self.assertEqual(winch_listening(*self.status(enabled=False)), 'off')
         self.assertEqual(winch_listening(*self.status(error='missing')), 'unknown')
         self.assertEqual(winch_listening([], {}), 'none')
+
+
+class GrafanaLiveTests(TestCase):
+    """The logger's Grafana Live writer: line protocol, settings and posting."""
+
+    def test_line_protocol(self):
+        from .grafana_live import format_line
+        line = format_line('CTD_Winch', {'payout': 150, 'speed': -20.5, 'tension': None},
+                           1765461600.25, tags={'winch_id': 1})
+        # Integers go out as floats, None is left out, time is in nanoseconds.
+        self.assertEqual(line, 'CTD_Winch,winch_id=1 payout=150.0,speed=-20.5 1765461600250000000')
+        self.assertEqual(format_line('a b', {'k,1': 'say "hi"'}, 0),
+                         'a\\ b k\\,1="say \\"hi\\"" 0')
+        self.assertIsNone(format_line('x', {'tension': None}, 0))
+
+    def test_channel_names(self):
+        from .grafana_live import channel_part
+        self.assertEqual(channel_part('CTD Winch #2'), 'CTD_Winch_2')
+        self.assertEqual(channel_part('Trawl/Hydro'), 'Trawl_Hydro')
+        self.assertEqual(channel_part(''), 'unknown')
+
+    def test_settings_from_environment(self):
+        import os
+        import tempfile
+        from .grafana_live import GrafanaLiveWriter
+        self.assertIsNone(GrafanaLiveWriter.from_environment({}))
+        # A URL without a token turns it off rather than failing every post.
+        self.assertIsNone(GrafanaLiveWriter.from_environment({'GRAFANA_LIVE_URL': 'grafana:3000'}))
+
+        with tempfile.NamedTemporaryFile('w', delete=False) as file:
+            file.write('from-file\n')
+        self.addCleanup(os.unlink, file.name)
+        writer = GrafanaLiveWriter.from_environment({
+            'GRAFANA_LIVE_URL': 'grafana:3000/', 'GRAFANA_LIVE_STREAM': 'ship one',
+            'GRAFANA_TOKEN_FILE': file.name, 'GRAFANA_API_TOKEN': 'from-env'})
+        self.addCleanup(writer.stop)
+        self.assertEqual(writer.token, 'from-file')  # The file wins over the variable.
+        self.assertEqual(writer.push_url, 'http://grafana:3000/api/live/push/ship_one')
+        self.assertEqual(writer.channel('CTD Winch'), 'stream/ship_one/CTD_Winch')
+
+    def test_posts_batches_and_counts_failures(self):
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        from .grafana_live import GrafanaLiveWriter
+
+        received = []
+
+        class Grafana(BaseHTTPRequestHandler):
+            status = 204
+
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers['Content-Length'])).decode()
+                received.append((self.path, self.headers['Authorization'], body))
+                self.send_response(Grafana.status)
+                self.end_headers()
+
+            def log_message(self, *args):
+                pass
+
+        server = HTTPServer(('127.0.0.1', 0), Grafana)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+
+        writer = GrafanaLiveWriter(f'127.0.0.1:{server.server_port}', 'secret',
+                                   stream='wirelog', send_interval=0.05)
+        writer.write_reading(1, 'CTD Winch', 150.0, 20.0, 1800.0, timestamp=1)
+        writer.write_reading(1, 'CTD Winch', 151.0, 20.0, 1810.0, timestamp=2)
+        writer.stop()
+
+        lines = '\n'.join(body for _, _, body in received).split('\n')
+        self.assertEqual(lines, [
+            'CTD_Winch,winch_id=1 payout=150.0,speed=20.0,tension=1800.0 1000000000',
+            'CTD_Winch,winch_id=1 payout=151.0,speed=20.0,tension=1810.0 2000000000',
+        ])
+        self.assertEqual({path for path, _, _ in received}, {'/api/live/push/wirelog'})
+        self.assertEqual({auth for _, auth, _ in received}, {'Bearer secret'})
+        self.assertEqual(writer.get_stats()['sent'], 2)
+
+        # A refused post is counted and its readings dropped, not retried.
+        Grafana.status = 401
+        writer = GrafanaLiveWriter(f'127.0.0.1:{server.server_port}', 'bad',
+                                   send_interval=0.05)
+        writer.write_reading(1, 'CTD Winch', 150.0, 20.0, 1800.0)
+        writer.stop()
+        stats = writer.get_stats()
+        self.assertEqual((stats['sent'], stats['dropped'], stats['errors']), (0, 1, 1))
+        self.assertIn('401', stats['last_error'])
+
+    def test_full_queue_drops_new_readings(self):
+        from .grafana_live import GrafanaLiveWriter
+        writer = GrafanaLiveWriter('127.0.0.1:9', 'token', queue_size=1, send_interval=60)
+        writer.write_reading(1, 'w', 1.0, 1.0, 1.0)
+        writer.write_reading(1, 'w', 2.0, 2.0, 2.0)
+        self.assertEqual(writer.get_stats()['dropped'], 1)
+        writer.queue.get_nowait()  # Nothing left to send on stop.
+        writer.stop()

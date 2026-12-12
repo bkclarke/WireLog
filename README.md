@@ -14,7 +14,7 @@ and to calculate maximum tension and payout when a cast ends.
 |----------|--------------|------|
 | `web`    | The Django web app (gunicorn), on port **8001** | SQLite database and uploads in `persistent/` |
 | `mysql`  | MySQL 8.4 for winch telemetry | Docker volume `wirelog_mysql_data` |
-| `logger` | Listens for winch UDP messages and writes them to MySQL | Status heartbeat in `persistent/` |
+| `logger` | Listens for winch UDP messages, writes them to MySQL and, if set up, sends them to Grafana Live | Status heartbeat in `persistent/` |
 
 A fourth process, `service_status_reporter.py`, runs on the host (not in
 Docker). It checks the three containers and feeds the Service Status page
@@ -136,6 +136,43 @@ server itself:
 ```sh
 echo "1,$(date -u '+%Y-%m-%d %H:%M:%S'),150,20,1800" | nc -u -w1 127.0.0.1 5000
 ```
+
+### 9. Send readings to Grafana Live (optional)
+
+The logger can also send every reading it parses to a Grafana server's
+Live push endpoint, for real-time Grafana dashboards. It works like the
+OpenRVDAS `GrafanaLiveWriter`.
+
+1. In Grafana, create a service account with the **Editor** role (a
+   Viewer token is refused) and add a token to it.
+2. Save the token in `persistent/grafana_token` and run
+   `chmod 600 persistent/grafana_token`.
+3. In `.env`, set:
+
+   ```
+   GRAFANA_LIVE_URL=http://<grafana server>:3000
+   GRAFANA_LIVE_STREAM=wirelog
+   GRAFANA_TOKEN_FILE=/app/persistent/grafana_token
+   ```
+
+   The path is inside the container, where the project folder is `/app`.
+   `GRAFANA_API_TOKEN=<token>` works instead of a token file, but leaves
+   the token in `.env`.
+4. Run `docker compose up -d logger`. Its log says
+   `Sending readings to Grafana Live at …`.
+
+Each winch appears in Grafana as the Live channel
+`stream/<GRAFANA_LIVE_STREAM>/<winch name>`, with `payout`, `speed` and
+`tension` fields and a `winch_id` label. Spaces and other characters
+Grafana doesn't allow in channel names become `_`, so the CTD Winch is
+`stream/wirelog/CTD_Winch`. Renaming a winch changes its channel.
+
+Grafana gets idle readings too, before the logger's idle filter and
+binning decide what goes into MySQL. Readings are timestamped when the
+logger receives them, not with the winch display's clock. They are sent
+about once a second; if Grafana can't be reached they are dropped, not
+retried, and the logger keeps running. `persistent/logging_status.json`
+shows what was sent and the last error under `grafana_live`.
 
 ## Day-to-day operation
 
