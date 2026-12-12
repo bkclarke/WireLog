@@ -13,10 +13,15 @@ def _base_class(widget):
     return 'form-control'
 
 
+TYPED_INPUTS = (forms.TextInput, forms.NumberInput, forms.EmailInput, forms.URLInput, forms.Textarea)
+
+
 @register.filter
-def control(field):
+def control(field, label_placeholder=False):
     """The field's input with its Bootstrap class, and is-invalid when the
-    field has errors (a red border, and what the edit dialog focuses)."""
+    field has errors (a red border, and what the edit dialog focuses).
+    With label_placeholder, an empty box without a placeholder shows its
+    label (as the generic Setup page always has)."""
     widget = field.field.widget
     if widget.is_hidden:
         return field.as_widget()
@@ -26,7 +31,10 @@ def control(field):
         classes.insert(0, base)
     if field.errors:
         classes.append('is-invalid')
-    return field.as_widget(attrs={'class': ' '.join(classes)})
+    attrs = {'class': ' '.join(classes)}
+    if label_placeholder and isinstance(widget, TYPED_INPUTS) and not widget.attrs.get('placeholder'):
+        attrs['placeholder'] = field.label
+    return field.as_widget(attrs=attrs)
 
 
 @register.filter

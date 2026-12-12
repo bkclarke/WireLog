@@ -13,8 +13,10 @@ from django.db.models import Q
 def single_line_text(db_field, **kwargs):
     """Long-text model fields (most names and numbers here are TextFields)
     get a one-line box, not Django's default textarea; notes keep the
-    textarea. A widget a form names in its Meta wins."""
-    if isinstance(db_field, models.TextField) and db_field.name != 'notes' and 'widget' not in kwargs:
+    textarea, ones with choices their dropdown, and a widget a form names
+    in its Meta wins."""
+    if (isinstance(db_field, models.TextField) and db_field.name != 'notes'
+            and not db_field.choices and 'widget' not in kwargs):
         kwargs['widget'] = forms.TextInput
     return db_field.formfield(**kwargs)
 

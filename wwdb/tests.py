@@ -2056,3 +2056,13 @@ class SingleLineTextTests(TestCase):
         for name in ('name', 'manufacturer', 'model', 'serial_number'):
             self.assertRegex(html, rf'<input type="text" name="{name}"')
         self.assertNotIn('<textarea', html)
+
+    def test_choice_fields_keep_their_dropdown(self):
+        from .forms import WireRopeDataForm
+        from django import forms as django_forms
+        self.assertIsInstance(WireRopeDataForm().fields['cabletype'].widget, django_forms.Select)
+
+    def test_setup_page_boxes_show_their_label(self):
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        html = self.client.get(reverse('winchtableadd')).content.decode()
+        self.assertRegex(html, r'<input type="text" name="serial_number"[^>]*placeholder="Serial number"')

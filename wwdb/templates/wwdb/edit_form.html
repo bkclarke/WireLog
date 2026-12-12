@@ -13,7 +13,7 @@ directly, it is an ordinary page.
     {% include "wwdb/includes/form_errors.html" %}
     {% for field in form.hidden_fields %}{{ field }}{% endfor %}
     {% for field in form.visible_fields %}
-    {% include "wwdb/includes/field.html" %}
+    {% include "wwdb/includes/field.html" with label_placeholder=True %}
     {% endfor %}
     <button type="submit" class="btn btn-primary">Save</button>
     <a href="{{ cancel_url }}" class="btn btn-secondary" data-modal-hide>Cancel</a>
