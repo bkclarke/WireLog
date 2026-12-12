@@ -248,7 +248,7 @@ been used, and its history (views.wiredetail).
             <tbody>
             {% for c in cutbacks %}
             <tr>
-                <td>{{ c.date|date:"Y-m-d" }}</td>
+                <td>{% url 'cutbackreterminationedit' c.pk as edit_url %}<a href="{{ edit_url }}" data-form-url="{{ edit_url }}" data-title="Edit cutback" title="Edit this cutback">{{ c.date|date:"Y-m-d"|default:"No date" }}</a></td>
                 <td>{{ c.get_end_display }}</td>
                 <td>{% if c.wetendtag is not None %}{{ c.wetendtag }} m{% endif %}</td>
                 <td>{% if c.dryendtag is not None %}{{ c.dryendtag }} m{% endif %}</td>
@@ -283,7 +283,7 @@ been used, and its history (views.wiredetail).
                     <tbody>
                     {% for b in break_tests %}
                     <tr>
-                        <td><a href="{% url 'breaktestdetail' b.pk %}">{{ b.date|date:"Y-m-d"|default:"No date" }}</a></td>
+                        <td>{% url 'breaktestedit' b.pk as edit_url %}<a href="{{ edit_url }}" data-form-url="{{ edit_url }}" data-title="Edit break test" title="Edit this break test">{{ b.date|date:"Y-m-d"|default:"No date" }}</a></td>
                         <td>{{ b.testedbreakingload|default_if_none:"" }}</td>
                         <td>{% if b.pdf_file %}<a href="{{ b.pdf_file.url }}" target="_blank" rel="noopener">PDF</a>{% endif %}</td>
                         <td>{{ b.notes|default:""|linebreaksbr }}</td>
@@ -317,7 +317,7 @@ been used, and its history (views.wiredetail).
                     <tbody>
                     {% for l in lubrications %}
                     <tr>
-                        <td><a href="{% url 'lubricationdetail' l.pk %}">{{ l.date|date:"Y-m-d"|default:"No date" }}</a></td>
+                        <td>{% url 'lubricationedit' l.pk as edit_url %}<a href="{{ edit_url }}" data-form-url="{{ edit_url }}" data-title="Edit lubrication" title="Edit this lubrication">{{ l.date|date:"Y-m-d"|default:"No date" }}</a></td>
                         <td>{{ l.lubricationtype|default:"" }}</td>
                         <td>{{ l.lubelength|default_if_none:"" }}</td>
                         <td>{% if l.lubestartmetermark is not None or l.lubeendmetermark is not None %}{{ l.lubestartmetermark|default_if_none:"?" }}–{{ l.lubeendmetermark|default_if_none:"?" }}{% endif %}</td>

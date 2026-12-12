@@ -1771,11 +1771,6 @@ def breaktestadd(request):
         return redirect('breaktestlist')
     return render(request, 'wwdb/maintenance/breaktestadd.html', {'form': form})
 
-def breaktestdetail(request, pk):
-    context ={}
-    context["breaktest"] = get_object_or_404(Breaktest, pk=pk)     
-    return render(request, "wwdb/maintenance/breaktestdetail.html", context)
-
 def breaktestedit(request, id):
     obj = get_object_or_404(Breaktest, id=id)
     form = BreaktestForm(request.POST or None, request.FILES or None, instance=obj)
@@ -1812,11 +1807,6 @@ def lubricationadd(request):
             return redirect('wiredetail', wire.pk)
         return redirect('lubricationlist')
     return render(request, 'wwdb/maintenance/lubricationadd.html', {'form': form})
-
-def lubricationdetail(request, pk):
-    context ={}
-    context["lubrication"] = get_object_or_404(Lubrication, pk=pk)     
-    return render(request, "wwdb/maintenance/lubricationdetail.html", context)
 
 def lubricationedit(request, id):
     obj = get_object_or_404(Lubrication, id=id)
@@ -1890,10 +1880,6 @@ def cutbackreterminationedit(request, id):
     context["form"] = form
     return render(request, "wwdb/maintenance/cutbackreterminationedit.html", context)
 
-
-class CutbackReterminationDetail(DetailView):
-    model = CutbackRetermination
-    template_name="wwdb/maintenance/cutbackreterminationdetail.html"
 
 def cutbackreterminationadd(request):
     """Record a cutback or retermination. With ?wire=<id> (the tension

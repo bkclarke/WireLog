@@ -60,9 +60,6 @@ SECTION_OF_PAGE = {
     'calibrationdetail': 'maintenance',
     'calibrationedit': 'maintenance',
     'calibrationlogsheet': 'maintenance',
-    'cutbackreterminationdetail': 'maintenance',
-    'breaktestdetail': 'maintenance',
-    'lubricationdetail': 'maintenance',
 }
 
 

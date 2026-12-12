@@ -191,23 +191,6 @@ class DeleteTests(TestCase):
                 self.assertFalse(model.objects.filter(pk=record.pk).exists())
 
 
-class DetailPageTests(TestCase):
-
-    def setUp(self):
-        self.client.force_login(User.objects.create_user('user', password='x'))
-
-    def test_detail_pages_show_the_record(self):
-        for name, model in (('breaktestdetail', Breaktest), ('lubricationdetail', Lubrication)):
-            with self.subTest(page=name):
-                record = model.objects.create()
-                self.assertEqual(self.client.get(reverse(name, args=[record.pk])).status_code, 200)
-
-    def test_detail_pages_404_for_missing_records(self):
-        for name in ('breaktestdetail', 'lubricationdetail'):
-            with self.subTest(page=name):
-                self.assertEqual(self.client.get(reverse(name, args=[999])).status_code, 404)
-
-
 class WireListTests(TestCase):
 
     def test_wire_without_breaking_load_does_not_break_the_list(self):
@@ -1128,16 +1111,6 @@ class RouteStyleTests(TestCase):
         response = self.client.get('/wwdb/maintenance/lubricationlist')
         self.assertRedirects(response, '/wwdb/maintenance/lubricationlist/', status_code=301)
         self.assertEqual(self.client.get('/wwdb/maintenance/lubricationlist/').status_code, 200)
-
-    def test_old_cutback_detail_address_redirects(self):
-        from .models import CutbackRetermination
-        self.client.force_login(User.objects.create_user('operator', password='x'))
-        cut = CutbackRetermination.objects.create(date=date(2026, 11, 1), wetendtag=100)
-        new = reverse('cutbackreterminationdetail', args=[cut.pk])
-        self.assertEqual(new, f'/wwdb/maintenance/cutbackretermination/{cut.pk}/')
-        for old in (f'/wwdb/maintenance/cutbackretermination/{cut.pk}/deploymentdetail',
-                    f'/wwdb/maintenance/cutbackretermination/{cut.pk}/deploymentdetail/'):
-            self.assertRedirects(self.client.get(old), new, status_code=302)
 
 
 class CalibrationPageTests(TestCase):
@@ -2131,3 +2104,25 @@ class TensionMemberHeadingTests(TestCase):
         offenders = [str(p.relative_to(templates)) for p in templates.rglob('*.html')
                      if re.search(r'<t[hd][^>]*>\s*Wire\s*</t[hd]>|>Wire:', p.read_text(encoding='utf-8'))]
         self.assertEqual(offenders, [])
+
+
+class HistoryDatesOpenTheEditDialogTests(TestCase):
+    """On the tension member page, a cutback, break test or lubrication
+    date opens that record's edit dialog; the old detail pages are gone."""
+
+    def test_dates_open_the_edit_dialog(self):
+        from .models import CutbackRetermination
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        wire = Wire.objects.create(nsfid='0043')
+        cut = CutbackRetermination.objects.create(wire=wire, date=date(2026, 12, 1), wetendtag=8000)
+        test = Breaktest.objects.create(wire=wire, date=date(2026, 12, 2), testedbreakingload=20000)
+        lube = Lubrication.objects.create(wire=wire, date=date(2026, 12, 3))
+        html = self.client.get(reverse('wiredetail', args=[wire.pk])).content.decode()
+        for name, pk in (('cutbackreterminationedit', cut.pk), ('breaktestedit', test.pk), ('lubricationedit', lube.pk)):
+            self.assertIn(f'data-form-url="{reverse(name, args=[pk])}"', html)
+
+    def test_detail_pages_are_gone(self):
+        from django.urls import NoReverseMatch
+        for name in ('breaktestdetail', 'lubricationdetail', 'cutbackreterminationdetail'):
+            with self.assertRaises(NoReverseMatch):
+                reverse(name, args=[1])
