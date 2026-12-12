@@ -971,3 +971,56 @@ class LubricationFormTests(TestCase):
         self.assertContains(response, 'Edit lubrication')
         self.assertEqual(response.context['form'].initial['date'], date(2026, 11, 1))
         self.assertIn('lubestartmetermark', response.context['form'].fields)
+
+
+class BreaktestFormTests(TestCase):
+    """The break test form, laid out like the cutback form, with its PDF."""
+
+    def setUp(self):
+        import tempfile
+        from django.test import override_settings
+        self.media = tempfile.TemporaryDirectory()
+        self.addCleanup(self.media.cleanup)
+        settings_override = override_settings(MEDIA_ROOT=self.media.name)
+        settings_override.enable()
+        self.addCleanup(settings_override.disable)
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.wire = Wire.objects.create(nsfid='NSF-1')
+        self.page = reverse('wiredetail', args=[self.wire.pk])
+        self.url = reverse('breaktestadd') + f'?wire={self.wire.pk}'
+
+    def post(self, upload):
+        return self.client.post(self.url, {
+            'date': date.today().isoformat(), 'wire': self.wire.pk,
+            'testedbreakingload': 11000, 'notes': 'Pulled to failure', 'pdf_file': upload})
+
+    def test_defaults_and_layout(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.context['form'].initial['date'], date.today())
+        self.assertEqual(response.context['form'].initial['wire'], self.wire.pk)
+        self.assertContains(response, 'enctype="multipart/form-data"', html=False)
+        self.assertContains(response, '<textarea name="notes"', html=False)
+
+    def test_pdf_is_saved_shown_and_served(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        response = self.post(SimpleUploadedFile('report.pdf', b'%PDF-1.4 test', content_type='application/pdf'))
+        self.assertRedirects(response, self.page)
+        test = Breaktest.objects.get()
+        self.assertTrue(test.pdf_file.name.endswith('.pdf'))
+        self.assertContains(self.client.get(self.page), test.pdf_file.url)
+        served = self.client.get(test.pdf_file.url)
+        self.assertEqual(served.status_code, 200)
+        self.assertEqual(b''.join(served.streaming_content), b'%PDF-1.4 test')
+
+    def test_only_pdfs(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        response = self.post(SimpleUploadedFile('report.exe', b'MZ', content_type='application/octet-stream'))
+        self.assertIn('pdf_file', response.context['form'].errors)
+        self.assertFalse(Breaktest.objects.exists())
+
+    def test_uploads_need_a_login(self):
+        self.client.logout()
+        self.assertEqual(self.client.get('/media/breaktests/anything.pdf').status_code, 302)
+
+    def test_wire_page_has_a_record_break_test_button(self):
+        self.assertContains(self.client.get(self.page), f'data-form-url="{self.url}"')

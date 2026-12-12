@@ -1398,6 +1398,7 @@ def wiredetail(request, pk):
         'min_factor_of_safety': MIN_FACTOR_OF_SAFETY,
         'cutback_url': reverse('cutbackreterminationadd') + f'?wire={wire.pk}',
         'lubrication_url': reverse('lubricationadd') + f'?wire={wire.pk}',
+        'breaktest_url': reverse('breaktestadd') + f'?wire={wire.pk}',
     })
 
 
@@ -1964,22 +1965,19 @@ def breaktestlist(request):
     return render(request, 'wwdb/maintenance/breaktestlist.html', context=context)
 
 def breaktestadd(request):
-    context ={}
-    form = BreaktestAddForm(request.POST or None)
-    if request.method == "POST":
-        form = BreaktestAddForm(request.POST, request.FILES)
-        if form.is_valid():
-            form.save()
-            return HttpResponseRedirect('/wwdb/maintenance/breaktestlist')
-    else:
-        form = BreaktestAddForm
-        if 'submitted' in request.GET:
-            submitted = True
-            return render(request, 'wwdb/maintenance/breaktestadd.html', {'form':form, 'submitted':submitted, 'id':id})
- 
-    context['form']= form
-
-    return render(request, "wwdb/maintenance/breaktestadd.html", context)
+    """Record a break test. With ?wire=<id> (the tension member page's
+    Record break test button) the wire is filled in, and saving returns to
+    its page."""
+    wire_id = request.GET.get('wire', '')
+    wire = Wire.objects.filter(pk=wire_id).first() if wire_id.isdigit() else None
+    form = BreaktestForm(request.POST or None, request.FILES or None,
+                         initial={'wire': wire.pk} if wire else None)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        if wire:
+            return redirect('wiredetail', wire.pk)
+        return redirect('breaktestlist')
+    return render(request, 'wwdb/maintenance/breaktestadd.html', {'form': form})
 
 def breaktestdetail(request, pk):
     context ={}
@@ -1987,23 +1985,12 @@ def breaktestdetail(request, pk):
     return render(request, "wwdb/maintenance/breaktestdetail.html", context)
 
 def breaktestedit(request, id):
-    context ={}
-    obj = get_object_or_404(Breaktest, id = id)
-
-    if request.method == 'POST':
-        form = BreaktestEditForm(request.POST, request.FILES, instance = obj)
-        if form.is_valid():
-            form.save()
-            breaktestid=Breaktest.objects.get(id=id)
-            return HttpResponseRedirect("/wwdb/maintenance/breaktestlist")
-    else:
-        form = BreaktestEditForm(instance = obj)
-        if form.is_valid():
-            form.save()
-            return HttpResponseRedirect("/wwdb/maintenance/breaktest/%i/edit" % breaktestid.pk)
-
-    context["form"] = form
-    return render(request, "wwdb/maintenance/breaktestedit.html", context)
+    obj = get_object_or_404(Breaktest, id=id)
+    form = BreaktestForm(request.POST or None, request.FILES or None, instance=obj)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        return redirect('breaktestlist')
+    return render(request, 'wwdb/maintenance/breaktestedit.html', {'form': form})
 
 
 """

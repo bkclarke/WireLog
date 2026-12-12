@@ -1,0 +1,36 @@
+{% comment %}
+The fields of a break test (BreaktestForm), for the add and edit pages;
+laid out like the cutback form (cutback_fields.html).
+{% endcomment %}
+{% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+
+<div class="form-row">
+    <div class="form-group col-md-5 mb-3">
+        {{ form.date.label_tag }}
+        {{ form.date }}
+        {% if form.date.errors %}<div class="text-danger small">{{ form.date.errors }}</div>{% endif %}
+    </div>
+    <div class="form-group col-md-7 mb-3">
+        {{ form.wire.label_tag }}
+        {{ form.wire }}
+        {% if form.wire.errors %}<div class="text-danger small">{{ form.wire.errors }}</div>{% endif %}
+    </div>
+</div>
+
+<div class="form-group mb-3">
+    {{ form.testedbreakingload.label_tag }}
+    {{ form.testedbreakingload }}
+    {% if form.testedbreakingload.errors %}<div class="text-danger small">{{ form.testedbreakingload.errors }}</div>{% endif %}
+</div>
+
+<div class="form-group mb-3">
+    {{ form.pdf_file.label_tag }}
+    {{ form.pdf_file }}
+    {% if form.pdf_file.errors %}<div class="text-danger small">{{ form.pdf_file.errors }}</div>{% endif %}
+</div>
+
+<div class="form-group mb-4">
+    {{ form.notes.label_tag }}
+    {{ form.notes }}
+    {% if form.notes.errors %}<div class="text-danger small">{{ form.notes.errors }}</div>{% endif %}
+</div>

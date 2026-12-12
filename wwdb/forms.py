@@ -525,30 +525,46 @@ class WinchAddForm(ModelForm):
             'controller_id',
         ]
 
-class BreaktestAddForm(ModelForm):
+class BreaktestForm(ModelForm):
+    """Adds and edits a break test, laid out like the cutback form."""
+
+    def clean_date(self):
+        date = self.cleaned_data.get("date")
+        if not date:
+            raise ValidationError("Please enter a valid date.")
+        if date > timezone.now().date():
+            raise ValidationError("Date cannot be in the future.")
+        return date
+
+    def clean_pdf_file(self):
+        pdf = self.cleaned_data.get('pdf_file')
+        # Only a newly chosen file needs checking (not one already saved).
+        if pdf and hasattr(pdf, 'content_type') and not pdf.name.lower().endswith('.pdf'):
+            raise ValidationError('Choose a PDF file.')
+        return pdf
 
     class Meta:
         model = Breaktest
         fields = [
-            'wire',
             'date',
+            'wire',
             'testedbreakingload',
-            'notes',
             'pdf_file',
-        ] 
-
+            'notes',
+        ]
+        labels = {
+            'pdf_file': 'Test report (PDF)',
+        }
         widgets = {
-            "notes": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 100%; align: center;",
-                    "placeholder": "Notes",
-                }
-            ),
             'date': DatePickerInput(
-            options={
-            "format": "YYYY-MM-DD"}
-            )}
+                options={"format": "YYYY-MM-DD"},
+                attrs={"class": "form-control", "style": "max-width: 100%;"}
+            ),
+            'wire': forms.Select(attrs={"class": "form-control", "style": "max-width: 100%;"}),
+            'testedbreakingload': forms.NumberInput(attrs={"class": "form-control", "min": "0"}),
+            'pdf_file': forms.ClearableFileInput(attrs={"class": "form-control-file", "accept": ".pdf,application/pdf"}),
+            'notes': forms.Textarea(attrs={"class": "form-control", "rows": 3, "placeholder": "Notes"}),
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -562,44 +578,13 @@ class BreaktestAddForm(ModelForm):
                 choice_label = f"{wire}"
             choices.append((wire.id, choice_label))
         self.fields['wire'].widget.choices = choices
+        # A new break test is dated today unless told otherwise.
+        if not self.instance.pk and 'date' not in self.initial:
+            self.initial['date'] = datetime.today().date()
 
-class BreaktestEditForm(ModelForm):
 
-    class Meta:
-        model = Breaktest
-        fields = [
-            'wire',
-            'date',
-            'testedbreakingload',
-            'notes',
-            'pdf_file',
-        ] 
-
-        widgets = {
-            "notes": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 100%; align: center;",
-                    "placeholder": "Notes",
-                }
-            ),
-            'date': DatePickerInput(
-            options={
-            "format": "YYYY-MM-DD"}
-            )}
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        # Customize wire dropdown labels
-        self.fields['wire'].queryset = Wire.objects.all()
-        choices = []
-        for wire in self.fields['wire'].queryset:
-            if wire.active_winch:
-                choice_label = f"{wire} - {wire.active_winch}"
-            else:
-                choice_label = f"{wire}"
-            choices.append((wire.id, choice_label))
-        self.fields['wire'].widget.choices = choices
+# The add and edit views used to have a form each; they were identical.
+BreaktestAddForm = BreaktestEditForm = BreaktestForm
 
 class LubricationForm(ModelForm):
     """Adds and edits a lubrication, laid out like the cutback form."""

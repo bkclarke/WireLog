@@ -250,17 +250,24 @@ been used, and its history (views.wiredetail).
 <div class="row">
     <div class="col-lg-6 mb-4">
         <div class="card h-100">
-            <h2 class="card-header h5">Break tests</h2>
+            <div class="card-header d-flex align-items-center">
+                <h2 class="h5 mb-0">Break tests</h2>
+                <button type="button" class="btn btn-outline-primary btn-sm ml-auto"
+                        data-form-url="{{ breaktest_url }}" data-title="Record break test on {{ wire.nsfid|default:'tension member' }}">
+                    <i class="bi bi-clipboard-check" aria-hidden="true"></i> Record break test
+                </button>
+            </div>
             {% if break_tests %}
             <div class="table-responsive">
                 <table class="table table-sm mb-0">
-                    <thead><tr><th scope="col">Date</th><th scope="col">Tested breaking load (lbf)</th><th scope="col">Notes</th></tr></thead>
+                    <thead><tr><th scope="col">Date</th><th scope="col">Tested breaking load (lbf)</th><th scope="col">Report</th><th scope="col">Notes</th></tr></thead>
                     <tbody>
                     {% for b in break_tests %}
                     <tr>
                         <td><a href="{% url 'breaktestdetail' b.pk %}">{{ b.date|date:"Y-m-d"|default:"No date" }}</a></td>
                         <td>{{ b.testedbreakingload|default_if_none:"" }}</td>
-                        <td>{{ b.notes|default:"" }}</td>
+                        <td>{% if b.pdf_file %}<a href="{{ b.pdf_file.url }}" target="_blank" rel="noopener">PDF</a>{% endif %}</td>
+                        <td>{{ b.notes|default:""|linebreaksbr }}</td>
                     </tr>
                     {% endfor %}
                     </tbody>
