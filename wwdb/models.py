@@ -651,7 +651,7 @@ class DeploymentType(models.Model):
         ordering = ['name']
 
     def get_absolute_url(self):
-        return reverse('deploymentdetail', kwargs={'pk':self.pk})
+        return reverse('deploymentlist')  # Deployment types have no page of their own.
 
     def __str__(self):
         return str(self.name)
@@ -944,7 +944,7 @@ class WinchOperator(models.Model):
         ordering = ['name']
 
     def get_absolute_url(self):
-        return reverse('operatordetail', kwargs={'pk':self.pk})
+        return reverse('operatorlist')  # Operators have no page of their own.
 
     def __str__(self):
         return self.name

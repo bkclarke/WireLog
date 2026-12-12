@@ -1474,6 +1474,7 @@ def render_winch_page(request, winch, logging_form=None):
         'stream_add_url': reverse('udpstream_add') + f'?winch={winch.pk}',
     }, status=400 if logging_form.errors else 200)
 
+@admin_required
 def winchtableadd(request):
     return add_object(request, WinchTableForm, 'Add winch', 'winchlist')
 
@@ -1481,6 +1482,7 @@ def winchtableadd(request):
 def winchtabledelete(request, winch_pk):
     return admin_table_delete(request, Winch, winch_pk, 'winch')
 
+@admin_required
 def winchtableedit(request, winch_pk):
     return edit_object(request, Winch, winch_pk, WinchTableForm, 'Edit winch',
                        'winchlist')
@@ -1843,32 +1845,86 @@ def cutbackreterminationlist(request):
     return render(request, 'wwdb/maintenance/cutbackreterminationlist.html', context=context)
 
 
+def dry_end_tag_in_force(wire, when, cutback=None):
+    """The wire's dry end tag just before a cutback dated `when` (`cutback`
+    itself left out), from the cutback before it: a dry-end cutback's new
+    tag, or the tag a wet-end one kept. None when no earlier cutback has
+    one."""
+    previous = CutbackRetermination.previous_for(wire, when, cutback)
+    return previous.dryendtag if previous is not None else None
+
+
+def refresh_wire_dry_end_tag(wire, removed=None):
+    """Set the wire's dry end tag from its latest dry-end cutback.
+
+    `removed` is the state of a dry-end cutback that no longer counts
+    (deleted, switched to wet, moved to another wire): its date and id.
+    With no dry-end cutback left, the wire goes back to the tag in force
+    before that one. The tag is left alone when nothing says what it was.
+    """
+    if wire is None:
+        return
+    dry_cutbacks = wire.wire_cutback_retermination.filter(end=CutbackRetermination.DRY)
+    if removed is not None:
+        dry_cutbacks = dry_cutbacks.exclude(pk=removed.pk)
+    latest_dry = dry_cutbacks.order_by('date', 'id').last()
+    if latest_dry is not None:
+        tag = latest_dry.dryendtag
+    elif removed is not None:
+        tag = dry_end_tag_in_force(wire, removed.date, removed)
+    else:
+        tag = None
+    if tag is not None and tag != wire.dryendtag:
+        wire.dryendtag = tag
+        wire.save(update_fields=['dryendtag'])
+
+
 def save_cutback(form):
     """Save a cutback or retermination from AddCutbackReterminationForm.
 
-    Wet end: the record keeps the dry end tag the wire has (or already had,
-    when editing). Dry end: the wet end tag carries over from the cutback
-    before this one, and if this is the wire's latest dry-end cutback its
-    dry end tag becomes the wire's. The length is worked out from the two.
+    Wet end: the record keeps the dry end tag in force on its date: the
+    wire's, unless a later dry-end cutback has changed it since, in which
+    case the one before that cutback (as the form's check works it out).
+    Editing keeps the tag it already has unless its date moves it behind a
+    dry-end cutback, or it was a dry-end cutback until now. Dry end: the wet end tag carries over from the cutback
+    before this one. The length is worked out from the two.
+
+    Then the wire's dry end tag follows its latest dry-end cutback, for the
+    wire the cutback was on before too, so deleting, switching, moving or
+    re-dating one is reflected.
     """
     with transaction.atomic():
         cutback = form.save(commit=False)
+        # The form has already copied the new values onto the instance.
+        old = (CutbackRetermination.objects.filter(pk=cutback.pk).first()
+               if cutback.pk else None)
         wire = cutback.wire
         if cutback.end == CutbackRetermination.DRY:
             previous = CutbackRetermination.previous_for(wire, cutback.date, cutback)
             cutback.wetendtag = previous.wetendtag if previous else None
-        elif cutback.dryendtag is None:
-            cutback.submit_dry_end_tag()
+        elif wire is not None:
+            later_dry = wire.wire_cutback_retermination.filter(
+                end=CutbackRetermination.DRY)
+            if cutback.pk:
+                later_dry = later_dry.exclude(pk=cutback.pk)
+            if cutback.date is not None:
+                later_dry = later_dry.filter(date__gt=cutback.date)
+            switched_from_dry = old is not None and old.end == CutbackRetermination.DRY
+            if later_dry.exists() or switched_from_dry:
+                in_force = dry_end_tag_in_force(wire, cutback.date, cutback)
+                cutback.dryendtag = in_force if in_force is not None else cutback.dryendtag
+            elif cutback.dryendtag is None:
+                cutback.submit_dry_end_tag()
         cutback.submit_length()
         cutback.save()
 
-        if wire and cutback.end == CutbackRetermination.DRY:
-            latest_dry = (wire.wire_cutback_retermination
-                          .filter(end=CutbackRetermination.DRY)
-                          .order_by('date', 'id').last())
-            if latest_dry and latest_dry.pk == cutback.pk:
-                wire.dryendtag = cutback.dryendtag
-                wire.save(update_fields=['dryendtag'])
+        old_was_dry = old is not None and old.end == CutbackRetermination.DRY
+        if old_was_dry and (old.wire_id != cutback.wire_id
+                            or cutback.end != CutbackRetermination.DRY):
+            # No longer a dry-end cutback of its old wire.
+            refresh_wire_dry_end_tag(old.wire, removed=old)
+        if cutback.end == CutbackRetermination.DRY:
+            refresh_wire_dry_end_tag(wire)
     return cutback
 
 
@@ -1914,6 +1970,15 @@ class CutbackreterminationDelete(AdminRequiredMixin, DeleteView):
     model = CutbackRetermination
     template_name="wwdb/maintenance/cutbackreterminationdelete.html"
     success_url= reverse_lazy('cutbackreterminationlist')
+
+    def form_valid(self, form):
+        # A deleted dry-end cutback hands the wire's dry end tag back.
+        cutback = self.get_object()
+        with transaction.atomic():
+            response = super().form_valid(form)
+            if cutback.end == CutbackRetermination.DRY:
+                refresh_wire_dry_end_tag(cutback.wire, removed=cutback)
+        return response
 
 """
 Cruises

@@ -32,11 +32,13 @@ One winch: its details, UDP streams and logging settings together
         <div class="card h-100">
             <div class="card-header d-flex align-items-center">
                 <h2 class="h5 mb-0">Details</h2>
+                {% if user.is_superuser %}
                 {% url 'winchtableedit' winch.pk as edit_url %}
                 <button type="button" class="btn btn-outline-primary btn-sm ml-auto"
                         data-form-url="{{ edit_url }}" data-title="Edit winch">
                     <i class="bi bi-pencil" aria-hidden="true"></i> Edit details
                 </button>
+                {% endif %}
             </div>
             <dl class="card-body row mb-0">
                 <dt class="col-sm-5 font-weight-normal text-muted">Manufacturer</dt>

@@ -141,6 +141,28 @@ class AdminOnlyTests(TestCase):
                 self.client.force_login(self.admin)
                 self.assertEqual(self.client.get(reverse(name)).status_code, 200)
 
+    def test_winch_adding_and_editing_is_admin_only(self):
+        winch = Winch.objects.create(name='CTD Winch')
+        for url in (reverse('winchtableadd'), reverse('winchtableedit', args=[winch.pk])):
+            with self.subTest(url=url):
+                self.client.force_login(self.user)
+                self.assertEqual(self.client.get(url).status_code, 403)
+                self.assertEqual(self.client.post(url, {'name': 'Changed', 'controller_id': 9}).status_code, 403)
+                self.client.force_login(self.admin)
+                self.assertEqual(self.client.get(url).status_code, 200)
+        winch.refresh_from_db()
+        self.assertEqual(winch.name, 'CTD Winch')
+        self.assertEqual(Winch.objects.count(), 1)
+        # Users don't see the buttons.
+        self.client.force_login(self.user)
+        self.assertNotContains(self.client.get(reverse('winchlist')), reverse('winchtableadd'))
+        self.assertNotContains(self.client.get(reverse('winchdetail', args=[winch.pk])),
+                               reverse('winchtableedit', args=[winch.pk]))
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(reverse('winchlist')), reverse('winchtableadd'))
+        self.assertContains(self.client.get(reverse('winchdetail', args=[winch.pk])),
+                            reverse('winchtableedit', args=[winch.pk]))
+
     def test_cast_editing_is_admin_only(self):
         cast = Cast.objects.create()
         for name in ('castedit', 'castmanualedit'):
@@ -223,6 +245,9 @@ class ActiveStatusTests(TestCase):
             ('winchtableadd', 'Only active winches can be chosen for new casts'),
         ):
             with self.subTest(dialog=name):
+                if name == 'winchtableadd':  # Adding a winch is admin-only.
+                    self.client.force_login(User.objects.get_or_create(
+                        username='admin', defaults={'is_superuser': True, 'is_staff': True})[0])
                 html = self.client.get(reverse(name)).content.decode()
                 self.assertRegex(html, r'<input[^>]*name="status"[^>]*checked')
                 self.assertIn('Active', html)
@@ -436,7 +461,7 @@ class SiteSettingsTests(TestCase):
 
     def test_winch_dialog_edits_manufacturer_not_ship(self):
         winch = Winch.objects.create(name='Winch 1')
-        self.client.force_login(self.user)
+        self.client.force_login(self.admin)  # Editing a winch is admin-only.
         form = self.client.get(reverse('winchtableedit', args=[winch.pk])).context['form']
         self.assertIn('manufacturer', form.fields)
         self.assertNotIn('ship', form.fields)
@@ -938,6 +963,88 @@ class CutbackEndTests(CutbackSetup, TestCase):
         self.post(end='wet', wetendtag='7900', terminationtype=socket.pk)
         self.assertEqual(self.latest().terminationtype, socket)
         self.assertContains(self.client.get(reverse('wiredetail', args=[self.wire.pk])), 'Mechanical termination')
+
+
+class CutbackDryEndTagTests(CutbackSetup, TestCase):
+    """The wire's dry end tag follows its latest dry-end cutback (#2), and a
+    backdated wet-end cutback keeps the dry end tag of its own date (#3)."""
+
+    def dry_tag(self):
+        self.wire.refresh_from_db()
+        return self.wire.dryendtag
+
+    def test_deleting_the_latest_dry_end_cutback_restores_the_tag_before_it(self):
+        self.post(end='dry', dryendtag='60', date='2026-11-10')
+        self.post(end='dry', dryendtag='90', date='2026-11-20')
+        second = self.latest()
+        self.client.post(reverse('cutbackreterminationdelete', args=[second.pk]))
+        self.assertEqual(self.dry_tag(), 60)
+        first_dry = self.C.objects.get(end='dry')
+        self.client.post(reverse('cutbackreterminationdelete', args=[first_dry.pk]))
+        self.assertEqual(self.dry_tag(), 10)  # Back to the tag the wire was set up with.
+
+    def test_a_wrong_dry_end_cutback_deleted_ignores_wet_cutbacks_after_it(self):
+        self.post(end='dry', dryendtag='60', date='2026-11-10')
+        dry = self.latest()
+        self.post(end='wet', wetendtag='7900', date='2026-11-20')  # Kept dry end tag 60.
+        self.client.post(reverse('cutbackreterminationdelete', args=[dry.pk]))
+        self.assertEqual(self.dry_tag(), 10)
+
+    def test_switching_the_latest_dry_end_cutback_to_wet(self):
+        self.post(end='dry', dryendtag='60', date='2026-11-10')
+        cut = self.latest()
+        self.post(reverse('cutbackreterminationedit', args=[cut.pk]),
+                  end='wet', wetendtag='7950', date='2026-11-10')
+        self.assertEqual(self.dry_tag(), 10)
+        cut.refresh_from_db()
+        self.assertEqual((cut.dryendtag, cut.lengthaftercutback), (10, 7940))
+
+    def test_moving_a_dry_end_cutback_to_another_wire(self):
+        other = Wire.objects.create(nsfid='NSF-2', dryendtag=5)
+        self.C.objects.create(wire=other, date=date(2026, 11, 1), wetendtag=6000, dryendtag=5)
+        self.post(end='dry', dryendtag='60', date='2026-11-10')
+        cut = self.latest()
+        self.post(reverse('cutbackreterminationedit', args=[cut.pk]),
+                  wire=other.pk, end='dry', dryendtag='60', date='2026-11-10')
+        self.assertEqual(self.dry_tag(), 10)
+        other.refresh_from_db()
+        self.assertEqual(other.dryendtag, 60)
+
+    def test_redating_the_latest_dry_end_cutback_behind_another(self):
+        self.post(end='dry', dryendtag='60', date='2026-11-10')
+        self.post(end='dry', dryendtag='90', date='2026-11-20')
+        later = self.latest()
+        self.post(reverse('cutbackreterminationedit', args=[later.pk]),
+                  end='dry', dryendtag='90', date='2026-11-05')
+        self.assertEqual(self.dry_tag(), 60)
+
+    def test_backdated_wet_end_cutback_keeps_the_dry_end_tag_of_its_date(self):
+        self.post(end='dry', dryendtag='60', date='2026-11-20')
+        self.post(end='wet', wetendtag='7900', date='2026-11-10')  # Before the dry-end cutback.
+        cut = self.latest()
+        self.assertEqual((cut.dryendtag, cut.lengthaftercutback), (10, 7890))
+        self.assertEqual(self.dry_tag(), 60)
+
+    def test_wet_end_cutback_after_the_dry_end_one_uses_the_new_tag(self):
+        self.post(end='dry', dryendtag='60', date='2026-11-10')
+        self.post(end='wet', wetendtag='7900', date='2026-11-20')
+        self.assertEqual((self.latest().dryendtag, self.latest().lengthaftercutback), (60, 7840))
+
+
+class AbsoluteUrlTests(TestCase):
+    """Every model's "View on site" link resolves (#4)."""
+
+    def test_get_absolute_url_resolves(self):
+        from .models import WinchOperator
+        objects = [DeploymentType.objects.create(name='CTD'), WinchOperator.objects.create(),
+                   Winch.objects.create(name='W'), Wire.objects.create(nsfid='N'), Cast.objects.create()]
+        for obj in objects:
+            with self.subTest(model=type(obj).__name__):
+                self.assertTrue(obj.get_absolute_url().startswith('/'))
+        tested = {type(obj) for obj in objects}
+        for model in apps.get_app_config('wwdb').get_models():
+            if 'get_absolute_url' in vars(model):
+                self.assertIn(model, tested, f'{model.__name__} defines get_absolute_url but is not tested')
 
 
 class CutbackFormLayoutTests(TestCase):
