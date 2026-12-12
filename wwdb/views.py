@@ -607,7 +607,7 @@ def caststartend(request):
             cast.refresh_from_db()
             cast.get_cast_duration()
             cast.save()
-            return HttpResponseRedirect('/wwdb/reports/castreport')  # This should redirect to the cast report
+            return redirect('castreport')  # This should redirect to the cast report
         else:
             logger.debug("Cast form errors: %s", form.errors.as_json())
 
@@ -647,7 +647,7 @@ def castend(request, id):
             obj.get_active_factorofsafety()
             obj.save()
 
-            return HttpResponseRedirect("/wwdb/casts/%i/castenddetail" % obj.pk)
+            return redirect('castenddetail', obj.pk)
     context["form"] = form
 
     template_name = 'castend.html'
@@ -672,7 +672,7 @@ def castedit(request, id):
                 cast.get_cast_duration()
                 cast.save()                         
                 form.save_m2m()                      
-            return redirect("/wwdb/reports/castreport")
+            return redirect('castreport')
     else:
         form = EditCastForm(instance=cast)
 
@@ -686,7 +686,7 @@ def castmanualenter(request):
         if form.is_valid():
             form.save()
             cast=Cast.objects.last()
-            return HttpResponseRedirect("/wwdb/casts/%i/castenddetail" % cast.pk)
+            return redirect('castenddetail', cast.pk)
     else:
         form = ManualCastForm
         if 'submitted' in request.GET:
@@ -706,12 +706,9 @@ def castmanualedit(request, id):
         if form.is_valid():
             form.save()
             obj.save()
-            return HttpResponseRedirect('/wwdb/reports/castreport')
+            return redirect('castreport')
     else:
         form = ManualCastForm(instance = obj)
-        if form.is_valid():
-            form.save()
-            return HttpResponseRedirect('/wwdb/casts/%i/manualedit' % cast.pk)
 
     context["form"] = form
     return render(request, "wwdb/casts/castmanualedit.html", context)
@@ -753,9 +750,6 @@ def wireeditfactorofsafety(request, id):
             return redirect('wirelist')
     else:
         form = EditFactorofSafetyForm(instance = obj)
-        if form.is_valid():
-            form.save()
-            return HttpResponseRedirect("/wwdb/inventories/wire/%i/editfactorofsafety" % wireid.pk)
 
     context["form"] = form
     return render(request, "wwdb/inventories/wireeditfactorofsafety.html", context)
@@ -1193,12 +1187,9 @@ def wirelocationedit(request, id):
         if form.is_valid():
             form.save()
             obj.save()
-            return HttpResponseRedirect('/wwdb/inventories/wirelocationlist')
+            return redirect('wirelocationlist')
     else:
         form = WireLocationForm(instance = obj)
-        if form.is_valid():
-            form.save()
-            return HttpResponseRedirect('/wwdb/inventories/%i/wirelocationedit' % obj.pk)
 
     context["form"] = form
     return render(request, "wwdb/inventories/wirelocationedit.html", context)
@@ -1233,7 +1224,7 @@ def locationadd(request):
         form = LocationForm(request.POST, request.FILES)
         if form.is_valid():
             form.save()
-            return HttpResponseRedirect('/wwdb/inventories/locationlist')
+            return redirect('locationlist')
     else:
         form = LocationForm 
         if 'submitted' in request.GET:
@@ -1252,12 +1243,9 @@ def locationedit(request, id):
         if form.is_valid():
             form.save()
             obj.save()
-            return HttpResponseRedirect('/wwdb/inventories/locationlist')
+            return redirect('locationlist')
     else:
         form = LocationForm(instance = obj)
-        if form.is_valid():
-            form.save()
-            return HttpResponseRedirect('/wwdb/inventories/%i/locationedit' % obj.pk)
 
     context["form"] = form
     return render(request, "wwdb/inventories/locationedit.html", context)
@@ -1317,12 +1305,9 @@ def wireropedataedit(request, id):
         form = WireRopeDataEditForm(request.POST, instance = obj)
         if form.is_valid():
             form.save()
-            return HttpResponseRedirect("/wwdb/inventories/wireropedatalist")
+            return redirect('wireropedatalist')
     else:
         form = WireRopeDataEditForm(instance = obj)
-        if form.is_valid():
-            form.save()
-            return HttpResponseRedirect("/wwdb/inventories/wireropedata/%i/edit" % obj.pk)
 
     context["form"] = form
     return render(request, "wwdb/inventories/wireropedataedit.html", context)
@@ -1334,7 +1319,7 @@ def wireropedataadd(request):
         form = WireRopeDataAddForm(request.POST, request.FILES)
         if form.is_valid():
             form.save()
-            return HttpResponseRedirect('/wwdb/inventories/wireropedatalist')
+            return redirect('wireropedatalist')
     else:
         form = WireRopeDataAddForm 
         if 'submitted' in request.GET:
@@ -1420,12 +1405,9 @@ def wireedit(request, id):
         if form.is_valid():
             form.save()
             obj.save()
-            return HttpResponseRedirect('/wwdb/inventories/wirelist')
+            return redirect('wirelist')
     else:
         form = WireEditForm(instance = obj)
-        if form.is_valid():
-            form.save()
-            return HttpResponseRedirect('/wwdb/inventories/%i/wireedit' % obj.pk)
 
     context["form"] = form
     # The wet end tag belongs to cutbacks, not the wire: shown, not edited.
@@ -1483,7 +1465,7 @@ def wireadd(request):
                 logger.exception("Error while adding wire")
                 raise
 
-            return HttpResponseRedirect('/wwdb/inventories/wirelist')
+            return redirect('wirelist')
 
     else:
         form = WireAddForm()
@@ -1619,9 +1601,6 @@ def wincheditstatus(request, id):
             return redirect('winchlist')
     else:
         form = EditWinchStatusForm(instance = obj)
-        if form.is_valid():
-            form.save()
-            return HttpResponseRedirect("/wwdb/inventories/winch/%i/editstatus" % winchid.pk)
 
     context["form"] = form
     return render(request, "wwdb/inventories/wincheditstatus.html", context)
@@ -1700,9 +1679,6 @@ def operatoreditstatus(request, id):
             return redirect('operatorlist')
     else:
         form = EditOperatorStatusForm(instance = obj)
-        if form.is_valid():
-            form.save()
-            return HttpResponseRedirect("/wwdb/configuration/operator/%i/editstatus" % operatorid.pk)
 
     context["form"] = form
     return render(request, "wwdb/configuration/operatoreditstatus.html", context)
@@ -1920,9 +1896,6 @@ def deploymenteditstatus(request, id):
             return redirect('deploymentlist')
     else:
         form = EditDeploymentStatusForm(instance = obj)
-        if form.is_valid():
-            form.save()
-            return HttpResponseRedirect("/wwdb/configuration/deployment/%i/editstatus" % deploymenttypeid.pk)
 
     context["form"] = form
     return render(request, "wwdb/configuration/deploymenteditstatus.html", context)
@@ -2098,7 +2071,7 @@ def cutbackreterminationedit(request, id):
         form = AddCutbackReterminationForm(request.POST, instance = obj)
         if form.is_valid():
             save_cutback(form)
-            return HttpResponseRedirect('/wwdb/maintenance/cutbackreterminationlist')
+            return redirect('cutbackreterminationlist')
     else:
         form =AddCutbackReterminationForm(instance = obj)
 
@@ -2124,7 +2097,7 @@ def cutbackreterminationadd(request):
             save_cutback(form)
             if wire:
                 return redirect('wiredetail', wire.pk)
-            return redirect("/wwdb/maintenance/cutbackreterminationlist")
+            return redirect('cutbackreterminationlist')
     else:
         form = AddCutbackReterminationForm(initial={'wire': wire.pk} if wire else None)
         submitted = request.GET.get('submitted', False)

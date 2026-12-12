@@ -391,7 +391,9 @@ class WinchPageTests(TestCase):
         for old in (f'/wwdb/inventories/winch/{self.winch.pk}/winchdetail',
                     f'/wwdb/inventories/winch/{self.winch.pk}/edit/'):
             with self.subTest(url=old):
-                self.assertRedirects(self.client.get(old), self.page, fetch_redirect_response=False)
+                # Possibly via the 301 that adds the trailing slash.
+                final = self.client.get(old, follow=True).redirect_chain[-1]
+                self.assertEqual(final, (self.page, 302))
 
     def test_winch_location_without_a_wire_has_no_active_wire(self):
         WireLocation.objects.create(winch=self.winch)
@@ -1070,3 +1072,41 @@ class CalibrationFormTests(TestCase):
         calibration = Calibration.objects.create(date=date(2026, 11, 1), wire=self.wire, operator='A')
         form = self.client.get(reverse('calibrationeditdetails', args=[calibration.pk])).context['form']
         self.assertEqual(form.initial['date'], date(2026, 11, 1))
+
+
+class RouteStyleTests(TestCase):
+    """Every route ends in a slash, so both forms of each URL work."""
+
+    def test_every_route_ends_in_a_slash(self):
+        from django.urls.resolvers import RoutePattern
+        resolver = get_resolver()
+        missing = []
+
+        def walk(patterns, prefix=''):
+            for p in patterns:
+                if not isinstance(p.pattern, RoutePattern):
+                    continue  # Regex routes: redirects for old addresses.
+                route = prefix + str(p.pattern)
+                if isinstance(p, URLResolver):
+                    if not route.startswith('admin/'):
+                        walk(p.url_patterns, route)
+                elif route and not route.endswith('/'):
+                    missing.append(route)
+        walk(resolver.url_patterns)
+        self.assertEqual(missing, [])
+
+    def test_the_slashless_form_redirects(self):
+        self.client.force_login(User.objects.create_user('operator', password='x'))
+        response = self.client.get('/wwdb/maintenance/lubricationlist')
+        self.assertRedirects(response, '/wwdb/maintenance/lubricationlist/', status_code=301)
+        self.assertEqual(self.client.get('/wwdb/maintenance/lubricationlist/').status_code, 200)
+
+    def test_old_cutback_detail_address_redirects(self):
+        from .models import CutbackRetermination
+        self.client.force_login(User.objects.create_user('operator', password='x'))
+        cut = CutbackRetermination.objects.create(date=date(2026, 11, 1), wetendtag=100)
+        new = reverse('cutbackreterminationdetail', args=[cut.pk])
+        self.assertEqual(new, f'/wwdb/maintenance/cutbackretermination/{cut.pk}/')
+        for old in (f'/wwdb/maintenance/cutbackretermination/{cut.pk}/deploymentdetail',
+                    f'/wwdb/maintenance/cutbackretermination/{cut.pk}/deploymentdetail/'):
+            self.assertRedirects(self.client.get(old), new, status_code=302)
