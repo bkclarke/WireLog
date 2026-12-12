@@ -958,7 +958,8 @@ class Wire(models.Model):
     @property 
     def active_wire_cutback(self):
         if self.wire_cutback_retermination:
-            c=self.wire_cutback_retermination.order_by('date').last()
+            # Cutbacks on the same day count in the order they were entered.
+            c=self.wire_cutback_retermination.order_by('date', 'id').last()
             return c    
 
     @property

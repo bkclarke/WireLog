@@ -798,3 +798,29 @@ class DatePickerTests(TestCase):
         for url in (reverse('wiredetail', args=[wire.pk]), reverse('wirelist'), reverse('wirelocationlist')):
             self.assertContains(self.client.get(url), 'bootstrap_datepicker_plus/js/datepicker-widget.js',
                                 msg_prefix=url)
+
+
+class WetEndTagTests(TestCase):
+    """The wet end tag: shown in the wire's edit dialog, recorded with cutbacks."""
+
+    def setUp(self):
+        from .models import CutbackRetermination
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.wire = Wire.objects.create(nsfid='NSF-1', dryendtag=10)
+        CutbackRetermination.objects.create(wire=self.wire, date=date(2026, 12, 1), wetendtag=8000)
+        self.page = reverse('wiredetail', args=[self.wire.pk])
+        self.cutback_url = reverse('cutbackreterminationadd') + f'?wire={self.wire.pk}'
+
+    def test_edit_dialog_shows_the_latest_wet_end_tag_read_only(self):
+        response = self.client.get(reverse('wireedit', args=[self.wire.pk]))
+        self.assertContains(response, '8000 m (from the latest cutback, 2026-12-01)')
+        self.assertContains(response, 'readonly')
+        self.assertContains(response, self.cutback_url)
+        self.assertNotIn('wetendtag', response.context['form'].fields)
+
+    def test_wire_page_has_a_record_cutback_button(self):
+        self.assertContains(self.client.get(self.page), f'data-form-url="{self.cutback_url}"')
+
+    def test_cutback_dialog_fills_in_the_wire(self):
+        form = self.client.get(self.cutback_url).context['form']
+        self.assertEqual(form.initial['wire'], self.wire.pk)

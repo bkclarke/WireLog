@@ -1393,6 +1393,7 @@ def wiredetail(request, pk):
         'lubrications': Lubrication.objects.filter(wire=wire).order_by('-date', '-id'),
         'move_url': reverse('wirelocationadd') + f'?wire={wire.pk}',
         'min_factor_of_safety': MIN_FACTOR_OF_SAFETY,
+        'cutback_url': reverse('cutbackreterminationadd') + f'?wire={wire.pk}',
     })
 
 
@@ -1422,6 +1423,8 @@ def wireedit(request, id):
             return HttpResponseRedirect('/wwdb/inventories/%i/wireedit' % obj.pk)
 
     context["form"] = form
+    # The wet end tag belongs to cutbacks, not the wire: shown, not edited.
+    context["cutback"] = obj.active_wire_cutback
     return render(request, "wwdb/inventories/wireedit.html", context)
 
 def wireadd(request):
@@ -2086,7 +2089,12 @@ class CutbackReterminationDetail(DetailView):
     template_name="wwdb/maintenance/cutbackreterminationdetail.html"
 
 def cutbackreterminationadd(request):
+    """Record a cutback or retermination. With ?wire=<id> (the tension
+    member page's Record cutback button) the wire is filled in, and saving
+    returns to its page."""
     submitted = False
+    wire_id = request.GET.get('wire', '')
+    wire = Wire.objects.filter(pk=wire_id).first() if wire_id.isdigit() else None
 
     if request.method == "POST":
         form = AddCutbackReterminationForm(request.POST, request.FILES)
@@ -2097,9 +2105,11 @@ def cutbackreterminationadd(request):
                 obj.submit_dry_end_tag()
                 obj.submit_length()
                 obj.save()
+            if wire:
+                return redirect('wiredetail', wire.pk)
             return redirect("/wwdb/maintenance/cutbackreterminationlist")
     else:
-        form = AddCutbackReterminationForm() 
+        form = AddCutbackReterminationForm(initial={'wire': wire.pk} if wire else None)
         submitted = request.GET.get('submitted', False)
 
     context = {'form': form, 'submitted': submitted}

@@ -50,6 +50,17 @@
         </div>
     </div>
 
+    <!-- Wet end tag: read-only. It changes with each cutback, so it is recorded there. -->
+    <div class="form-group mb-3">
+        <label for="wet-end-tag">Wet end tag</label>
+        <input type="text" id="wet-end-tag" class="form-control-plaintext" readonly
+               value="{% if cutback and cutback.wetendtag is not None %}{{ cutback.wetendtag }} m (from the latest cutback{% if cutback.date %}, {{ cutback.date|date:'Y-m-d' }}{% endif %}){% else %}None recorded{% endif %}">
+        <small class="form-text text-muted">
+            The wet end tag changes with each cutback or retermination, so it is recorded there:
+            <a href="{% url 'cutbackreterminationadd' %}?wire={{ form.instance.pk }}">record a cutback</a>.
+        </small>
+    </div>
+
     <div class="form-group mb-3">
         {{ form.notes.label_tag }}
         {{ form.notes }}
