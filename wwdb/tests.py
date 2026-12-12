@@ -1475,3 +1475,16 @@ class TensionMemberEditMatchesAddTests(TestCase):
         self.assertRedirects(response, reverse('wiredetail', args=[self.wire.pk]))
         self.wire.refresh_from_db()
         self.assertEqual(self.wire.dryendtag, 10)
+
+
+class SetupSectionTests(TestCase):
+    """Wire types and locations are set up once, so they live under Setup."""
+
+    def test_wire_types_and_locations_are_under_setup(self):
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        for name in ('wireropedatalist', 'locationlist'):
+            with self.subTest(name):
+                sections = self.client.get(reverse(name)).context['sections']
+                self.assertEqual([s['key'] for s in sections if s['active']], ['setup'])
+                equipment = next(s for s in sections if s['key'] == 'equipment')
+                self.assertNotIn(reverse(name), [tab['url'] for tab in equipment['tabs']])

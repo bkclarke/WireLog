@@ -24,8 +24,6 @@ SECTIONS = [
     ('equipment', 'Equipment', False, [
         ('winchlist', 'Winches'),
         ('wirelist', 'Tension members'),
-        ('wireropedatalist', 'Wire types'),
-        ('locationlist', 'Locations'),
         ('wirelocationlist', 'Wire moves'),
     ]),
     ('maintenance', 'Maintenance', False, [
@@ -42,6 +40,8 @@ SECTIONS = [
         ('operatorlist', 'Operators'),
         ('deploymentlist', 'Deployment types'),
         ('terminationtypelist', 'Termination types'),
+        ('wireropedatalist', 'Wire types'),
+        ('locationlist', 'Locations'),
     ]),
     ('system', 'System', True, [
         ('logging_status', 'Logging status'),
