@@ -187,7 +187,7 @@ been used, and its history (views.wiredetail).
     <div class="table-responsive">
         <table class="table table-sm mb-0">
             <thead><tr>
-                <th scope="col">Date</th><th scope="col">From</th><th scope="col">Winch</th><th scope="col">Location</th>
+                <th scope="col">Date</th><th scope="col">From</th><th scope="col">To</th>
                 <th scope="col">Entered by</th><th scope="col">Notes</th>
             </tr></thead>
             <tbody>
@@ -195,8 +195,7 @@ been used, and its history (views.wiredetail).
             <tr>
                 <td>{{ move.date|date:"Y-m-d" }}</td>
                 <td>{% if move.previous %}{{ move.previous.place }}{% else %}<span class="text-muted">First move</span>{% endif %}</td>
-                <td>{% if move.winch %}{{ move.winch }}{% elif move %}<span class="text-muted">Storage drum</span>{% endif %}</td>
-                <td>{{ move.location|default:"" }}</td>
+                <td>{{ move.place }}</td>
                 <td>{{ move.enteredby|default:"" }}</td>
                 <td>{{ move.notes|default:"" }}</td>
             </tr>

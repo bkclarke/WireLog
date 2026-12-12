@@ -909,13 +909,16 @@ class CastFilterForm(forms.Form):
 class PlaceSelect(forms.Select):
     """A tension member dropdown whose options carry where each one is now
     (data-place), for the move form's "Currently" line (static/js/current-place.js)."""
-    places = {}
+    places = {}     # wire id -> its latest move
 
     def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
         option = super().create_option(name, value, label, selected, index, subindex, attrs)
-        place = self.places.get(getattr(value, 'value', value))
-        if place:
-            option['attrs']['data-place'] = place
+        move = self.places.get(getattr(value, 'value', value))
+        if move:
+            option['attrs']['data-place'] = move.place
+            if move.location_id:
+                # Becomes the form's location: a winch-only move keeps it.
+                option['attrs']['data-location'] = move.location_id
         return option
 
 
@@ -953,13 +956,20 @@ class WireLocationForm(ModelForm):
             # Adding: where each tension member is now.
             places = {}
             for move in WireLocation.objects.select_related('winch', 'location').order_by('date', 'id'):
-                places[move.wireid_id] = move.place
+                places[move.wireid_id] = move
             widget = PlaceSelect(attrs={'class': 'form-control', 'data-shows-place': 'current-place'})
             widget.places = places
             widget.choices = self.fields['wireid'].widget.choices
             self.fields['wireid'].widget = widget
             wire = self.initial.get('wireid')
-            self.current_place = places.get(int(wire)) if str(wire or '').isdigit() else None
+            latest = places.get(int(wire)) if str(wire or '').isdigit() else None
+            self.current_place = latest.place if latest else None
+            if latest and latest.location_id:
+                self.initial.setdefault('location', latest.location_id)
+        # Every move says where the tension member ends up: winch (or a
+        # storage drum) and location.
+        self.fields['location'].required = True
+        self.fields['location'].help_text = 'Where it is after this move. Starts at its current location.'
         if not self.instance.pk and not self.initial.get('date'):
             self.initial['date'] = datetime.today().date()
 

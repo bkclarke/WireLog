@@ -34,6 +34,7 @@ cutback form.
 <div class="form-group mb-3">
     {{ form.location.label_tag }}
     {{ form.location }}
+    <small class="form-text text-muted">{{ form.location.help_text }}</small>
     {% if form.location.errors %}<div class="text-danger small">{{ form.location.errors }}</div>{% endif %}
 </div>
 

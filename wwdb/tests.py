@@ -595,7 +595,8 @@ class WireMoveTests(TestCase):
         form = self.client.get(reverse('wirelocationadd')).context['form']
         self.assertEqual(form.initial['date'], date.today())
         self.assertNotIn('enteredby', form.fields)  # Whoever saves the move.
-        self.client.post(reverse('wirelocationadd'), {'date': date.today().isoformat(), 'wireid': self.new.pk})
+        self.client.post(reverse('wirelocationadd'), {'date': date.today().isoformat(), 'wireid': self.new.pk,
+                                                      'location': Location.objects.create(location='Ship').pk})
         self.assertEqual(WireLocation.objects.latest('id').enteredby, self.user)
 
     def test_a_same_day_swap_puts_the_new_wire_on_the_winch(self):
@@ -606,8 +607,14 @@ class WireMoveTests(TestCase):
 
     def test_it_returns_to_the_wire_moves(self):
         response = self.client.post(reverse('wirelocationadd'), {
-            'date': date.today().isoformat(), 'wireid': self.new.pk})
+            'date': date.today().isoformat(), 'wireid': self.new.pk,
+            'location': Location.objects.create(location='Ship').pk})
         self.assertRedirects(response, reverse('wirelocationlist'))
+
+    def test_location_is_required(self):
+        response = self.client.post(reverse('wirelocationadd'), {
+            'date': date.today().isoformat(), 'wireid': self.new.pk})
+        self.assertTrue(response.context['form'].has_error('location'))
 
 class WireListTests(TestCase):
     def test_tension_member_table_columns(self):
@@ -671,7 +678,8 @@ class WireDetailTests(TestCase):
         move_url = reverse('wirelocationadd') + f'?wire={self.wire.pk}'
         self.assertContains(self.client.get(self.url), f'data-form-url="{move_url}"')
         self.assertEqual(self.client.get(move_url).context['form'].initial['wireid'], self.wire.pk)
-        response = self.client.post(move_url, {'date': date.today().isoformat(), 'wireid': self.wire.pk})
+        response = self.client.post(move_url, {'date': date.today().isoformat(), 'wireid': self.wire.pk,
+                                               'location': Location.objects.create(location='Shore').pk})
         self.assertRedirects(response, self.url)
         self.assertIsNone(self.wire.active_winch)  # Moved off the winch.
 
@@ -780,7 +788,7 @@ class WireMovesListTests(TestCase):
         WireLocation.objects.create(date=date(2026, 12, 11), wireid=wire, winch=winch, notes='Spooled on')
         response = self.client.get(reverse('wirelocationlist'))
         headers = re.findall(r'<th[^>]*>([^<]+)</th>', response.content.decode())
-        self.assertEqual(headers, ['Date', 'Wire', 'From', 'Winch', 'Location', 'Actions'])
+        self.assertEqual(headers, ['Date', 'Wire', 'From', 'To', 'Actions'])
         for text in ('<td>2026-12-11</td>', '<td>NSF-1</td>', '<td>Winch 1</td>'):
             self.assertContains(response, text, html=False)
         self.assertNotContains(response, 'Spooled on')
@@ -1304,7 +1312,7 @@ class StorageDrumTests(TestCase):
         self.assertContains(self.client.get(reverse('wiredetail', args=[self.wire.pk])), 'None (on a storage drum)')
         storage = '<span class="text-muted">Storage drum</span>'
         self.assertContains(self.client.get(reverse('wirelist')), storage, html=False)
-        self.assertContains(self.client.get(reverse('wirelocationlist')), storage, html=False)
+        self.assertContains(self.client.get(reverse('wirelocationlist')), '<td>Storage drum, Ship</td>', html=False)
 
     def test_move_form_says_blank_means_a_storage_drum(self):
         form = self.client.get(reverse('wirelocationadd')).context['form']
@@ -1530,3 +1538,16 @@ class WireMoveFromTests(TestCase):
         self.assertContains(response, 'Moved from:</span> CTD Winch, Ship', html=False)
         response = self.client.get(reverse('wirelocationedit', args=[self.first.pk]))
         self.assertContains(response, 'Nowhere (its first move)')
+
+    def test_from_and_to_cover_winch_and_location(self):
+        from .models import Location
+        shore = Location.objects.create(location='Shore')
+        self.client.post(reverse('wirelocationadd'), {'date': '2026-12-06', 'wireid': self.wire.pk, 'location': shore.pk})
+        html = self.client.get(reverse('wirelocationlist')).content.decode()
+        self.assertIn('<td>Storage drum, Ship</td>\n        <td>Storage drum, Shore</td>', html)
+
+    def test_location_starts_at_the_current_one(self):
+        form = self.client.get(reverse('wirelocationadd') + f'?wire={self.wire.pk}').context['form']
+        self.assertEqual(form.initial['location'], self.ship.pk)
+        html = self.client.get(reverse('wirelocationadd')).content.decode()
+        self.assertRegex(html, rf'<option value="{self.wire.pk}"[^>]*data-location="{self.ship.pk}"')
