@@ -2,49 +2,23 @@
 The fields of a lubrication (LubricationForm), for the add and edit pages;
 laid out like the cutback form (cutback_fields.html).
 {% endcomment %}
-{% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+{% include "wwdb/includes/form_errors.html" %}
 
 <div class="form-row">
-    <div class="form-group col-md-5 mb-3">
-        {{ form.date.label_tag }}
-        {{ form.date }}
-        {% if form.date.errors %}<div class="text-danger small">{{ form.date.errors }}</div>{% endif %}
-    </div>
-    <div class="form-group col-md-7 mb-3">
-        {{ form.wire.label_tag }}
-        {{ form.wire }}
-        {% if form.wire.errors %}<div class="text-danger small">{{ form.wire.errors }}</div>{% endif %}
-    </div>
+    {% include "wwdb/includes/field.html" with field=form.date cols="col-md-5" %}
+    {% include "wwdb/includes/field.html" with field=form.wire cols="col-md-7" %}
 </div>
 
-<div class="form-group mb-3">
-    {{ form.lubricationtype.label_tag }}
-    {{ form.lubricationtype }}
-    {% if form.lubricationtype.errors %}<div class="text-danger small">{{ form.lubricationtype.errors }}</div>{% endif %}
-    <small class="form-text text-muted">The choices are under <a href="{% url 'lubricationtypelist' %}">Setup › Lubrication types</a>.</small>
-</div>
+{% url 'lubricationtypelist' as types_url %}
+{% with help='The choices are under <a href="'|add:types_url|add:'">Setup › Lubrication types</a>.' %}
+{% include "wwdb/includes/field.html" with field=form.lubricationtype %}
+{% endwith %}
 
 <div class="form-row">
-    <div class="form-group col-md-4 mb-3">
-        {{ form.lubestartmetermark.label_tag }}
-        {{ form.lubestartmetermark }}
-        {% if form.lubestartmetermark.errors %}<div class="text-danger small">{{ form.lubestartmetermark.errors }}</div>{% endif %}
-    </div>
-    <div class="form-group col-md-4 mb-3">
-        {{ form.lubeendmetermark.label_tag }}
-        {{ form.lubeendmetermark }}
-        {% if form.lubeendmetermark.errors %}<div class="text-danger small">{{ form.lubeendmetermark.errors }}</div>{% endif %}
-    </div>
-    <div class="form-group col-md-4 mb-3">
-        {{ form.lubelength.label_tag }}
-        {{ form.lubelength }}
-        {% if form.lubelength.errors %}<div class="text-danger small">{{ form.lubelength.errors }}</div>{% endif %}
-    </div>
+    {% include "wwdb/includes/field.html" with field=form.lubestartmetermark cols="col-md-4" %}
+    {% include "wwdb/includes/field.html" with field=form.lubeendmetermark cols="col-md-4" %}
+    {% include "wwdb/includes/field.html" with field=form.lubelength cols="col-md-4" nohelp=True %}
 </div>
 <small class="form-text text-muted mt-n2 mb-3">{{ form.lubelength.help_text }}</small>
 
-<div class="form-group mb-4">
-    {{ form.notes.label_tag }}
-    {{ form.notes }}
-    {% if form.notes.errors %}<div class="text-danger small">{{ form.notes.errors }}</div>{% endif %}
-</div>
+{% include "wwdb/includes/field.html" with field=form.notes %}

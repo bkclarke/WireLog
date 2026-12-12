@@ -145,43 +145,14 @@ One winch: its details, UDP streams and logging settings together
         <form method="post" action="{% url 'winch_logging_edit' winch.pk %}">
             {% csrf_token %}
             {% with form=logging_form %}
-            {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+            {% include "wwdb/includes/form_errors.html" %}
             <div class="form-row">
-                <div class="form-group col-md-6">
-                    <label for="{{ form.logging_tension_threshold.id_for_label }}">Minimum tension change (lbs)</label>
-                    {{ form.logging_tension_threshold }}
-                    <small class="form-text text-muted">0 disables tension-based activity detection.</small>
-                    {% for e in form.logging_tension_threshold.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
-                </div>
-                <div class="form-group col-md-6">
-                    <label for="{{ form.logging_speed_threshold.id_for_label }}">Minimum payout speed change (m/min)</label>
-                    {{ form.logging_speed_threshold }}
-                    <small class="form-text text-muted">0 disables speed-based activity detection.</small>
-                    {% for e in form.logging_speed_threshold.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
-                </div>
-                <div class="form-group col-md-6">
-                    <label for="{{ form.logging_inactive_mode.id_for_label }}">When the winch is idle</label>
-                    {{ form.logging_inactive_mode }}
-                    {% for e in form.logging_inactive_mode.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
-                </div>
-                <div class="form-group col-md-6">
-                    <label for="{{ form.logging_interval_minutes.id_for_label }}">Idle logging interval (minutes)</label>
-                    {{ form.logging_interval_minutes }}
-                    <small class="form-text text-muted">Used when idle data is logged periodically.</small>
-                    {% for e in form.logging_interval_minutes.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
-                </div>
-                <div class="form-group col-md-6">
-                    <div class="form-check mt-md-4">
-                        {{ form.logging_binning_enabled }}
-                        <label class="form-check-label" for="{{ form.logging_binning_enabled.id_for_label }}">Bin readings before writing</label>
-                    </div>
-                    {% for e in form.logging_binning_enabled.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
-                </div>
-                <div class="form-group col-md-6">
-                    <label for="{{ form.logging_bin_seconds.id_for_label }}">Bin duration (seconds)</label>
-                    {{ form.logging_bin_seconds }}
-                    {% for e in form.logging_bin_seconds.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
-                </div>
+                {% include "wwdb/includes/field.html" with field=form.logging_tension_threshold cols="col-md-6" label="Minimum tension change (lbs)" help="0 disables tension-based activity detection." %}
+                {% include "wwdb/includes/field.html" with field=form.logging_speed_threshold cols="col-md-6" label="Minimum payout speed change (m/min)" help="0 disables speed-based activity detection." %}
+                {% include "wwdb/includes/field.html" with field=form.logging_inactive_mode cols="col-md-6" label="When the winch is idle" %}
+                {% include "wwdb/includes/field.html" with field=form.logging_interval_minutes cols="col-md-6" label="Idle logging interval (minutes)" help="Used when idle data is logged periodically." %}
+                {% include "wwdb/includes/field.html" with field=form.logging_binning_enabled cols="col-md-6 pt-md-4" label="Bin readings before writing" %}
+                {% include "wwdb/includes/field.html" with field=form.logging_bin_seconds cols="col-md-6" label="Bin duration (seconds)" %}
             </div>
             {% endwith %}
             {% if user.is_superuser %}

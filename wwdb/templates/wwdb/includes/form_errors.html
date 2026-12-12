@@ -1,0 +1,3 @@
+{# Errors about the form as a whole (or a formset's, as errors=), above its fields: one line each, no bullets. #}
+{% if errors %}<div class="alert alert-danger" role="alert">{% for error in errors %}<div>{{ error }}</div>{% endfor %}</div>
+{% elif form.non_field_errors %}<div class="alert alert-danger" role="alert">{% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}</div>{% endif %}

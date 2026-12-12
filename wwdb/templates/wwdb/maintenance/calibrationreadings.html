@@ -1,4 +1,5 @@
 {% extends "wwdb/base.html" %}
+{% load form_fields %}
 {% comment %}
 A calibration's readings (views.calibration_readings): step 2 of adding a
 calibration (new) and Edit readings. Errors are worked out as you type,
@@ -60,7 +61,7 @@ and flagged when outside the monitoring accuracy.
                 <i class="bi bi-plus" aria-hidden="true"></i> Add row
             </button>
         </div>
-        {% if formset.non_form_errors %}<div class="alert alert-danger m-3">{{ formset.non_form_errors }}</div>{% endif %}
+        <div class="mx-3 mt-3">{% include "wwdb/includes/form_errors.html" with errors=formset.non_form_errors %}</div>
         <div class="table-responsive">
             <table class="table table-sm mb-0 readings">
                 <thead><tr>
@@ -75,9 +76,9 @@ and flagged when outside the monitoring accuracy.
                 {% for form in formset %}
                 <tr class="reading">
                     {% for field in form.hidden_fields %}{{ field }}{% endfor %}
-                    <td>{{ form.appliedload }}{% if form.appliedload.errors %}<div class="text-danger small">{{ form.appliedload.errors }}</div>{% endif %}</td>
-                    <td>{{ form.loadcelltension }}{% if form.loadcelltension.errors %}<div class="text-danger small">{{ form.loadcelltension.errors }}</div>{% endif %}</td>
-                    <td>{{ form.loadcellrawmv }}{% if form.loadcellrawmv.errors %}<div class="text-danger small">{{ form.loadcellrawmv.errors }}</div>{% endif %}</td>
+                    <td>{{ form.appliedload|control }}{% include "wwdb/includes/field_errors.html" with field=form.appliedload %}</td>
+                    <td>{{ form.loadcelltension|control }}{% include "wwdb/includes/field_errors.html" with field=form.loadcelltension %}</td>
+                    <td>{{ form.loadcellrawmv|control }}{% include "wwdb/includes/field_errors.html" with field=form.loadcellrawmv %}</td>
                     <td class="error-lbs align-middle">—</td>
                     <td class="error-pct align-middle">—</td>
                     {% if not new %}

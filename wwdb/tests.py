@@ -1993,3 +1993,37 @@ class WireListLubricationDueTests(TestCase):
         self.assertIn('badge badge-warning">Due soon</span>', html)
         self.assertIn(add_months(date.today(), 12).isoformat(), html)
         self.assertEqual(html.count('badge-danger">Overdue'), 1)  # Not the retired one.
+
+
+class OneErrorStyleTests(TestCase):
+    """Every form reports errors the Bootstrap way, through the shared
+    includes: a red border on the field and its messages under it."""
+
+    def test_templates_use_the_shared_includes(self):
+        import pathlib, re
+        templates = pathlib.Path(__file__).parent / 'templates'
+        own = {'field.html', 'field_errors.html', 'form_errors.html'}
+        offenders = []
+        for path in templates.rglob('*.html'):
+            if path.parent.name == 'includes' and path.name in own:
+                continue
+            text = path.read_text(encoding='utf-8')
+            if re.search(r'\.errors \}\}|\.errors %\}|non_field_errors \}\}|bootstrap_form|label_tag', text):
+                offenders.append(str(path.relative_to(templates)))
+        self.assertEqual(offenders, [])
+
+    def test_an_invalid_field_is_marked_and_explained(self):
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        wire = Wire.objects.create(nsfid='0043')
+        response = self.client.post(reverse('lubricationadd'), {
+            'date': '2026-12-12', 'wire': wire.pk, 'lubricationtype': '', 'lubestartmetermark': 0,
+            'lubeendmetermark': 100, 'lubelength': '', 'notes': ''})
+        html = response.content.decode()
+        self.assertRegex(html, r'<select name="lubricationtype" class="form-control is-invalid"')
+        self.assertIn('<div id="id_lubricationtype_error"><div class="invalid-feedback d-block">This field is required.</div></div>', html)
+
+    def test_the_generic_setup_form_matches(self):
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        html = self.client.post(reverse('lubricationtypeadd'), {'name': ''}).content.decode()
+        self.assertRegex(html, r'name="name"[^>]*class="form-control is-invalid"|class="form-control is-invalid"[^>]*name="name"')
+        self.assertIn('invalid-feedback d-block', html)

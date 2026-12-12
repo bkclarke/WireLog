@@ -1,0 +1,25 @@
+{% comment %}
+One form field, the Bootstrap way, used by every form: label, input (a red
+border when invalid), each error under it, then the hint.
+With: field; optionally cols (a column class, inside a form-row), label
+(instead of the field's), help (instead of its help text; may hold a
+link), nohelp (no hint: shown elsewhere), tip (an info icon's tooltip),
+show_when (static/js/show-when.js).
+{% endcomment %}
+{% load static form_fields %}
+<div class="form-group{% if cols %} {{ cols }}{% endif %} mb-3"{% if show_when %} data-show-when="{{ show_when }}"{% endif %}>
+{% if field|is_checkbox %}
+    <div class="form-check">
+        {{ field|control }}
+        <label class="form-check-label" for="{{ field.id_for_label }}">{{ label|default:field.label }}</label>
+        {% include "wwdb/includes/field_errors.html" %}
+        {% if nohelp %}{% elif help %}<small class="form-text text-muted">{{ help|safe }}</small>{% elif field.help_text %}<small class="form-text text-muted">{{ field.help_text }}</small>{% endif %}
+    </div>
+{% else %}
+    <label for="{{ field.id_for_label }}">{{ label|default:field.label }}</label>{% if tip %}
+    <img src="{% static 'img/info_icon.png' %}" alt="Help" data-toggle="tooltip" data-placement="right" title="{{ tip }}">{% endif %}
+    {{ field|control }}
+    {% include "wwdb/includes/field_errors.html" %}
+    {% if nohelp %}{% elif help %}<small class="form-text text-muted">{{ help|safe }}</small>{% elif field.help_text %}<small class="form-text text-muted">{{ field.help_text }}</small>{% endif %}
+{% endif %}
+</div>

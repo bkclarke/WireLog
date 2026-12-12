@@ -4,25 +4,25 @@ Edit details (forms.WireEditForm). Edit shows what is recorded elsewhere
 read-only in the same place: where it is, the wet end tag and the tested
 breaking load.
 {% endcomment %}
-{% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+{% include "wwdb/includes/form_errors.html" %}
 {% url 'wireropedatalist' as wiretypes_url %}
 
 <div class="form-row">
-    {% include "wwdb/inventories/wire_field.html" with field=form.nsfid %}
-    {% include "wwdb/inventories/wire_field.html" with field=form.dateacquired %}
+    {% include "wwdb/includes/field.html" with field=form.nsfid cols="col-md-6" %}
+    {% include "wwdb/includes/field.html" with field=form.dateacquired cols="col-md-6" %}
 </div>
 
 <div class="form-row">
     {% with help='More types can be added under <a href="'|add:wiretypes_url|add:'">Wire types</a>.' %}
-    {% include "wwdb/inventories/wire_field.html" with field=form.wirerope %}
+    {% include "wwdb/includes/field.html" with field=form.wirerope cols="col-md-6" %}
     {% endwith %}
-    {% include "wwdb/inventories/wire_field.html" with field=form.manufacturerid help=form.manufacturerid.help_text %}
+    {% include "wwdb/includes/field.html" with field=form.manufacturerid help=form.manufacturerid.help_text cols="col-md-6" %}
 </div>
 
 <div class="form-row">
     {% if 'location' in form.fields %}
-    {% include "wwdb/inventories/wire_field.html" with field=form.location %}
-    {% include "wwdb/inventories/wire_field.html" with field=form.winch help='Choose "None (on a storage drum)" if it is not on a winch.' %}
+    {% include "wwdb/includes/field.html" with field=form.location cols="col-md-6" %}
+    {% include "wwdb/includes/field.html" with field=form.winch help='Choose "None (on a storage drum)" if it is not on a winch.' cols="col-md-6" %}
     {% else %}
     {% include "wwdb/includes/readonly_field.html" with label="Location" value=move.location %}
     {% if move and not move.winch %}{% include "wwdb/includes/readonly_field.html" with label="Winch" value="None (on a storage drum)" help='Changed by <a href="'|add:move_url|add:'">moving it</a>.' %}
@@ -31,10 +31,10 @@ breaking load.
 </div>
 
 <div class="form-row">
-    {% include "wwdb/inventories/wire_field.html" with field=form.dryendtag cols="col-md-4" tip="The inner tag of a wire may not start at 0. Enter the tag value at the dry end so tension events are placed accurately along the wire." %}
+    {% include "wwdb/includes/field.html" with field=form.dryendtag cols="col-md-4" tip="The inner tag of a wire may not start at 0. Enter the tag value at the dry end so tension events are placed accurately along the wire." %}
     {% if 'wetendtag' in form.fields %}
-    {% include "wwdb/inventories/wire_field.html" with field=form.wetendtag cols="col-md-4" %}
-    {% include "wwdb/inventories/wire_field.html" with field=form.tag_units cols="col-md-4" help="For both tags." %}
+    {% include "wwdb/includes/field.html" with field=form.wetendtag cols="col-md-4" %}
+    {% include "wwdb/includes/field.html" with field=form.tag_units cols="col-md-4" help="For both tags." %}
     {% else %}
     {% if cutback and cutback.wetendtag is not None %}
     {% with cut_on=cutback.date|date:"Y-m-d"|default:"no date" %}
@@ -43,13 +43,13 @@ breaking load.
     {% else %}
     {% include "wwdb/includes/readonly_field.html" with label="Wet end tag" cols="col-md-4" value="" help='Changed by <a href="'|add:cutback_url|add:'">recording a cutback</a>.' %}
     {% endif %}
-    {% include "wwdb/inventories/wire_field.html" with field=form.tag_units cols="col-md-4" help="For the dry end tag." %}
+    {% include "wwdb/includes/field.html" with field=form.tag_units cols="col-md-4" help="For the dry end tag." %}
     {% endif %}
 </div>
 
 <div class="form-row">
     {% if 'initial_testedbreakingload' in form.fields %}
-    {% include "wwdb/inventories/wire_field.html" with field=form.initial_testedbreakingload %}
+    {% include "wwdb/includes/field.html" with field=form.initial_testedbreakingload cols="col-md-6" %}
     {% else %}
     {% if break_test and break_test.testedbreakingload is not None %}
     {% with tested_on=break_test.date|date:"Y-m-d"|default:"no date" %}
@@ -59,21 +59,13 @@ breaking load.
     {% include "wwdb/includes/readonly_field.html" with label="Tested breaking load" value="" help='Changed by <a href="'|add:breaktest_url|add:'">recording a break test</a>.' %}
     {% endif %}
     {% endif %}
-    {% include "wwdb/inventories/wire_field.html" with field=form.factorofsafety tip="Used to calculate safe working tensions for a wire. May be changed from cruise to cruise as overboarding conditions change." %}
+    {% include "wwdb/includes/field.html" with field=form.factorofsafety tip="Used to calculate safe working tensions for a wire. May be changed from cruise to cruise as overboarding conditions change." cols="col-md-6" %}
 </div>
 
 <div class="form-row">
-    {% include "wwdb/inventories/wire_field.html" with field=form.lubrication_interval_months help=form.lubrication_interval_months.help_text %}
+    {% include "wwdb/includes/field.html" with field=form.lubrication_interval_months help=form.lubrication_interval_months.help_text cols="col-md-6" %}
 </div>
 
-<div class="form-check mb-3">
-    {{ form.status }}
-    <label class="form-check-label" for="{{ form.status.id_for_label }}">{{ form.status.label }}</label>
-    <small class="form-text text-muted">{{ form.status.help_text }}</small>
-</div>
+{% include "wwdb/includes/field.html" with field=form.status %}
 
-<div class="form-group mb-3">
-    {{ form.notes.label_tag }}
-    {{ form.notes }}
-    {% if form.notes.errors %}<div class="text-danger small">{{ form.notes.errors }}</div>{% endif %}
-</div>
+{% include "wwdb/includes/field.html" with field=form.notes %}

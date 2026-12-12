@@ -2,36 +2,16 @@
 A calibration's details (CalibrationWorksheetForm), for adding one (step 1)
 and Edit details; laid out like the cutback form (cutback_fields.html).
 {% endcomment %}
-{% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+{% include "wwdb/includes/form_errors.html" %}
 
 <div class="form-row">
-    <div class="form-group col-md-5 mb-3">
-        {{ form.date.label_tag }}
-        {{ form.date }}
-        {% if form.date.errors %}<div class="text-danger small">{{ form.date.errors }}</div>{% endif %}
-    </div>
-    <div class="form-group col-md-7 mb-3">
-        {{ form.wire.label_tag }}
-        {{ form.wire }}
-        {% if form.wire.errors %}<div class="text-danger small">{{ form.wire.errors }}</div>{% endif %}
-    </div>
+    {% include "wwdb/includes/field.html" with field=form.date cols="col-md-5" %}
+    {% include "wwdb/includes/field.html" with field=form.wire cols="col-md-7" %}
 </div>
 
 <div class="form-row">
-    <div class="form-group col-md-7 mb-3">
-        {{ form.operator.label_tag }}
-        {{ form.operator }}
-        {% if form.operator.errors %}<div class="text-danger small">{{ form.operator.errors }}</div>{% endif %}
-    </div>
-    <div class="form-group col-md-5 mb-3">
-        {{ form.weightofgear.label_tag }}
-        {{ form.weightofgear }}
-        {% if form.weightofgear.errors %}<div class="text-danger small">{{ form.weightofgear.errors }}</div>{% endif %}
-    </div>
+    {% include "wwdb/includes/field.html" with field=form.operator cols="col-md-7" %}
+    {% include "wwdb/includes/field.html" with field=form.weightofgear cols="col-md-5" %}
 </div>
 
-<div class="form-group mb-4">
-    {{ form.notes.label_tag }}
-    {{ form.notes }}
-    {% if form.notes.errors %}<div class="text-danger small">{{ form.notes.errors }}</div>{% endif %}
-</div>
+{% include "wwdb/includes/field.html" with field=form.notes %}
