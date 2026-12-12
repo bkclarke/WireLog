@@ -255,9 +255,14 @@ class Cast(models.Model):
 
     @property
     def active_wire_safeworkingtension(self):
-        if self.active_wire:
-            d=self.active_wire.safe_working_tension
-            return d
+        """The tension member's safe working tension when the cast started
+        (its break test then), or now for a cast without a start."""
+        wire = self.active_wire
+        if not wire:
+            return None
+        if self.startdate:
+            return wire.safe_working_tension_on(self.startdate.date())
+        return wire.safe_working_tension
 
     @property
     def active_wire_factorofsafety(self):
@@ -1122,13 +1127,35 @@ class Wire(models.Model):
         with no nominal load (no rope type, or none entered) uses the tested
         load. Missing values used to crash the wire list.
         """
-        tested = self.tested_breaking_load
+        return self._breaking_load(self.tested_breaking_load)
+
+    def _breaking_load(self, tested):
         if tested is None:
             return None
         nominal = self.nominal_breaking_load
         if nominal is None:
             return tested
         return min(nominal, tested)
+
+    def break_test_on(self, when):
+        """The break test in effect on date `when`: the latest on or before
+        it (undated ones count as the earliest). Before the first dated test,
+        the earliest one, which holds the tension member's initial tested
+        breaking load."""
+        tests = self.wire_break_test.order_by('date', 'id')
+        return (tests.filter(Q(date__lte=when) | Q(date__isnull=True)).last()
+                or tests.first())
+
+    def safe_working_tension_on(self, when):
+        """The safe working tension on date `when`: from the break test in
+        effect then, and the tension member's factor of safety, which keeps
+        no history, so it is always the current one."""
+        test = self.break_test_on(when)
+        load = self._breaking_load(test.testedbreakingload if test else None)
+        factor = self.factorofsafety.factorofsafety if self.factorofsafety_id else None
+        if not factor or not load:
+            return None
+        return int(load / factor)
 
     @property
     def factor_of_safety_below_minimum(self):

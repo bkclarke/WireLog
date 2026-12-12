@@ -2623,3 +2623,30 @@ class CastTensionMemberTests(TestCase):
         script = html[html.index("$('#unolsButton')"):html.index("$('#tableButton')")]
         self.assertNotIn('table.rows()', script)
         self.assertIn("var totalRows = table.rows({ search: 'applied' }).count();", script)
+
+
+class CastSafeWorkingTensionTests(CastTensionMemberTests):
+    """A past cast's safe working tension comes from the break test in effect
+    when it started; the factor of safety has no history, so it is the current one."""
+
+    def setUp(self):
+        super().setUp()
+        from .models import FactorOfSafety
+        self.old.factorofsafety = FactorOfSafety.objects.create(factorofsafety=5.0)
+        self.old.save()
+        Breaktest.objects.create(wire=self.old, date=date(2026, 10, 1), testedbreakingload=10000)
+        Breaktest.objects.create(wire=self.old, date=date(2026, 11, 8), testedbreakingload=8000)
+
+    def test_break_test_on_a_date(self):
+        self.assertEqual(self.old.break_test_on(date(2026, 11, 3)).testedbreakingload, 10000)
+        self.assertEqual(self.old.break_test_on(date(2026, 11, 8)).testedbreakingload, 8000)
+        # Before the first test: the earliest one, the initial breaking load.
+        self.assertEqual(self.old.break_test_on(date(2026, 9, 1)).testedbreakingload, 10000)
+        self.assertIsNone(self.new.break_test_on(date(2026, 11, 3)))
+
+    def test_past_casts_get_the_safe_working_tension_of_their_day(self):
+        before = self.add_past_cast(3)
+        after = self.add_past_cast(10)
+        self.assertEqual((before.safeworkingtension, before.factorofsafety), (2000, 5.0))
+        self.assertEqual((after.safeworkingtension, after.factorofsafety), (1600, 5.0))
+        self.assertEqual(self.old.safe_working_tension, 1600)
