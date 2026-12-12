@@ -59,6 +59,7 @@ SECTION_OF_PAGE = {
     'winchdetail': 'equipment',
     'wiredetail': 'equipment',
     'cruisereport': 'cruises',
+    'cruise_rvss': 'cruises',
     'castdetail': 'casts',
     'calibrationdetail': 'maintenance',
     'calibrationedit': 'maintenance',

@@ -62,6 +62,9 @@ urlpatterns = [
     path('configuration/logging/winch/<int:winch_id>/save/', views.winch_logging_edit, name='winch_logging_edit'),
     path('configuration/logging/<int:stream_id>/edit/', views.udpstream_edit, name='udpstream_edit'),
     path('configuration/logging/<int:stream_id>/delete/', views.udpstream_delete, name='udpstream_delete'),
+    path('configuration/sheaves/add/', views.sheave_add, name='sheave_add'),
+    path('configuration/sheaves/<int:pk>/edit/', views.sheave_edit, name='sheave_edit'),
+    path('configuration/sheaves/<int:pk>/delete/', views.sheave_delete, name='sheave_delete'),
 
     #URLS related to inventories 
     path('inventories/wire/<int:pk>/wiredetail/', views.wiredetail, name='wiredetail'),
@@ -116,6 +119,9 @@ urlpatterns = [
     # Cruise reports open from the Cruises list.
     path('reports/cruiselist/', RedirectView.as_view(pattern_name='cruiseconfigurehome')),
     path('<int:pk>/cruise_report_file/', views.cruise_report_file, name='cruise_report_file'),
+    path('reports/<int:pk>/rvss/', views.cruise_rvss, name='cruise_rvss'),
+    path('reports/<int:pk>/rvss/files/', views.cruise_rvss_file, name='cruise_rvss_zip'),
+    path('reports/<int:pk>/rvss/file/', views.cruise_rvss_file, name='cruise_rvss_file'),
     path('reports/<int:pk>/wirereport/', views.wirereport, name='wirereport'),
     path('reports/castreport/', views.castreport, name='castreport'),
     path('reports/castreport/unols/', views.unols_report_file, name='unols_report_file'),

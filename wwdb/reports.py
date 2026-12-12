@@ -25,7 +25,8 @@ from .models import (
 )
 
 # How often a tension member is break tested and a winch's tension
-# measurement calibrated: the defaults behind the maintenance due dates.
+# measurement calibrated, when RVSS Appendix A's table for the tension
+# member can't be found (rvss_table): no cable type or factor of safety.
 BREAK_TEST_INTERVAL_MONTHS = 12
 CALIBRATION_INTERVAL_MONTHS = 12
 DUE_SOON_DAYS = LUBRICATION_DUE_SOON_DAYS
@@ -430,6 +431,33 @@ class DueItem:
         return (order, self.due or date.max, self.kind, self.subject)
 
 
+def rvss_table(wire):
+    """RVSS Appendix A's table (A.8.1 to A.8.5) for a tension member's kind and factor of
+    safety, from winch-data-processing, or None."""
+    if wire is None or not wire.wirerope_id or not wire.factorofsafety_id:
+        return None
+    from winch_data_processing import rvss
+    from .rvss_checks import kind_of
+    kind = kind_of(wire.wirerope)
+    if kind is None:
+        return None
+    try:
+        return rvss.table_for(kind, wire.factorofsafety.factorofsafety)
+    except rvss.StandardError:
+        return None
+
+
+def interval(table, attribute, default):
+    """(months or None, note) for one of a table's intervals: None when the table asks for no
+    regular interval (e.g. tested before and after each planned use)."""
+    if table is None:
+        return default, f'Every {default} months (no RVSS table: needs a cable type and factor of safety)'
+    months = getattr(table, attribute)
+    if months is None:
+        return None, f'{table.name}: no regular interval'
+    return months, f'Every {months} months ({table.name})'
+
+
 def maintenance_due(today=None):
     """When each active tension member is next due for lubrication and a
     break test, and each active winch for a calibration: overdue first."""
@@ -444,19 +472,23 @@ def maintenance_due(today=None):
             note=f'Every {lube.interval} months' + ('' if lube.last else '; never lubricated, counted from when acquired'),
             today=today))
         test = wire.wire_break_test.filter(date__isnull=False).order_by('date', 'id').last()
+        months, note = interval(rvss_table(wire), 'break_test_months', BREAK_TEST_INTERVAL_MONTHS)
         items.append(DueItem(
             'Break test', str(wire), url, test.date if test else None,
-            add_months(test.date, BREAK_TEST_INTERVAL_MONTHS) if test else None,
-            note=f'Every {BREAK_TEST_INTERVAL_MONTHS} months' if test else 'No dated break test on record',
+            add_months(test.date, months) if test and months else None,
+            note=note if test else 'No dated break test on record',
             today=today))
     for winch in Winch.objects.filter(Q(status=True) | Q(status__isnull=True)).order_by('name'):
         calibration = (Calibration.objects.filter(winch=winch, date__isnull=False)
                        .order_by('date', 'id').last())
+        # The table of the tension member on the winch now sets the interval.
+        months, note = interval(rvss_table(winch.active_wire), 'calibration_months',
+                                CALIBRATION_INTERVAL_MONTHS)
         items.append(DueItem(
             'Calibration', str(winch), reverse('winchdetail', args=[winch.pk]),
             calibration.date if calibration else None,
-            add_months(calibration.date, CALIBRATION_INTERVAL_MONTHS) if calibration else None,
-            note=f'Every {CALIBRATION_INTERVAL_MONTHS} months' if calibration else 'No calibration on record',
+            add_months(calibration.date, months) if calibration and months else None,
+            note=note if calibration else 'No calibration on record',
             today=today))
     return sorted(items, key=lambda item: item.sort_key)
 

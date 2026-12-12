@@ -26,7 +26,9 @@ from reportlab.platypus import Table, TableStyle, Paragraph
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 import io
 import csv
-from . import reports, report_files
+import zipfile
+from urllib.parse import urlencode
+from . import reports, report_files, rvss_checks
 from datetime import datetime, timedelta, time as dt_time, date
 from django.contrib.auth import logout
 import json
@@ -155,6 +157,49 @@ def udpstream_edit(request, stream_id):
         'title': 'Edit UDP stream',
         'cancel_url': stream_return_url(request, stream),
     })
+
+
+def sheave_return_url(request, sheave=None):
+    winch_id = str(sheave.winch_id) if sheave else request.GET.get('winch', '')
+    if winch_id.isdigit() and Winch.objects.filter(pk=winch_id).exists():
+        return reverse('winchdetail', args=[winch_id])
+    return reverse('winchlist')
+
+
+@admin_required
+def sheave_add(request):
+    """Add a sheave to a winch's sheave train (?winch=), next in order."""
+    winch_id = request.GET.get('winch', '')
+    initial = None
+    if winch_id.isdigit():
+        last = Sheave.objects.filter(winch_id=winch_id).order_by('-position').first()
+        initial = {'winch': winch_id, 'position': (last.position + 1) if last else 1}
+    form = SheaveForm(request.POST or None, initial=initial)
+    if request.method == 'POST' and form.is_valid():
+        sheave = form.save()
+        return redirect(sheave_return_url(request, sheave))
+    return render(request, 'wwdb/edit_form.html', {
+        'form': form, 'title': 'Add sheave', 'cancel_url': sheave_return_url(request)})
+
+
+@admin_required
+def sheave_edit(request, pk):
+    sheave = get_object_or_404(Sheave, pk=pk)
+    form = SheaveForm(request.POST or None, instance=sheave)
+    if request.method == 'POST' and form.is_valid():
+        sheave = form.save()
+        return redirect(sheave_return_url(request, sheave))
+    return render(request, 'wwdb/edit_form.html', {
+        'form': form, 'title': 'Edit sheave', 'cancel_url': sheave_return_url(request, sheave)})
+
+
+@admin_required
+def sheave_delete(request, pk):
+    sheave = get_object_or_404(Sheave, pk=pk)
+    return_url = sheave_return_url(request, sheave)
+    if request.method == 'POST':
+        sheave.delete()
+    return redirect(return_url)
 
 
 @admin_required
@@ -507,8 +552,10 @@ def caststart(request):
 
 def caststartend(request):
     """Add past cast: max tension and payout are worked out from the
-    logged data."""
-    form = StartEndCastForm(request.POST or None)
+    logged data. ?startdate=, ?enddate= and ?winch= fill the form in (a
+    deployment the RVSS checks found that has no cast)."""
+    initial = {name: request.GET[name] for name in ('startdate', 'enddate', 'winch') if request.GET.get(name)}
+    form = StartEndCastForm(request.POST or None, initial=initial)
     if request.method == "POST":
         if form.is_valid():
             cast = form.save()
@@ -803,6 +850,47 @@ def cruise_report_file(request, pk):
     if file_format == 'zip':
         return report_files.cruise_zip(report)
     return report_files.cruise_csv(report)
+
+
+def cruise_rvss(request, pk):
+    """A cruise's RVSS Appendix A checks (rvss_checks): POST starts a run in
+    the background; the page shows it running, then each winch's checks,
+    the deployments found that have no cast, and the downloads."""
+    cruise = get_object_or_404(Cruise, pk=pk)
+    if request.method == 'POST':
+        if not rvss_checks.start_run(cruise):
+            messages.info(request, 'The checks are already running.')
+        return redirect('cruise_rvss', pk=cruise.pk)
+    status = rvss_checks.read_status(cruise)
+    for run in status.get('runs', []):
+        for deployment in run['unmatched']:
+            deployment['add_url'] = (reverse('caststartend') + '?' + urlencode(
+                {'startdate': deployment['start'], 'enddate': deployment['end'], 'winch': run['winch_id']}))
+    return render(request, 'wwdb/reports/cruise_rvss.html', {
+        'cruise': cruise, 'status': status,
+        'running': status.get('state') == 'running',
+    })
+
+
+def cruise_rvss_file(request, pk):
+    """A file of the cruise's last RVSS run (?name=), or all of them as a zip."""
+    cruise = get_object_or_404(Cruise, pk=pk)
+    output = (rvss_checks.run_dir(cruise) / 'output').resolve()
+    if rvss_checks.read_status(cruise).get('state') != 'done' or not output.is_dir():
+        raise Http404('No finished run.')
+    path = request.GET.get('name', '') if request.resolver_match.url_name == 'cruise_rvss_file' else ''
+    if not path:
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
+            for file in sorted(output.rglob('*')):
+                if file.is_file():
+                    archive.write(file, file.relative_to(output))
+        name = ''.join(ch if ch.isalnum() or ch in '-_' else '_' for ch in str(cruise.number))
+        return report_files.attachment(buffer.getvalue(), f'{name}_rvss.zip', 'application/zip')
+    file = (output / path).resolve()
+    if not file.is_file() or output not in file.parents:
+        raise Http404('No such file.')
+    return FileResponse(open(file, 'rb'), as_attachment=file.suffix != '.svg', filename=file.name)
 
 
 def since_last_break_test(request):
@@ -1214,6 +1302,11 @@ def winchdetail(request, pk):
 
 def render_winch_page(request, winch, logging_form=None):
     logger_status, logger_active = read_logger_status()
+    wire = winch.active_wire
+    d = wire.wirerope.diameter if wire and wire.wirerope_id else None
+    sheaves = list(winch.sheaves.all())
+    for sheave in sheaves:  # D/d with the tension member on the drum now
+        sheave.d_ratio = float(sheave.tread_diameter / d) if d else None
     statuses = [stream_status(stream, logger_status)
                 for stream in winch.udp_streams.all()]
     if logging_form is None:
@@ -1234,6 +1327,8 @@ def render_winch_page(request, winch, logging_form=None):
         'logger_active': logger_active,
         'logging_form': logging_form,
         'stream_add_url': reverse('udpstream_add') + f'?winch={winch.pk}',
+        'sheave_add_url': reverse('sheave_add') + f'?winch={winch.pk}',
+        'sheaves': sheaves,
     }, status=400 if logging_form.errors else 200)
 
 @admin_required

@@ -50,7 +50,9 @@ One winch: its details, UDP streams and logging settings together
                 <dt class="col-sm-5 font-weight-normal text-muted">Wire on drum</dt>
                 <dd class="col-sm-7">{% if wire %}<a href="{% url 'wiredetail' wire.pk %}">{{ wire }}</a>{% else %}None{% endif %}</dd>
                 <dt class="col-sm-5 font-weight-normal text-muted">Controller ID</dt>
-                <dd class="col-sm-7 mb-0">{{ winch.controller_id }} <span class="text-muted small">(the LCI-90's ID: first field of each message)</span></dd>
+                <dd class="col-sm-7">{{ winch.controller_id }} <span class="text-muted small">(the LCI-90's ID: first field of each message)</span></dd>
+                <dt class="col-sm-5 font-weight-normal text-muted">Tension monitoring</dt>
+                <dd class="col-sm-7 mb-0">{{ winch.tension_monitoring_system|default:"—" }}{% if winch.tension_display_rate %} <span class="text-muted small">(display updates at {{ winch.tension_display_rate|floatformat:"-1" }} Hz)</span>{% endif %}</dd>
             </dl>
         </div>
     </div>
@@ -135,6 +137,56 @@ One winch: its details, UDP streams and logging settings together
             </table>
         </div>
         <p class="small text-muted mt-3 mb-0">Two enabled streams can't share an address and port. Changes reach the logger within a few seconds.</p>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header d-flex flex-wrap align-items-center" style="gap: 12px">
+        <h2 class="h5 mb-0">Sheave train</h2>
+        <span class="text-muted small">Each sheave and load-carrying roller from the winch to the water, for the RVSS checks</span>
+        {% if user.is_superuser %}
+        <span class="ml-auto">
+            {% with add_url=sheave_add_url %}
+            {% include "wwdb/includes/add_button.html" with label="Add sheave" %}
+            {% endwith %}
+        </span>
+        {% endif %}
+    </div>
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table mb-0">
+                <thead>
+                    <tr>
+                        <th scope="col">Order</th>
+                        <th scope="col">Name</th>
+                        <th scope="col">Tread diameter (D)</th>
+                        <th scope="col">Groove width</th>
+                        <th scope="col">D/d</th>
+                        {% if user.is_superuser %}<th scope="col" class="actions-col">Actions</th>{% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for sheave in sheaves %}
+                    <tr>
+                        <td>{{ sheave.position }}</td>
+                        <td>{{ sheave.name }}</td>
+                        <td>{{ sheave.tread_diameter|floatformat:"-3" }} in</td>
+                        <td>{% if sheave.groove_width %}{{ sheave.groove_width|floatformat:"-3" }} in{% else %}—{% endif %}</td>
+                        <td>{% if sheave.d_ratio %}{{ sheave.d_ratio|floatformat:1 }}{% elif wire %}<span class="text-muted small">needs the wire type's diameter</span>{% else %}<span class="text-muted small">no wire on the drum</span>{% endif %}</td>
+                        {% if user.is_superuser %}
+                        <td class="actions-col">
+                            {% url 'sheave_edit' sheave.pk as edit_url %}
+                            {% url 'sheave_delete' sheave.pk as delete_url %}
+                            {% include "wwdb/includes/row_actions.html" with edit_title="Edit sheave" description=sheave.name %}
+                        </td>
+                        {% endif %}
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="6" class="text-muted">No sheaves entered: the RVSS D/d check can't be made.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
     </div>
 </div>
 

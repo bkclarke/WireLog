@@ -73,7 +73,8 @@ class EveryPageLoadsTests(TestCase):
         for model in apps.get_app_config('wwdb').get_models():
             if model is Winch or model.objects.exists():  # SiteSettings: made by its migration
                 continue
-            extra = {'winch': cls.winch, 'port': 5000} if model.__name__ == 'UDPStream' else {}
+            extra = {'UDPStream': {'winch': cls.winch, 'port': 5000},
+                     'Sheave': {'winch': cls.winch, 'tread_diameter': 16}}.get(model.__name__, {})
             with transaction.atomic():
                 model.objects.create(**extra)
 
@@ -595,7 +596,7 @@ class WinchControllerIdTests(TestCase):
         winch = Winch.objects.create(name='Winch 1', controller_id=42)
         response = self.client.get(reverse('winchdetail', args=[winch.pk]))
         self.assertContains(response, 'Controller ID')
-        self.assertContains(response, '<dd class="col-sm-7 mb-0">42 ')
+        self.assertContains(response, '<dd class="col-sm-7">42 ')
 
 
 class WireMoveTests(TestCase):
@@ -3112,3 +3113,188 @@ class CastPagesTests(TestCase):
         self.assertEqual(len(re.findall(r'<th[ >]', html)), 10)
         self.assertIn('125%', html)
         self.assertIn('class="form-control"', html)
+
+
+class FakeWinchDB:
+    """A stand-in for mysql.connector.connect with one winch's readings: rows of
+    (seconds since the epoch, tension, payout, speed, has a receive time)."""
+
+    def __init__(self, rows):
+        self.rows = rows
+
+    def __call__(self, **kwargs):
+        return self
+
+    def cursor(self):
+        return self
+
+    def close(self):
+        pass
+
+    def execute(self, sql, params=None):
+        self.sql = sql
+        self.pending = None
+        if sql.startswith('SELECT 1'):
+            self.result = [(1,)] if self.rows else []
+        elif sql.startswith('SELECT COUNT(*), COUNT(received_at)'):
+            self.result = [(len(self.rows), sum(1 for r in self.rows if r[4]))]
+        elif sql.startswith('SELECT COUNT(*)'):
+            self.result = [(len(self.rows),)]
+        elif sql.startswith('SELECT UNIX_TIMESTAMP'):
+            self.pending = [r[:4] for r in self.rows]
+        else:
+            self.result = []
+
+    def fetchone(self):
+        return self.result[0] if self.result else None
+
+    def fetchmany(self, size):
+        chunk, self.pending = self.pending[:size], self.pending[size:]
+        return chunk
+
+
+def synthetic_cruise_rows(hz=10, received=True):
+    """Two hours at `hz`: one deployment to 2000 m from 00:30 to 01:30 on 2026-11-20."""
+    import math
+    start = datetime(2026, 11, 20).timestamp() - datetime(1970, 1, 1).timestamp()
+    rows = []
+    for i in range(2 * 3600 * hz):
+        s = i / hz
+        payout = 2000 * math.sin(math.pi * (s - 1800) / 3600) if 1800 <= s <= 5400 else 0.0
+        rows.append((start + s, 900 + payout, payout, 0.0, received))
+    return rows
+
+
+class RvssChecksTests(TestCase):
+    """winch-data-processing run on WireLog's records (#18)."""
+
+    def setUp(self):
+        import tempfile
+        from .models import Calibration, CutbackRetermination, FactorOfSafety, Sheave, WireRopeData
+        self.admin = User.objects.create_superuser('admin', password='x')
+        self.client.force_login(self.admin)
+        self.winch = Winch.objects.create(name='CTD', manufacturer='Markey', tension_monitoring_system='LCI-90i',
+                                          tension_display_rate=10)
+        self.rope = WireRopeData.objects.create(name='322 EM', cabletype=WireRopeData.ELECTRO_MECHANICAL,
+                                                nominalbreakingload=10000, diameter='0.322',
+                                                largest_wire_diameter='0.0375')
+        self.wire = Wire.objects.create(nsfid='NSF-1', wirerope=self.rope,
+                                        factorofsafety=FactorOfSafety.objects.create(factorofsafety=2.5))
+        Breaktest.objects.create(wire=self.wire, date=date(2026, 8, 1), testedbreakingload=10400)
+        Breaktest.objects.create(wire=self.wire, date=date(2026, 12, 1), testedbreakingload=9000)  # After.
+        WireLocation.objects.create(wireid=self.wire, winch=self.winch, date=date(2026, 11, 1))
+        Calibration.objects.create(winch=self.winch, date=date(2026, 10, 1), alarmsetpoint=3500,
+                                   tensionmonitoringaccuracy=2.0)
+        Sheave.objects.create(winch=self.winch, name='Block', tread_diameter=16, groove_width='0.4', position=1)
+        self.cruise = Cruise.objects.create(number='TEST2611', startdate=date(2026, 11, 20), enddate=date(2026, 11, 20))
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def test_config_from_records(self):
+        from .rvss_checks import make_config
+        config = make_config(self.cruise, self.winch, self.wire, date(2026, 11, 20), date(2026, 11, 20))
+        member = config.tension_member
+        self.assertEqual((member.id, member.kind.value, member.nominal_breaking_load), ('NSF-1', 'cable', 10000))
+        self.assertEqual([t.load for t in member.break_tests], [10400])  # Not the one after the cruise.
+        self.assertEqual((config.sheaves[0].tread_diameter, member.largest_wire_diameter), (16.0, 0.0375))
+        self.assertEqual((config.monitoring.alarm_tension, config.monitoring.display_rate,
+                          config.monitoring.last_calibration), (3500.0, 10, date(2026, 10, 1)))
+
+    def test_missing_records_say_what_to_enter(self):
+        from .rvss_checks import NotReady, make_config
+        self.rope.cabletype = None
+        self.rope.nominalbreakingload = None
+        self.rope.save()
+        with self.assertRaisesRegex(NotReady, 'needs a cable type .* and a nominal breaking load|needs a cable type'):
+            make_config(self.cruise, self.winch, self.wire, date(2026, 11, 20), date(2026, 11, 20))
+
+    def test_segments_follow_the_tension_member(self):
+        from .rvss_checks import segments
+        other = Wire.objects.create(nsfid='NSF-2')
+        WireLocation.objects.create(wireid=other, winch=self.winch, date=date(2026, 11, 22))
+        self.assertEqual(segments(self.winch, date(2026, 11, 20), date(2026, 11, 23)),
+                         [(self.wire, date(2026, 11, 20), date(2026, 11, 21)),
+                          (other, date(2026, 11, 22), date(2026, 11, 23))])
+
+    def run_cruise(self, rows):
+        from pathlib import Path
+        from .rvss_checks import run_cruise
+        with patch('wwdb.rvss_checks.mysql.connector.connect', FakeWinchDB(rows)):
+            return run_cruise(self.cruise, Path(self.tmp.name))
+
+    def test_run_with_receive_times(self):
+        runs, problems = self.run_cruise(synthetic_cruise_rows())
+        self.assertEqual(problems, [])
+        [run] = runs
+        self.assertEqual((run['deployments'], run['records'], run['times']), (1, 72000, 'receive times'))
+        checks = {c['name']: c['status'] for c in run['checks']}
+        self.assertEqual(checks['Tension logging rate'], 'pass')
+        self.assertEqual(checks['Tension display refresh rate'], 'pass')
+        self.assertIn('TEST2611_CTD_report.pdf', run['files'])
+        # No WireLog cast covers it.
+        self.assertEqual(len(run['unmatched']), 1)
+        self.assertTrue(run['unmatched'][0]['start'].startswith('2026-11-20 00:30'))
+
+    def test_whole_second_or_thinned_data_makes_rate_checks_na(self):
+        Cast.objects.create(winch=self.winch, startdate=datetime(2026, 11, 20, 0, 25), enddate=datetime(2026, 11, 20, 1, 35))
+        runs, _ = self.run_cruise(synthetic_cruise_rows(received=False))
+        checks = {c['name']: c for c in runs[0]['checks']}
+        self.assertEqual(checks['Tension logging rate']['status'], 'n/a')
+        self.assertIn('timed to the whole second', checks['Gaps in the tension record']['detail'])
+        self.assertEqual(runs[0]['unmatched'], [])
+        self.winch.logging_binning_enabled = True
+        self.winch.save()
+        runs, _ = self.run_cruise(synthetic_cruise_rows())
+        self.assertIn('binned every 1 s', runs[0]['thinned'])
+
+    def test_no_readings(self):
+        self.assertEqual(self.run_cruise([]), ([], ['No winch has readings during the cruise.']))
+
+    def test_page_starts_a_run_and_shows_it(self):
+        from pathlib import Path
+        from . import rvss_checks
+        with patch.object(rvss_checks, 'RUNS_DIR', Path(self.tmp.name)):
+            with patch.object(rvss_checks, 'start_run', return_value=True) as start:
+                self.client.post(reverse('cruise_rvss', args=[self.cruise.pk]))
+            start.assert_called_once()
+            directory = rvss_checks.run_dir(self.cruise)
+            (directory / 'output').mkdir(parents=True)
+            (directory / 'output' / 'report.pdf').write_bytes(b'%PDF-1.4')
+            rvss_checks.write_status(directory, {'state': 'done', 'started': '2026-12-12T10:00:00',
+                'finished': '2026-12-12T10:01:00', 'problems': [], 'runs': [{
+                    'winch': 'CTD', 'winch_id': self.winch.pk, 'wire': 'NSF-1', 'first': '2026-11-20',
+                    'last': '2026-11-20', 'records': 10, 'deployments': 1, 'failed': 1, 'thinned': None,
+                    'times': 'receive times', 'pdf': 'report.pdf', 'files': ['report.pdf'],
+                    'checks': [{'name': 'Tension measuring system calibration', 'section': 'Table A.8.2',
+                                'status': 'fail', 'detail': 'due'}],
+                    'unmatched': [{'number': 1, 'start': '2026-11-20 00:30:00', 'end': '2026-11-20 01:30:00',
+                                   'max_tension': 2900, 'max_payout': 2000}]}]})
+            page = self.client.get(reverse('cruise_rvss', args=[self.cruise.pk]))
+            self.assertContains(page, '1 failed')
+            self.assertContains(page, f'startdate=2026-11-20+00%3A30%3A00&amp;enddate=2026-11-20+01%3A30%3A00&amp;winch={self.winch.pk}')
+            url = reverse('cruise_rvss_file', args=[self.cruise.pk])
+            pdf = self.client.get(url, {'name': 'report.pdf'})
+            self.assertEqual(b''.join(pdf.streaming_content), b'%PDF-1.4')
+            self.assertEqual(self.client.get(url, {'name': '../status.json'}).status_code, 404)
+            zipped = self.client.get(reverse('cruise_rvss_zip', args=[self.cruise.pk]))
+            self.assertEqual(zipped['Content-Type'], 'application/zip')
+
+    def test_past_cast_form_filled_in(self):
+        response = self.client.get(reverse('caststartend'), {'startdate': '2026-11-20 00:30:00', 'winch': self.winch.pk})
+        self.assertEqual(response.context['form'].initial['startdate'], '2026-11-20 00:30:00')
+
+    def test_maintenance_due_follows_the_rvss_table(self):
+        from .reports import maintenance_due
+        items = {(i.kind, i.subject): i for i in maintenance_due(today=date(2026, 12, 12))}
+        calibration = items[('Calibration', 'CTD')]
+        self.assertEqual(calibration.due, date(2027, 4, 1))  # Table A.8.2: every 6 months.
+        self.assertIn('Table A.8.2', calibration.note)
+        self.assertIn('every 24 months', items[('Break test', str(self.wire))].note.lower())
+
+    def test_sheaves_on_the_winch_page(self):
+        page = self.client.get(reverse('winchdetail', args=[self.winch.pk]))
+        self.assertContains(page, 'Block')
+        self.assertContains(page, '<td>49.7</td>')  # 16 in / 0.322 in
+        self.client.post(reverse('sheave_add') + f'?winch={self.winch.pk}',
+                         {'winch': self.winch.pk, 'position': 2, 'name': 'A-frame', 'tread_diameter': '18'})
+        self.assertEqual(list(self.winch.sheaves.values_list('name', flat=True)), ['Block', 'A-frame'])

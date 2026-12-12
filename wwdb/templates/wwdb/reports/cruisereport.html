@@ -181,6 +181,7 @@
     <a class="btn btn-outline-secondary btn-sm" href="{{ file_url }}?format=pdf">Download PDF</a>
     <a class="btn btn-outline-secondary btn-sm" href="{{ file_url }}?format=csv">Download CSV</a>
     <a class="btn btn-outline-secondary btn-sm" href="{{ file_url }}?format=zip">Download all (zip)</a>
+    <a class="btn btn-outline-primary btn-sm" href="{% url 'cruise_rvss' cruise.id %}">RVSS Appendix A checks</a>
     <p class="small text-muted mt-1">The zip has the PDF, the CSV and a UNOLS report for each tension member used during the cruise.</p>
 
 </div>

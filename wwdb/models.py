@@ -861,6 +861,9 @@ class SiteSettings(models.Model):
         blank=True, default='', verbose_name='Operating institution',
         validators=[validate_commas],
         help_text='The institution that operates the vessel.')
+    contact_email = models.EmailField(
+        blank=True, default='', verbose_name='Contact email',
+        help_text='Who to contact about the wire logs and RVSS reports, e.g. the marine technicians.')
 
     class Meta:
         verbose_name = 'Site settings'
@@ -948,6 +951,15 @@ class Winch(models.Model):
         default=1,
         verbose_name='Data bin duration (seconds)'
     )
+
+    tension_monitoring_system = models.TextField(
+        blank=True, default='', verbose_name='Tension monitoring system',
+        help_text='e.g. LCI-90i. Shown on the RVSS report.')
+    tension_display_rate = models.FloatField(
+        blank=True, null=True, verbose_name='Tension display rate (Hz)',
+        validators=[MinValueValidator(0)],
+        help_text="How often the tension display at the winch operator's station updates. "
+                  "RVSS Appendix A sets a minimum for each factor of safety.")
 
     cast_times_by_receive_time = models.BooleanField(
         default=False,
@@ -1061,6 +1073,9 @@ class WireRopeData(models.Model):
     cabletype = models.TextField(db_column='CableType', blank=True, null=True, verbose_name='Cable type',
                                  choices=CABLE_TYPES)
     nominalbreakingload = models.IntegerField(db_column='nominalbreakingload', blank=True, null=True, verbose_name='Nominal breaking load (lbf)')  
+    largest_wire_diameter = models.DecimalField(
+        max_digits=6, decimal_places=4, blank=True, null=True, verbose_name='Largest wire diameter (in)',
+        help_text='d1: the largest armor (or outer) wire, for the sheave D/d1 check in RVSS Appendix A.')
     weightperfoot = models.FloatField(db_column='WeightPerFoot', blank=True, null=True, verbose_name='Weight per foot (lb/ft)')  
     
     class Meta:
@@ -1242,6 +1257,31 @@ class Wire(models.Model):
         swl=i/s 
         swl=int(swl)
         return swl
+
+
+class Sheave(models.Model):
+    """A sheave or load-carrying roller between a winch and the water, in
+    order from the winch: RVSS Appendix A checks its tread diameter (D)
+    against the tension member's diameter (D/d) and its groove."""
+    winch = models.ForeignKey('Winch', on_delete=models.CASCADE, related_name='sheaves')
+    name = models.TextField(verbose_name='Name', validators=[validate_commas],
+                            help_text='e.g. Level wind, A-frame block.')
+    tread_diameter = models.DecimalField(
+        max_digits=7, decimal_places=3, verbose_name='Tread diameter (in)',
+        validators=[MinValueValidator(Decimal('0.001'))],
+        help_text='D: the root diameter, where the tension member sits.')
+    groove_width = models.DecimalField(
+        max_digits=6, decimal_places=3, blank=True, null=True, verbose_name='Groove width (in)',
+        validators=[MinValueValidator(Decimal('0.001'))])
+    position = models.PositiveSmallIntegerField(
+        default=0, verbose_name='Order',
+        help_text='From the winch (1) to the water.')
+
+    class Meta:
+        ordering = ['winch', 'position', 'id']
+
+    def __str__(self):
+        return self.name
 
 
 class WireLocation(models.Model):

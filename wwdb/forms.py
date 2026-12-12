@@ -562,10 +562,13 @@ class WinchTableForm(ModelForm):
 
     class Meta:
         model = Winch
-        fields = ['name', 'status', 'manufacturer', 'model', 'serial_number', 'controller_id']
+        fields = ['name', 'status', 'manufacturer', 'model', 'serial_number', 'controller_id',
+                  'tension_monitoring_system', 'tension_display_rate']
 
         widgets = {
             'controller_id': forms.NumberInput(attrs={'min': '0'}),
+            'tension_monitoring_system': forms.TextInput(attrs={'placeholder': 'e.g. LCI-90i'}),
+            'tension_display_rate': forms.NumberInput(attrs={'min': '0', 'step': 'any', 'placeholder': 'Hz'}),
         }
 
 class WireAddForm(ModelForm):
@@ -720,10 +723,12 @@ class WireRopeDataForm(ModelForm):
             'manufacturerpartnumber',
             'nominalbreakingload',
             'weightperfoot',
+            'largest_wire_diameter',
         ]
         widgets = {
             'name': forms.TextInput(attrs={'placeholder': 'e.g. 322 EM'}),
             'diameter': forms.NumberInput(attrs={'step': '0.001', 'min': '0', 'placeholder': 'inches'}),
+            'largest_wire_diameter': forms.NumberInput(attrs={'step': '0.0001', 'min': '0', 'placeholder': 'inches'}),
             'construction': forms.TextInput(attrs={'placeholder': 'e.g. 3x19'}),
             'manufacturer': forms.TextInput(),
             'manufacturerpartnumber': forms.TextInput(),
@@ -946,6 +951,20 @@ CalibrationVerificationFormSet = modelformset_factory(
     CalibrationVerification, form=CalibrationVerificationForm, extra=3, can_delete=True)
 
 
+class SheaveForm(ModelForm):
+    """Adds and edits a sheave in a winch's sheave train."""
+
+    class Meta:
+        model = Sheave
+        fields = ['winch', 'position', 'name', 'tread_diameter', 'groove_width']
+        widgets = {
+            'name': forms.TextInput(attrs={'placeholder': 'e.g. A-frame block'}),
+            'tread_diameter': forms.NumberInput(attrs={'step': '0.001', 'min': '0', 'placeholder': 'inches'}),
+            'groove_width': forms.NumberInput(attrs={'step': '0.001', 'min': '0', 'placeholder': 'inches'}),
+            'position': forms.NumberInput(attrs={'min': '0'}),
+        }
+
+
 class UDPStreamForm(ModelForm):
     class Meta:
         model = UDPStream
@@ -1055,8 +1074,9 @@ class SiteSettingsForm(ModelForm):
 
     class Meta:
         model = SiteSettings
-        fields = ['vessel_name', 'institution']
+        fields = ['vessel_name', 'institution', 'contact_email']
         widgets = {
             'vessel_name': forms.TextInput(attrs={'class': 'form-control', 'style': 'max-width: 450px'}),
             'institution': forms.TextInput(attrs={'class': 'form-control', 'style': 'max-width: 450px'}),
+            'contact_email': forms.EmailInput(attrs={'class': 'form-control', 'style': 'max-width: 450px'}),
         }

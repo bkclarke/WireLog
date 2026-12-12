@@ -1,0 +1,106 @@
+{% extends "wwdb/base.html" %}
+{% comment %}
+A cruise's RVSS Appendix A checks (views.cruise_rvss, rvss_checks.py): winch-data-processing
+run on WireLog's records. Refreshes itself while a run is under way.
+{% endcomment %}
+
+{% block extra_head %}{% if running %}<meta http-equiv="refresh" content="4">{% endif %}{% endblock extra_head %}
+
+{% block content %}
+{% for message in messages %}
+<div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %}" role="alert">{{ message }}</div>
+{% endfor %}
+
+<div class="d-flex flex-wrap align-items-center mb-2" style="gap: 12px">
+    <h1 class="h3 mb-0">RVSS Appendix A checks: {{ cruise.number }}</h1>
+    <a class="btn btn-outline-secondary btn-sm ml-auto" href="{% url 'cruisereport' cruise.pk %}">Back to the cruise report</a>
+</div>
+<p class="small text-muted">
+    The winch data from {{ cruise.startdate|date:"Y-m-d" }} through {{ cruise.enddate|date:"Y-m-d" }}, checked against
+    RVSS Appendix A ("UNOLS Rope and Cable Safe Working Standards") by
+    <a href="https://github.com/OceanDataTools/winch-data-processing">winch-data-processing</a>,
+    with each winch's tension member, sheaves and calibration from WireLog.
+    winch-data-processing is under development and not yet validated for compliance:
+    check what it finds against your own records.
+</p>
+
+{% if running %}
+<div class="alert alert-info" role="status">
+    <span class="spinner-border spinner-border-sm mr-2" aria-hidden="true"></span>
+    Running since {{ status.started }}. A long cruise can take a few minutes; this page updates by itself.
+</div>
+{% else %}
+<form method="post" class="mb-3">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-primary">{% if status.state %}Run the checks again{% else %}Run the checks{% endif %}</button>
+    {% if status.state == 'done' %}<span class="small text-muted ml-2">Last run finished {{ status.finished }}.</span>{% endif %}
+</form>
+{% endif %}
+
+{% if status.state == 'failed' %}
+<div class="alert alert-danger" role="alert">The last run failed: {{ status.error }}</div>
+{% endif %}
+
+{% if status.state == 'done' %}
+{% for problem in status.problems %}
+<div class="alert alert-warning" role="alert">{{ problem }}</div>
+{% endfor %}
+
+{% if status.runs %}
+<p><a class="btn btn-outline-secondary btn-sm" href="{% url 'cruise_rvss_zip' cruise.pk %}">Download everything (zip)</a>
+<span class="small text-muted ml-2">Each winch's PDF report, wire log, checks and figures.</span></p>
+{% endif %}
+
+{% for run in status.runs %}
+<div class="card mb-4">
+    <div class="card-header d-flex flex-wrap align-items-center" style="gap: 12px">
+        <h2 class="h5 mb-0">{{ run.winch }} · {{ run.wire }}</h2>
+        <span class="text-muted small">{{ run.first }} through {{ run.last }} · {{ run.records }} readings, by {{ run.times }} · {{ run.deployments }} deployment{{ run.deployments|pluralize }} found</span>
+        {% if run.failed %}<span class="badge badge-danger">{{ run.failed }} failed</span>{% endif %}
+        {% if run.pdf %}<a class="btn btn-outline-primary btn-sm ml-auto" href="{% url 'cruise_rvss_file' cruise.pk %}?name={{ run.pdf|urlencode }}">PDF report</a>{% endif %}
+    </div>
+    <div class="card-body">
+        {% if run.thinned %}
+        <p class="small text-muted">The stored readings can't show the logging rate or gaps ({{ run.thinned }}), so those checks are n/a.</p>
+        {% endif %}
+        <div class="table-responsive">
+            <table class="table table-sm mb-0">
+                <thead><tr><th>Check</th><th>Section</th><th>Result</th><th>Detail</th></tr></thead>
+                <tbody>
+                    {% for check in run.checks %}
+                    <tr>
+                        <td>{{ check.name }}</td>
+                        <td class="text-nowrap small">{{ check.section }}</td>
+                        <td>
+                            {% if check.status == 'pass' %}<span class="badge badge-success">Pass</span>
+                            {% elif check.status == 'fail' %}<span class="badge badge-danger">Fail</span>
+                            {% elif check.status == 'warn' %}<span class="badge badge-warning">Warn</span>
+                            {% elif check.status == 'info' %}<span class="badge badge-info">Info</span>
+                            {% else %}<span class="badge badge-light">n/a</span>{% endif %}
+                        </td>
+                        <td class="small">{{ check.detail }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if run.unmatched %}
+        <h3 class="h6 mt-4">Deployments with no cast in WireLog</h3>
+        <p class="small text-muted">Found in the payout, but no cast on this winch covers them: perhaps Start cast was missed.</p>
+        <table class="table table-sm" style="max-width: 900px">
+            <thead><tr><th>Start</th><th>End</th><th>Max tension (lbs)</th><th>Max payout (m)</th><th></th></tr></thead>
+            <tbody>
+                {% for d in run.unmatched %}
+                <tr>
+                    <td>{{ d.start }}</td><td>{{ d.end }}</td><td>{{ d.max_tension }}</td><td>{{ d.max_payout }}</td>
+                    <td><a class="btn btn-outline-success btn-sm" href="{{ d.add_url }}">Add as a past cast</a></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% endif %}
+    </div>
+</div>
+{% endfor %}
+{% endif %}
+{% endblock content %}
