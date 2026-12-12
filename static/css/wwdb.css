@@ -292,18 +292,18 @@ table.dataTable tbody td.dataTables_empty {
     z-index: 1020;
     display: flex;
     align-items: center;
-    padding: 0.2rem 1rem;
+    padding: 0.1rem 1rem;
     background-color: #e9ecef;
     color: #5a6169;
-    font-size: 0.8rem;
+    font-size: 0.9rem;
+    line-height: 1.2;
 }
 
 .site-footer a {
     color: inherit;
     margin-left: 0.35rem;
     font-size: 1rem;
-    position: relative;
-    top: 1px;
+    line-height: 1;
 }
 
 .site-footer a:hover,
@@ -312,10 +312,10 @@ table.dataTable tbody td.dataTables_empty {
     text-decoration: none;
 }
 
-/* Compact header: a slim bar around a 34px logo. */
+/* Header: a bar around a 34px logo. */
 .navbar.site-header {
-    padding-top: 0.25rem;
-    padding-bottom: 0.25rem;
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
 }
 
 .site-header .navbar-brand {
