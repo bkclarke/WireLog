@@ -2099,3 +2099,24 @@ class RequiredMarkTests(TestCase):
         from . import forms
         for cls in forms.TensionMemberRecordForm.__subclasses__():
             self.assertTrue(cls().fields[cls.wire_field].required, cls.__name__)
+
+
+class TensionMemberLabelTests(TestCase):
+    """Every form calls the tension member field "Tension member"."""
+
+    def test_one_label_everywhere(self):
+        import inspect
+        from django import forms as django_forms
+        from . import forms
+        labels = {}
+        for name, cls in inspect.getmembers(forms, inspect.isclass):
+            if issubclass(cls, django_forms.BaseForm) and cls.__module__ == forms.__name__:
+                try:
+                    form = cls()
+                except Exception:
+                    continue
+                for field_name, field in form.fields.items():
+                    if isinstance(field, django_forms.ModelChoiceField) and field.queryset.model is Wire:
+                        labels[f'{name}.{field_name}'] = form[field_name].label
+        self.assertTrue(labels)
+        self.assertEqual({k: v for k, v in labels.items() if v != 'Tension member'}, {})

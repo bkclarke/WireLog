@@ -716,7 +716,7 @@ class CastFilterForm(forms.Form):
     winch = forms.ModelChoiceField(queryset=Winch.objects.all(), empty_label='All winches', required=False)
     deploymenttype = forms.ModelChoiceField(queryset=DeploymentType.objects.all(), empty_label='All deployments', required=False)
     operator = forms.ModelChoiceField(queryset=WinchOperator.objects.all(), empty_label='All operators', required=False)
-    wire = forms.ModelChoiceField(queryset=Wire.objects.all(), empty_label='All wires', required=False)
+    wire = forms.ModelChoiceField(queryset=Wire.objects.all(), empty_label='All tension members', required=False, label='Tension member')
     startdate = forms.DateTimeField(required=False, widget=forms.DateInput(attrs={'type': 'date'}))
     enddate = forms.DateTimeField(required=False, widget=forms.DateInput(attrs={'type': 'date'}))
 
@@ -760,7 +760,6 @@ class WireLocationForm(TensionMemberRecordForm):
     class Meta:
         model = WireLocation
         fields = ['date', 'wireid', 'winch', 'location', 'notes']
-        labels = {'wireid': 'Tension member'}
         widgets = {
             'date': DatePickerInput(options={"format": "YYYY-MM-DD"}),
             'wireid': forms.Select(attrs={'class': 'form-control'}),
