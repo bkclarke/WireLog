@@ -2066,3 +2066,8 @@ class SingleLineTextTests(TestCase):
         self.client.force_login(User.objects.create_superuser('admin', password='x'))
         html = self.client.get(reverse('winchtableadd')).content.decode()
         self.assertRegex(html, r'<input type="text" name="serial_number"[^>]*placeholder="Serial number"')
+
+    def test_browser_checks_are_shown_like_the_servers(self):
+        # static/js/inline-validation.js, on every page.
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.assertContains(self.client.get(reverse('cutbackreterminationadd')), 'js/inline-validation.js')
