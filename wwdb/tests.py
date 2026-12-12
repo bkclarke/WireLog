@@ -1170,3 +1170,49 @@ class CalibrationPageTests(TestCase):
         response = self.client.get(self.page)
         active = [section['key'] for section in response.context['sections'] if section['active']]
         self.assertEqual(active, ['maintenance'])
+
+
+class CalibrationReadingsTests(TestCase):
+    """Step 2 of adding a calibration, and Edit readings: one shared page."""
+
+    def setUp(self):
+        from .models import Calibration
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.cal = Calibration.objects.create(date=date(2026, 12, 1), tensionmonitoringaccuracy=3,
+                                              calhighsetpoint=3880, callowsetpoint=400)
+        self.page = reverse('calibrationdetail', args=[self.cal.pk])
+
+    @staticmethod
+    def management(prefix, total, initial=0):
+        return {f'{prefix}-TOTAL_FORMS': total, f'{prefix}-INITIAL_FORMS': initial}
+
+    def test_step_two_has_empty_rows_and_the_setpoints(self):
+        response = self.client.get(reverse('calibrationlogsheet', args=[self.cal.pk]))
+        self.assertContains(response, 'Step 2 of 2')
+        self.assertContains(response, '3880 lbf')
+        self.assertContains(response, 'Print worksheet')
+        self.assertEqual([len(s['formset'].forms) for s in response.context['reading_sections']], [2, 2, 3])
+        self.assertNotContains(response, 'Remove this reading')
+
+    def test_step_two_saves_and_goes_to_the_calibration(self):
+        from .models import CalibrationVerification, TensionVerification
+        data = {**self.management('tv1', 2), **self.management('tc1', 2), **self.management('cv1', 3),
+                'tv1-0-appliedload': 1000, 'tv1-0-loadcelltension': 1010, 'tv1-0-loadcellrawmv': '1.25',
+                'cv1-0-appliedload': 2000, 'cv1-0-loadcelltension': 2005}
+        response = self.client.post(reverse('calibrationlogsheet', args=[self.cal.pk]), data)
+        self.assertRedirects(response, self.page)
+        self.assertEqual(list(TensionVerification.objects.values_list('appliedload', 'loadcellrawmv')), [(1000, 1.25)])
+        self.assertEqual(CalibrationVerification.objects.get().calibration, self.cal)
+
+    def test_editor_shows_saved_readings_and_can_remove_one(self):
+        from .models import TensionVerification
+        keep = TensionVerification.objects.create(calibration=self.cal, appliedload=1000, loadcelltension=1010)
+        drop = TensionVerification.objects.create(calibration=self.cal, appliedload=2000, loadcelltension=2500)
+        url = reverse('calibrationedit', args=[self.cal.pk])
+        response = self.client.get(url)
+        self.assertContains(response, 'Remove this reading', count=2)
+        data = {**self.management('tv1', 4, 2), **self.management('tc1', 2), **self.management('cv1', 3),
+                'tv1-0-id': keep.pk, 'tv1-0-appliedload': 1000, 'tv1-0-loadcelltension': 1005,
+                'tv1-1-id': drop.pk, 'tv1-1-appliedload': 2000, 'tv1-1-loadcelltension': 2500, 'tv1-1-DELETE': 'on'}
+        self.assertRedirects(self.client.post(url, data), self.page)
+        self.assertEqual(list(TensionVerification.objects.values_list('pk', 'loadcelltension')), [(keep.pk, 1005)])

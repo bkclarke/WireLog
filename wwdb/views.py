@@ -1782,44 +1782,46 @@ def calibrationdetail(request, pk):
         'curve_points': curve_points,
     })
 
-def calibrationedit(request, pk):
-    calibration = get_object_or_404(Calibration, id=pk)
+def calibration_readings(request, calibration, new):
+    """The readings editor, shared by step 2 of adding a calibration (new:
+    empty rows to fill in) and Edit readings (the saved readings, each of
+    which can be removed). Saving goes to the calibration's page."""
+    kinds = [
+        ('tv1', 'Tension verification', 'Before calibrating: load the cell and record what it reads.',
+         TensionVerificationFormSet, TensionVerification),
+        ('tc1', 'Tension calibration', 'The loads applied while calibrating.',
+         TensionCalibrationFormSet, TensionCalibration),
+        ('cv1', 'Calibration verification', 'After calibrating: the readings the standard curve is drawn from.',
+         CalibrationVerificationFormSet, CalibrationVerification),
+    ]
+    sections = []
+    for prefix, title, description, formset_class, model in kinds:
+        queryset = model.objects.none() if new else model.objects.filter(calibration=calibration).order_by('id')
+        formset = formset_class(request.POST or None, queryset=queryset, prefix=prefix)
+        sections.append({'prefix': prefix, 'title': title, 'description': description, 'formset': formset})
 
-    formset1 = TensionVerificationFormSet(
-        request.POST or None,
-        queryset=TensionVerification.objects.filter(calibration=calibration),
-        prefix='tv1'
-    )
-    formset2 = TensionCalibrationFormSet(
-        request.POST or None,
-        queryset=TensionCalibration.objects.filter(calibration=calibration),
-        prefix='tc1'
-    )
-    formset3 = CalibrationVerificationFormSet(
-        request.POST or None,
-        queryset=CalibrationVerification.objects.filter(calibration=calibration),
-        prefix='cv1'
-    )
+    if request.method == 'POST' and all(s['formset'].is_valid() for s in sections):
+        with transaction.atomic():
+            for section in sections:
+                formset = section['formset']
+                for reading in formset.save(commit=False):
+                    reading.calibration = calibration
+                    reading.save()
+                for reading in formset.deleted_objects:
+                    reading.delete()
+        return redirect('calibrationdetail', pk=calibration.pk)
 
-    if request.method == 'POST':
-        if formset1.is_valid() and formset2.is_valid() and formset3.is_valid():
-            instances1 = formset1.save(commit=False)
-            instances2 = formset2.save(commit=False)
-            instances3 = formset3.save(commit=False)
-
-            # Reassign calibration FK before saving
-            for instance in instances1 + instances2 + instances3:
-                instance.calibration = calibration
-                instance.save()
-
-            return redirect('calibrationdetail', pk=calibration.id)
-
-    return render(request, 'wwdb/maintenance/calibrationedit.html', {
+    return render(request, 'wwdb/maintenance/calibrationreadings.html', {
         'calibration': calibration,
-        'formset1': formset1,
-        'formset2': formset2,
-        'formset3': formset3,
+        'reading_sections': sections,  # Not 'sections': the header menu's.
+        'new': new,
     })
+
+
+def calibrationedit(request, pk):
+    """Edit readings, from the calibration's page."""
+    return calibration_readings(request, get_object_or_404(Calibration, id=pk), new=False)
+
 
 def calibrationlist(request):
     calibrations=Calibration.objects.select_related('wire', 'winch').order_by('-date', '-id')
@@ -1829,33 +1831,8 @@ def calibrationlist(request):
     return render(request, 'wwdb/maintenance/calibrationlist.html', context)
 
 def calibrationlogsheet(request, pk):
-    calibration = Calibration.objects.get(id=pk)
-
-    formset1 = TensionVerificationFormSet(request.POST or None, queryset=TensionVerification.objects.none(), prefix='tv1')
-    formset2 = TensionCalibrationFormSet(request.POST or None, queryset=TensionCalibration.objects.none(), prefix='tc1')
-    formset3 = CalibrationVerificationFormSet(request.POST or None, queryset=CalibrationVerification.objects.none(), prefix='cv1')
-
-    for formset in [formset1, formset2, formset3]:
-        for form in formset:
-            form.fields['appliedload'].widget.attrs.update({'class': 'appliedload form-control'})
-            form.fields['loadcelltension'].widget.attrs.update({'class': 'loadcelltension form-control'})
-            form.fields['loadcellrawmv'].widget.attrs.update({'class': 'loadcellrawmv form-control'})
-
-    if request.method == 'POST':
-        if formset1.is_valid() and formset2.is_valid() and formset3.is_valid():
-            for instances in [formset1.save(commit=False), formset2.save(commit=False), formset3.save(commit=False)]:
-                for instance in instances:
-                    instance.calibration = calibration
-                    instance.save()
-            return redirect('calibrationlist')
-
-
-    return render(request, 'wwdb/maintenance/calibrationlogsheet.html', {
-        'formset1': formset1,
-        'formset2': formset2,
-        'formset3': formset3,
-        'calibration': calibration,
-    })
+    """Step 2 of adding a calibration: its readings."""
+    return calibration_readings(request, get_object_or_404(Calibration, id=pk), new=True)
 
 
 def calibrationworksheet(request):

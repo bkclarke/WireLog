@@ -1146,56 +1146,44 @@ class CalibrationWorksheetForm(ModelForm):
         self.fields['wire'].label_from_instance = lambda obj: (
             f"{obj} - {obj.active_winch}" if getattr(obj, 'active_winch', None) else f"{obj}"
         )
+# One reading of a calibration: the load applied, what the load cell read,
+# and its raw output. The three kinds of reading share the fields.
+READING_WIDGETS = {
+    'appliedload': forms.NumberInput(attrs={'class': 'appliedload form-control form-control-sm', 'min': '0'}),
+    'loadcelltension': forms.NumberInput(attrs={'class': 'loadcelltension form-control form-control-sm'}),
+    'loadcellrawmv': forms.NumberInput(attrs={'class': 'loadcellrawmv form-control form-control-sm', 'step': 'any'}),
+}
+READING_FIELDS = ['appliedload', 'loadcelltension', 'loadcellrawmv']
+
+
 class TensionVerificationForm(forms.ModelForm):
     class Meta:
         model = TensionVerification
-        fields = ['appliedload', 'loadcelltension', 'loadcellrawmv']
-        widgets = {
-            'appliedload': forms.NumberInput(attrs={'class': 'appliedload form-control'}),
-            'loadcelltension': forms.NumberInput(attrs={'class': 'loadcelltension form-control'}),
-            'loadcellrawmv': forms.NumberInput(attrs={'class': 'loadcellrawmv form-control'}),
-        }
+        fields = READING_FIELDS
+        widgets = READING_WIDGETS
+
 
 class TensionCalibrationForm(forms.ModelForm):
     class Meta:
         model = TensionCalibration
-        fields = ['appliedload', 'loadcelltension', 'loadcellrawmv']
-        widgets = {
-            'appliedload': forms.NumberInput(attrs={'class': 'appliedload form-control'}),
-            'loadcelltension': forms.NumberInput(attrs={'class': 'loadcelltension form-control'}),
-            'loadcellrawmv': forms.NumberInput(attrs={'class': 'loadcellrawmv form-control'}),
-        }
+        fields = READING_FIELDS
+        widgets = READING_WIDGETS
+
 
 class CalibrationVerificationForm(forms.ModelForm):
     class Meta:
         model = CalibrationVerification
-        fields = ['appliedload', 'loadcelltension', 'loadcellrawmv']
-        widgets = {
-            'appliedload': forms.NumberInput(attrs={'class': 'appliedload form-control'}),
-            'loadcelltension': forms.NumberInput(attrs={'class': 'loadcelltension form-control'}),
-            'loadcellrawmv': forms.NumberInput(attrs={'class': 'loadcellrawmv form-control'}),
-        }
+        fields = READING_FIELDS
+        widgets = READING_WIDGETS
 
+
+# can_delete: a saved reading can be removed in the readings editor.
 TensionVerificationFormSet = modelformset_factory(
-    TensionVerification,
-    form=TensionVerificationForm,
-    extra=2,
-    can_delete=False
-)
-
+    TensionVerification, form=TensionVerificationForm, extra=2, can_delete=True)
 TensionCalibrationFormSet = modelformset_factory(
-    TensionCalibration,
-    form=TensionCalibrationForm,
-    extra=2,
-    can_delete=False
-)
-
+    TensionCalibration, form=TensionCalibrationForm, extra=2, can_delete=True)
 CalibrationVerificationFormSet = modelformset_factory(
-    CalibrationVerification,
-    form=CalibrationVerificationForm,
-    extra=3,
-    can_delete=False
-)
+    CalibrationVerification, form=CalibrationVerificationForm, extra=3, can_delete=True)
 
 
 class UDPStreamForm(ModelForm):

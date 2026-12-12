@@ -1,0 +1,170 @@
+{% extends "wwdb/base.html" %}
+{% comment %}
+A calibration's readings (views.calibration_readings): step 2 of adding a
+calibration (new) and Edit readings. Errors are worked out as you type,
+and flagged when outside the monitoring accuracy.
+{% endcomment %}
+
+{% block content %}
+<style>
+    @media print {
+        .navbar, .site-footer, .breadcrumb, .no-print { display: none !important; }
+        .card { break-inside: avoid; }
+        input.form-control { border: 0; padding: 0; }
+    }
+</style>
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb bg-transparent px-0">
+        <li class="breadcrumb-item">Maintenance</li>
+        <li class="breadcrumb-item"><a href="{% url 'calibrationlist' %}">Calibrations</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'calibrationdetail' calibration.pk %}">{{ calibration.date|date:"Y-m-d"|default:"No date" }}</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Readings</li>
+    </ol>
+</nav>
+
+<div class="d-flex flex-wrap align-items-center mb-3" style="gap: 12px">
+    <h1 class="mb-0">{% if new %}Add a calibration: readings{% else %}Edit readings{% endif %}</h1>
+    {% if new %}<span class="badge badge-secondary">Step 2 of 2</span>{% endif %}
+</div>
+<p class="text-muted">
+    Calibration {{ calibration.date|date:"Y-m-d" }}{% if calibration.wire %} · {{ calibration.wire }}{% endif %}{% if calibration.winch %} on {{ calibration.winch }}{% endif %}{% if calibration.operator %} · {{ calibration.operator }}{% endif %}
+</p>
+
+<div class="card mb-4">
+    <h2 class="card-header h5">Setpoints</h2>
+    <dl class="card-body row mb-0">
+        <dt class="col-sm-3 col-6 font-weight-normal text-muted">Safe working tension</dt>
+        <dd class="col-sm-3 col-6">{% if calibration.safeworkingtension is not None %}{{ calibration.safeworkingtension|floatformat:0 }} lbf{% else %}—{% endif %}</dd>
+        <dt class="col-sm-3 col-6 font-weight-normal text-muted">Monitoring accuracy</dt>
+        <dd class="col-sm-3 col-6">{% if calibration.tensionmonitoringaccuracy is not None %}±{{ calibration.tensionmonitoringaccuracy }}%{% else %}—{% endif %}</dd>
+        <dt class="col-sm-3 col-6 font-weight-normal text-muted">Calibration high setpoint</dt>
+        <dd class="col-sm-3 col-6 mb-sm-0">{% if calibration.calhighsetpoint is not None %}{{ calibration.calhighsetpoint }} lbf{% else %}—{% endif %}</dd>
+        <dt class="col-sm-3 col-6 font-weight-normal text-muted">Calibration low setpoint</dt>
+        <dd class="col-sm-3 col-6 mb-0">{% if calibration.callowsetpoint is not None %}{{ calibration.callowsetpoint }} lbf{% else %}—{% endif %}</dd>
+    </dl>
+</div>
+
+<form method="post" id="readings-form" data-accuracy="{{ calibration.tensionmonitoringaccuracy|default_if_none:'' }}">
+    {% csrf_token %}
+    {% for section in reading_sections %}
+    {% with formset=section.formset prefix=section.prefix %}
+    {{ formset.management_form }}
+    <div class="card mb-4">
+        <div class="card-header d-flex align-items-center">
+            <div>
+                <h2 class="h5 mb-0">{{ section.title }}</h2>
+                <small class="text-muted">{{ section.description }}</small>
+            </div>
+            <button type="button" class="btn btn-outline-primary btn-sm ml-auto no-print" data-add-row="{{ prefix }}">
+                <i class="bi bi-plus" aria-hidden="true"></i> Add row
+            </button>
+        </div>
+        {% if formset.non_form_errors %}<div class="alert alert-danger m-3">{{ formset.non_form_errors }}</div>{% endif %}
+        <div class="table-responsive">
+            <table class="table table-sm mb-0 readings">
+                <thead><tr>
+                    <th scope="col">Applied load (lbf)</th>
+                    <th scope="col">Load cell tension (lbf)</th>
+                    <th scope="col">Load cell raw (mV)</th>
+                    <th scope="col">Error (lbf)</th>
+                    <th scope="col">Error (%)</th>
+                    {% if not new %}<th scope="col" class="no-print">Remove</th>{% endif %}
+                </tr></thead>
+                <tbody id="{{ prefix }}-rows">
+                {% for form in formset %}
+                <tr class="reading">
+                    {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+                    <td>{{ form.appliedload }}{% if form.appliedload.errors %}<div class="text-danger small">{{ form.appliedload.errors }}</div>{% endif %}</td>
+                    <td>{{ form.loadcelltension }}{% if form.loadcelltension.errors %}<div class="text-danger small">{{ form.loadcelltension.errors }}</div>{% endif %}</td>
+                    <td>{{ form.loadcellrawmv }}{% if form.loadcellrawmv.errors %}<div class="text-danger small">{{ form.loadcellrawmv.errors }}</div>{% endif %}</td>
+                    <td class="error-lbs align-middle">—</td>
+                    <td class="error-pct align-middle">—</td>
+                    {% if not new %}
+                    <td class="align-middle no-print">
+                        {% if form.instance.pk %}
+                        <div class="form-check">
+                            {{ form.DELETE }}
+                            <label class="sr-only" for="{{ form.DELETE.id_for_label }}">Remove this reading</label>
+                        </div>
+                        {% endif %}
+                    </td>
+                    {% endif %}
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {# A blank row for Add row to copy. #}
+        <template id="{{ prefix }}-empty">
+            {% with form=formset.empty_form %}
+            <tr class="reading">
+                <td>{{ form.appliedload }}</td>
+                <td>{{ form.loadcelltension }}</td>
+                <td>{{ form.loadcellrawmv }}</td>
+                <td class="error-lbs align-middle">—</td>
+                <td class="error-pct align-middle">—</td>
+                {% if not new %}<td class="no-print"></td>{% endif %}
+            </tr>
+            {% endwith %}
+        </template>
+    </div>
+    {% endwith %}
+    {% endfor %}
+
+    <div class="d-flex flex-wrap no-print mb-4" style="gap: 8px">
+        <button type="submit" class="btn btn-primary">Save readings</button>
+        <a href="{% url 'calibrationdetail' calibration.pk %}" class="btn btn-outline-secondary">{% if new %}Skip for now{% else %}Cancel{% endif %}</a>
+        {% if new %}
+        <button type="button" class="btn btn-outline-secondary ml-sm-auto" onclick="window.print()">
+            <i class="bi bi-printer" aria-hidden="true"></i> Print worksheet
+        </button>
+        {% endif %}
+    </div>
+</form>
+
+<script>
+(function () {
+    'use strict';
+    const form = document.getElementById('readings-form');
+    const accuracy = parseFloat(form.dataset.accuracy);
+
+    // Error of one row: load cell tension minus applied load, and as a
+    // percentage of the applied load; flagged when outside the accuracy.
+    function updateRow(row) {
+        const applied = parseFloat(row.querySelector('input.appliedload').value);
+        const tension = parseFloat(row.querySelector('input.loadcelltension').value);
+        const lbs = row.querySelector('.error-lbs'), pct = row.querySelector('.error-pct');
+        if (isNaN(applied) || isNaN(tension) || applied === 0) {
+            lbs.textContent = pct.textContent = '—';
+            row.classList.remove('table-danger');
+            return;
+        }
+        const error = tension - applied, percent = error / applied * 100;
+        lbs.textContent = error.toFixed(2);
+        pct.textContent = percent.toFixed(2) + '%';
+        row.classList.toggle('table-danger', !isNaN(accuracy) && Math.abs(percent) > accuracy);
+    }
+
+    form.addEventListener('input', function (e) {
+        const row = e.target.closest('tr.reading');
+        if (row) updateRow(row);
+    });
+    form.querySelectorAll('tr.reading').forEach(updateRow);
+
+    // Add row: copy the blank row with the next form number.
+    form.querySelectorAll('[data-add-row]').forEach(function (button) {
+        button.addEventListener('click', function () {
+            const prefix = button.dataset.addRow;
+            const total = document.getElementById(`id_${prefix}-TOTAL_FORMS`);
+            const index = parseInt(total.value, 10);
+            const html = document.getElementById(`${prefix}-empty`).innerHTML.replace(/__prefix__/g, index);
+            document.getElementById(`${prefix}-rows`).insertAdjacentHTML('beforeend', html);
+            total.value = index + 1;
+            const rows = document.getElementById(`${prefix}-rows`).querySelectorAll('tr.reading');
+            rows[rows.length - 1].querySelector('input').focus();
+        });
+    });
+})();
+</script>
+{% endblock content %}
