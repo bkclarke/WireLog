@@ -1,0 +1,8 @@
+{# Disables a data-once form's buttons once it is sent, so a double click can't record the cast twice. #}
+<script>
+document.querySelectorAll('form[data-once]').forEach(function (form) {
+    form.addEventListener('submit', function () {
+        form.querySelectorAll('button[type=submit]').forEach(function (button) { button.disabled = true; });
+    });
+});
+</script>

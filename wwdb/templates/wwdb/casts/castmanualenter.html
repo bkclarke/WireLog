@@ -1,15 +1,14 @@
-﻿<!--templates/castmanualenter.html-->
 {% extends "wwdb/base.html" %}
-{% load bootstrap4 %}
-{{ form.media }}
-
 {% block content %}
-<h1>Enter manual cast</h1>
-<div class="container pt-2 pb-2 pl-5 pr-5">
-    <form action="" method="post" data-modal-form>
+<div class="container p-4">
+    <h1 class="mb-4">Add a cast without calculation</h1>
+    <form action="" method="post" class="form" data-modal-form>
         {% csrf_token %}
-        {% bootstrap_form form %}
-        <input type="submit" value="save">
+        <p class="text-muted small">Nothing is worked out: enter the max tension and payout yourself.</p>
+        {% include "wwdb/casts/cast_fields.html" %}
+        <div class="form-group">
+            <input type="submit" value="Save" class="btn btn-primary">
+        </div>
     </form>
 </div>
 {% endblock content %}

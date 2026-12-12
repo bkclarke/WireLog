@@ -1,0 +1,61 @@
+{% comment %}
+The fields of a cast form (forms.CastForm and its kinds), laid out like the
+cutback form: each time beside its operator, deployment type beside winch,
+then the checkboxes and notes. Shows only the fields the form has.
+{% endcomment %}
+{% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+
+{% if 'startdate' in form.fields or 'startoperator' in form.fields %}
+<div class="form-row">
+    {% if 'startdate' in form.fields %}{% include "wwdb/casts/cast_field.html" with field=form.startdate cols="col-md-5" %}{% endif %}
+    {% if 'startoperator' in form.fields %}{% include "wwdb/casts/cast_field.html" with field=form.startoperator cols="col-md-7" %}{% endif %}
+</div>
+{% endif %}
+
+{% if 'enddate' in form.fields or 'endoperator' in form.fields %}
+<div class="form-row">
+    {% if 'enddate' in form.fields %}{% include "wwdb/casts/cast_field.html" with field=form.enddate cols="col-md-5" %}{% endif %}
+    {% if 'endoperator' in form.fields %}{% include "wwdb/casts/cast_field.html" with field=form.endoperator cols="col-md-7" %}{% endif %}
+</div>
+{% endif %}
+
+{% if 'winch' in form.fields %}
+<div class="form-row">
+    {% include "wwdb/casts/cast_field.html" with field=form.deploymenttype cols="col-md-5" %}
+    {% include "wwdb/casts/cast_field.html" with field=form.winch cols="col-md-7" %}
+</div>
+{% endif %}
+
+{% if 'wire' in form.fields %}
+<div class="form-row">
+    {% include "wwdb/casts/cast_field.html" with field=form.wire cols="col-md-12" %}
+</div>
+{% endif %}
+
+{% if 'maxtension' in form.fields %}
+<div class="form-row">
+    {% include "wwdb/casts/cast_field.html" with field=form.maxtension cols="col-md-5" %}
+    {% include "wwdb/casts/cast_field.html" with field=form.maxpayout cols="col-md-7" %}
+</div>
+{% endif %}
+
+<div class="mb-3">
+    {% if 'wirerinse' in form.fields %}
+    <div class="form-check form-check-inline">
+        {{ form.wirerinse }}
+        <label class="form-check-label" for="{{ form.wirerinse.id_for_label }}">{{ form.wirerinse.label }}</label>
+    </div>
+    {% endif %}
+    {% if 'flagforreview' in form.fields %}
+    <div class="form-check form-check-inline">
+        {{ form.flagforreview }}
+        <label class="form-check-label" for="{{ form.flagforreview.id_for_label }}">{{ form.flagforreview.label }}</label>
+    </div>
+    {% endif %}
+</div>
+
+<div class="form-group mb-4">
+    {{ form.notes.label_tag }}
+    {{ form.notes }}
+    {% if form.notes.errors %}<div class="text-danger small">{{ form.notes.errors }}</div>{% endif %}
+</div>

@@ -7,205 +7,133 @@ from datetime import datetime
 from django.core.exceptions import ValidationError
 from django.forms import modelformset_factory
 from django.utils import timezone
+from django.db.models import Q
 
 
-class StartCastForm(ModelForm):
-    flagforreview = forms.BooleanField(required=False)
-    deploymenttype = forms.ModelChoiceField(DeploymentType.objects.filter(status=True), widget=forms.Select(attrs={'class': 'form-control'}))
-    winch = forms.ModelChoiceField(Winch.objects.filter(status=True), widget=forms.Select(attrs={'class': 'form-control'}))
-    startoperator = forms.ModelChoiceField(WinchOperator.objects.filter(status=True), widget=forms.Select(attrs={'class': 'form-control'}))
+CAST_WIDGETS = {
+    'startdate': DateTimePickerInput(),
+    'enddate': DateTimePickerInput(),
+    'startoperator': forms.Select(attrs={'class': 'form-control'}),
+    'endoperator': forms.Select(attrs={'class': 'form-control'}),
+    'deploymenttype': forms.Select(attrs={'class': 'form-control'}),
+    'winch': forms.Select(attrs={'class': 'form-control'}),
+    'wire': forms.Select(attrs={'class': 'form-control'}),
+    'maxtension': forms.NumberInput(attrs={'class': 'form-control', 'min': '0'}),
+    'maxpayout': forms.NumberInput(attrs={'class': 'form-control', 'min': '0'}),
+    'notes': forms.Textarea(attrs={'class': 'form-control', 'rows': 3, 'placeholder': 'Notes'}),
+}
+CAST_LABELS = {
+    'maxtension': 'Max tension (lbf)',
+    'maxpayout': 'Max payout (m)',
+}
 
 
-    class Meta:
-        model = Cast
-        fields = [
-            'startoperator',
-            'startdate',
-            'deploymenttype',
-            'winch',
-            'notes',
-            'flagforreview',
-        ]
+class CastForm(ModelForm):
+    """What the cast forms share (laid out by casts/cast_fields.html):
+    operators, winches and deployment types limited to active ones (plus
+    the cast's own, when editing an old cast), notes as a text area, and
+    an end time after the start time."""
 
-        widgets = {
-            'startdate': DateTimePickerInput(),
-            "notes": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 100%; align: center;",
-                    "placeholder": "Notes",
-                }),
-            }
+    # Checkboxes: the model's fields allow "unknown", which a plain
+    # BooleanField would otherwise show as a three-way list.
+    wirerinse = forms.BooleanField(required=False, label='Wire rinse',
+                                   widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}))
+    flagforreview = forms.BooleanField(required=False, label='Flag for review',
+                                       widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}))
 
+    ACTIVE_ONLY = {
+        'startoperator': WinchOperator,
+        'endoperator': WinchOperator,
+        'winch': Winch,
+        'deploymenttype': DeploymentType,
+    }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        active_operators = WinchOperator.objects.filter(status=True)
-        active_winches = Winch.objects.filter(status=True)
-        active_deployments = DeploymentType.objects.filter(status=True)
-        self.fields['startoperator'].queryset  = active_operators
-        self.fields['winch'].queryset  = active_winches
-        self.fields['deploymenttype'].queryset  = active_deployments
+        for name, model in self.ACTIVE_ONLY.items():
+            if name not in self.fields:
+                continue
+            choices = Q(status=True)
+            current = getattr(self.instance, f'{name}_id', None)
+            if current is not None:
+                choices |= Q(pk=current)
+            self.fields[name].queryset = model.objects.filter(choices)
+        for name in ('wirerinse', 'flagforreview'):
+            if name in self.fields:
+                self.fields[name].initial = bool(getattr(self.instance, name, False))
+
+    def clean(self):
+        cleaned = super().clean()
+        start = cleaned.get('startdate', self.instance.startdate)
+        end = cleaned.get('enddate')
+        if start and end and end < start:
+            self.add_error('enddate', 'The end must be after the start.')
+        return cleaned
 
 
-class ManualCastForm(ModelForm):
-
-    class Meta:
-        model = Cast
-        fields = [
-            'startoperator',
-            'endoperator',
-            'startdate',
-            'enddate',
-            'deploymenttype',
-            'winch',
-            'wire',
-            'notes',
-            'maxtension',
-            'maxpayout',
-        ]
-
-        widgets = {
-            "notes": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 100%; align: center;",
-                    "placeholder": "Notes",
-                }
-            ),
-            'startdate': DateTimePickerInput(), 
-            'enddate': DateTimePickerInput()
-            }
-
-class StartEndCastForm(ModelForm):
-    flagforreview = forms.BooleanField(required=False)
-    wirerinse = forms.BooleanField(required=False)
-    deploymenttype = forms.ModelChoiceField(DeploymentType.objects.filter(status=True), widget=forms.Select(attrs={'class': 'form-control'}))
-    winch = forms.ModelChoiceField(Winch.objects.filter(status=True), widget=forms.Select(attrs={'class': 'form-control'}))
-    startoperator = forms.ModelChoiceField(WinchOperator.objects.filter(status=True), widget=forms.Select(attrs={'class': 'form-control'}))
-    endoperator = forms.ModelChoiceField(WinchOperator.objects.filter(status=True), widget=forms.Select(attrs={'class': 'form-control'}))
+class StartCastForm(CastForm):
+    """Start cast. A blank start time means now."""
 
     class Meta:
         model = Cast
-        fields = [
-            'startoperator',
-            'endoperator',
-            'startdate',
-            'enddate',
-            'deploymenttype',
-            'winch',
-            'wire',
-            'notes',
-            'maxtension',
-            'maxpayout',
-        ]
+        fields = ['startdate', 'startoperator', 'deploymenttype', 'winch', 'flagforreview', 'notes']
+        widgets = CAST_WIDGETS
+        labels = {'startoperator': 'Operator', 'startdate': 'Start time'}
+        help_texts = {'startdate': 'Leave blank to use the time you press Start cast.'}
 
-        widgets = {
-            "notes": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 100%; align: center;",
-                    "placeholder": "Notes",
-                }
-            ),
-            'startdate': DateTimePickerInput(), 
-            'enddate': DateTimePickerInput()
-            }
 
-class EndCastForm(ModelForm):
-    flagforreview = forms.BooleanField(required=False)
-    wirerinse = forms.BooleanField(required=False)
-    endoperator = forms.ModelChoiceField(WinchOperator.objects.filter(status=True), widget=forms.Select(attrs={'class': 'form-control'}))
+class EndCastForm(CastForm):
+    """End cast. A blank end time means now."""
 
-  
     class Meta:
         model = Cast
-  
-        fields = [
-            'endoperator',
-            'notes',
-            'enddate',
-            'wirerinse',
-            'flagforreview',
-        ]
+        fields = ['enddate', 'endoperator', 'wirerinse', 'flagforreview', 'notes']
+        widgets = CAST_WIDGETS
+        labels = {'endoperator': 'Operator', 'enddate': 'End time'}
+        help_texts = {'enddate': 'Leave blank to use the time you press End cast.'}
 
-        widgets = {
-            'enddate': DateTimePickerInput(),
-            "notes": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 100%; align: center;",
-                    "placeholder": "Notes",
-                }),
-            }
-
-"""
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        active_operators = WinchOperator.objects.filter(status=True)
-        self.fields['endoperator'].queryset  = active_operators
-"""
+        # Blank, so that a blank end means "now" even when ending again.
+        self.initial['enddate'] = None
 
-"""       
-    def is_valid(self):
-        valid = super().is_valid()
 
-        if hasattr(self, 'cleaned_data') and valid:
+class StartEndCastForm(CastForm):
+    """A past cast: max tension and payout are worked out from the logged
+    data (views.caststartend)."""
 
-            start_date = self.cleaned_data.get('startdate')
-            end_date = self.cleaned_data.get('enddate')
-            if not end_date:
-                self.add_error('enddate', 'Please enter end date')
-                valid = False
-            elif end_date < start_date:
-                self.add_error('enddate', 'End date must be greater than start date')
-                valid = False
-        return valid     
-""" 
-
-class EditCastForm(ModelForm):
-    flagforreview = forms.BooleanField(required=False)
-  
     class Meta:
         model = Cast
-  
-        fields = [
-            'startoperator',
-            'endoperator',
-            'startdate',
-            'enddate',
-            'deploymenttype',
-            'winch',
-            'notes',
-            'flagforreview',
-        ]
+        fields = ['startdate', 'startoperator', 'enddate', 'endoperator',
+                  'deploymenttype', 'winch', 'wirerinse', 'flagforreview', 'notes']
+        widgets = CAST_WIDGETS
+        labels = CAST_LABELS
 
-        widgets = {
-            "notes": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 100%; align: center;",
-                    "placeholder": "Notes",
-                }
-            ),
-            'startdate': DateTimePickerInput(), 
-            'enddate': DateTimePickerInput()
-            }
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in ('startdate', 'enddate', 'startoperator', 'endoperator'):
+            self.fields[name].required = True
 
-        def is_valid(self):
-            valid = super().is_valid()
 
-            if hasattr(self, 'cleaned_data') and valid:
+class ManualCastForm(StartEndCastForm):
+    """A cast with its max tension and payout entered by hand: nothing is
+    worked out."""
 
-                start_date = self.cleaned_data.get('startdate')
-                end_date = self.cleaned_data.get('enddate')
-                if not end_date:
-                    self.add_error('enddate', 'Please enter end date')
-                    valid = False
-                elif end_date < start_date:
-                    self.add_error('enddate', 'End date must be greater than start date')
-                    valid = False
-            return valid  
+    class Meta(StartEndCastForm.Meta):
+        fields = ['startdate', 'startoperator', 'enddate', 'endoperator',
+                  'deploymenttype', 'winch', 'wire', 'maxtension', 'maxpayout',
+                  'wirerinse', 'flagforreview', 'notes']
+
+
+class EditCastForm(StartEndCastForm):
+    """Edit cast: the cast's wire, length and duration are worked out again
+    (views.castedit). The end can stay blank: the cast may not have ended."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['enddate'].required = False
+        self.fields['endoperator'].required = False
+
 
 class EditFactorofSafetyForm(ModelForm):
   

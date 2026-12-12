@@ -1,88 +1,12 @@
-﻿<!--templates/caststart.html-->
 {% extends "wwdb/base.html" %}
-{% load static %}
-{% load bootstrap4 %}
-{{ form.media }}
-
 {% block content %}
-<h1>Start Cast</h1>
-<div class="container pt-2 pb-2 pl-5 pr-5">
-    <form action="" method="post">
+<div class="container p-4">
+    <h1 class="mb-4">Start a cast</h1>
+    <form action="" method="post" class="form" data-once>
         {% csrf_token %}
-        {{ form.non_field_errors }}
-        <p>Operator</p>
-        <div class="fieldWrapper">
-            {{ form.startoperator.errors }}
-            {{ form.startoperator }}
-        </div>
-        <br>
-        <!--
-        <div class="form-check">
-            <input class="form-check-input" type="checkbox" value="" id="startdatecheck">
-            <label class="form-check-label" for="defaultCheck1">
-                Enter date manually
-            </label> <img src="{% static 'img/info_icon.png' %}" alt="Example Image" data-toggle="tooltip" data-placement="left" title="Only enter date if the cast has already started.  Use date icon to select date.">
-        </div>
-        <div id="startdatefield" style="display:none;">
-            <p>Start Date</p>
-            <div class="fieldWrapper">
-                {{ form.startdate.errors }}
-                {{ form.startdate }}
-            </div>
-        </div>
-        <br>
-        -->
-        <p>Deployment type</p>
-        <div>
-            {{ form.deploymenttype.errors }}
-            {{ form.deploymenttype }}
-        </div>
-        <br>
-        <p>Winch</p>
-        <div class="fieldWrapper">
-            {{ form.winch.errors }}
-            {{ form.winch }}
-        </div>
-        <br>
-        <p>Notes</p>
-        <div class="">
-            {{ form.notes.errors }}
-            {{ form.notes }}
-        </div>
-        <br>
-        <p>Flag for review</p>
-        <div class="fieldWrapper">
-            {{ form.flagforreview.errors }}
-            {{ form.flagforreview }}
-        </div>
-        <br>
-
-        <button class="cast-start-btn" type="submit" value="save">START CAST</button>
+        {% include "wwdb/casts/cast_fields.html" %}
+        <button type="submit" class="btn btn-success btn-lg">Start cast</button>
     </form>
 </div>
-<!--
-<script>
-    // Wait for the DOM to be fully loaded
-    document.addEventListener("DOMContentLoaded", function () {
-        // Initialize tooltips
-        var tooltips = document.querySelectorAll('[data-toggle="tooltip"]');
-        var tooltipInstances = new bootstrap.Tooltip(tooltips);
-    });
-</script>
-<script>
-    $(document).ready(function () {
-        $("#startdatecheck").click(function () {
-            $("#startdatefield").toggle();
-        });
-    });
-</script>
--->
-<script>
-    $(document).ready(function () {
-        $("form").on("submit", function () {
-            $("input[type=submit]").attr("disabled", true);
-            return true;
-        });
-    });
-</script>
+{% include "wwdb/casts/submit_once.html" %}
 {% endblock content %}

@@ -1,79 +1,15 @@
-﻿{% extends "wwdb/base.html" %}
-{% load static %}
-{% load bootstrap4 %}
-{{ form.media }}
-
+{% extends "wwdb/base.html" %}
 {% block content %}
-<h1>End Cast</h1>
-<form action="" method="post">
-    {% csrf_token %}
-    {{ form.non_field_errors }}
-    <p>Operator</p>
-    <div class="fieldWrapper">
-        {{ form.endoperator.errors }}
-        {{ form.endoperator }}
-    </div>
-    <br>
-    <!--
-    <div class="form-check">
-        <input class="form-check-input" type="checkbox" value="" id="enddatecheck">
-        <label class="form-check-label" for="defaultCheck1">
-            Enter date manually
-        </label> <img src="{% static 'img/info_icon.png' %}" alt="Example Image" data-toggle="tooltip" data-placement="left" title="Only enter date if the cast has already started.  Use date icon to select date.">
-    </div>
-    <div id="enddatefield" style="display:none;">
-        <p>End Date</p>
-        <div class="fieldWrapper">
-            {{ form.enddate.errors }}
-            {{ form.enddate }}
-        </div>
-    </div>
-    <br>
-    -->
-    <p>Notes</p>
-    <div class="">
-        {{ form.notes.errors }}
-        {{ form.notes }}
-    </div>
-    <br>
-    <p>Wire rinse</p>
-    <div class="">
-        {{ form.wirerinse.errors }}
-        {{ form.wirerinse }}
-    </div>
-    <br>
-    <p>Flag for review</p>
-    <div class="fieldWrapper">
-        {{ form.flagforreview.errors }}
-        {{ form.flagforreview }}
-    </div>
-    <br>
-
-    <button class="cast-end-btn" type="submit" value="save">END CAST</button>
-</form>
-<!--
-<script>
-    // Wait for the DOM to be fully loaded
-    document.addEventListener("DOMContentLoaded", function () {
-        // Initialize tooltips
-        var tooltips = document.querySelectorAll('[data-toggle="tooltip"]');
-        var tooltipInstances = new bootstrap.Tooltip(tooltips);
-    });
-</script>
-<script>
-    $(document).ready(function () {
-        $("#enddatecheck").click(function () {
-            $("#enddatefield").toggle();
-        });
-    });
-</script>
--->
-<script>
-    $(document).ready(function () {
-        $("form").on("submit", function () {
-            $("input[type=submit]").attr("disabled", true);
-            return true;
-        });
-    });
-</script>
+<div class="container p-4">
+    <h1 class="mb-2">End the cast</h1>
+    <p class="text-muted mb-4">
+        Started {{ cast.startdate|date:"Y-m-d H:i"|default:"(no start time)" }}{% if cast.startoperator %} by {{ cast.startoperator }}{% endif %}{% if cast.winch %} on {{ cast.winch }}{% endif %}{% if cast.deploymenttype %} · {{ cast.deploymenttype }}{% endif %}
+    </p>
+    <form action="" method="post" class="form" data-once>
+        {% csrf_token %}
+        {% include "wwdb/casts/cast_fields.html" %}
+        <button type="submit" class="btn btn-danger btn-lg">End cast</button>
+    </form>
+</div>
+{% include "wwdb/casts/submit_once.html" %}
 {% endblock content %}

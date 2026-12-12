@@ -1,14 +1,14 @@
-﻿<!--templates/castmanualedit.html-->
 {% extends "wwdb/base.html" %}
-{% load bootstrap4 %}
-{{ form.media }}
-
 {% block content %}
-<h1>Manually edit Cast</h1>
-<p>Submitting this form will not automatically calculate values.  Only values absolutely necessary for logging are included.</p>
-<form action="" method="post" data-modal-form>
-    {% csrf_token %}
-    {% bootstrap_form form %}
-    <input type="submit" value="update">
-</form>
+<div class="container p-4">
+    <h1 class="mb-4">Edit cast without calculation</h1>
+    <form action="" method="post" class="form" data-modal-form>
+        {% csrf_token %}
+        <p class="text-muted small">Saving does not work anything out: the max tension and payout are as entered.</p>
+        {% include "wwdb/casts/cast_fields.html" %}
+        <div class="form-group">
+            <input type="submit" value="Save" class="btn btn-primary">
+        </div>
+    </form>
+</div>
 {% endblock content %}

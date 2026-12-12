@@ -564,62 +564,35 @@ Classes related to create, update, delete, view Cast model
 """
 
 def caststart(request):
-    context ={}
+    """Start cast (the header's button). Goes on to the cast's End cast page."""
     form = StartCastForm(request.POST or None)
-    if request.method == "POST":
-        form = StartCastForm(request.POST, request.FILES)
-        if form.is_valid():
-            form.save()
-            cast=Cast.objects.last()
-            cast.refresh_from_db()
-            cast.get_active_wire()
-            if cast.startdate == None:
-                cast.startcast_get_datetime()
-            cast.save()
-            return HttpResponseRedirect("%i/castend" % cast.pk)
-    else:
-        form = StartCastForm 
-        if 'submitted' in request.GET:
-            submitted = True
-            return render(request, 'wwdb/casts/caststart.html', {'form':form, 'submitted':submitted, 'id':id})
+    if request.method == "POST" and form.is_valid():
+        cast = form.save(commit=False)
+        cast.startcast_get_datetime()  # A blank start time means now.
+        cast.get_active_wire()
+        cast.save()
+        return redirect('castend', id=cast.pk)
+    return render(request, "wwdb/casts/caststart.html", {'form': form})
 
-    template_name = 'caststart.html'
-
-    context = {
-        'form':form,
-        'template_name':template_name}
-
-    return render(request, "wwdb/casts/caststart.html", context)
 
 def caststartend(request):
+    """Add past cast: max tension and payout are worked out from the
+    logged data."""
     form = StartEndCastForm(request.POST or None)
-
     if request.method == "POST":
         if form.is_valid():
             cast = form.save()
-            cast.refresh_from_db()
             cast.get_active_wire()
             cast.endcastcal()
             cast.get_active_length()
             cast.get_active_safeworkingtension()
             cast.get_active_factorofsafety()
-            cast.save()
-            cast.refresh_from_db()
             cast.get_cast_duration()
             cast.save()
-            return redirect('castreport')  # This should redirect to the cast report
-        else:
-            logger.debug("Cast form errors: %s", form.errors.as_json())
+            return redirect('castreport')
+        logger.debug("Cast form errors: %s", form.errors.as_json())
+    return render(request, "wwdb/casts/caststartend.html", {'form': form})
 
-    # No need to redefine form if it's already defined
-    submitted = 'submitted' in request.GET
-
-    context = {
-        'form': form,
-        'submitted': submitted,
-    }
-
-    return render(request, "wwdb/casts/caststartend.html", context)
 
 def cast_end(request):
     last = Cast.objects.order_by('-pk').first()
@@ -627,91 +600,60 @@ def cast_end(request):
         # No casts recorded yet: send the user to start one instead.
         return redirect('caststart')
     return redirect('castend', id=last.pk)
-	
+
+
 def castend(request, id):
-    context ={}
-    obj = Cast.objects.get(id=id)
-    form = EndCastForm(request.POST or None, instance = obj)
-    if request.method == 'POST':
-        if form.is_valid():
-            form.save()
-            if obj.enddate == None:
-                obj.endcast_get_datetime()
-            obj.save()
-            obj.refresh_from_db()
-            obj.get_active_wire()
-            obj.endcastcal()
-            obj.get_cast_duration()
-            obj.get_active_length()
-            obj.get_active_safeworkingtension()
-            obj.get_active_factorofsafety()
-            obj.save()
+    """End cast. A blank end time means now; then the cast's max tension
+    and payout are worked out from the logged data."""
+    cast = get_object_or_404(Cast, id=id)
+    form = EndCastForm(request.POST or None, instance=cast)
+    if request.method == 'POST' and form.is_valid():
+        cast = form.save(commit=False)
+        cast.endcast_get_datetime()
+        cast.save()
+        cast.get_active_wire()
+        cast.endcastcal()
+        cast.get_cast_duration()
+        cast.get_active_length()
+        cast.get_active_safeworkingtension()
+        cast.get_active_factorofsafety()
+        cast.save()
+        return redirect('castenddetail', cast.pk)
+    return render(request, "wwdb/casts/castend.html", {'form': form, 'cast': cast})
 
-            return redirect('castenddetail', obj.pk)
-    context["form"] = form
-
-    template_name = 'castend.html'
-
-    context = {
-        'form':form,
-        'template_name':template_name}
-
-    return render(request, "wwdb/casts/castend.html", context)
 
 @admin_required
 def castedit(request, id):
     cast = get_object_or_404(Cast, id=id)
+    form = EditCastForm(request.POST or None, instance=cast)
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            cast = form.save(commit=False)
+            cast.get_active_wire()
+            cast.endcastcal()
+            cast.get_cast_duration()
+            cast.save()
+        return redirect('castreport')
+    return render(request, "wwdb/casts/castedit.html", {"form": form, "cast": cast})
 
-    if request.method == "POST":
-        form = EditCastForm(request.POST, instance=cast)
-        if form.is_valid():
-            with transaction.atomic():
-                cast = form.save(commit=False)       
-                cast.get_active_wire()
-                cast.endcastcal()                    
-                cast.get_cast_duration()
-                cast.save()                         
-                form.save_m2m()                      
-            return redirect('castreport')
-    else:
-        form = EditCastForm(instance=cast)
-
-    return render(request, "wwdb/casts/castedit.html", {"form": form})
 
 def castmanualenter(request):
-    context ={}
+    """Add cast without calculation: nothing is worked out."""
     form = ManualCastForm(request.POST or None)
-    if request.method == "POST":
-        form = ManualCastForm(request.POST, request.FILES)
-        if form.is_valid():
-            form.save()
-            cast=Cast.objects.last()
-            return redirect('castenddetail', cast.pk)
-    else:
-        form = ManualCastForm
-        if 'submitted' in request.GET:
-            submitted = True
-            return render(request, 'wwdb/casts/castmanualenter.html', {'form':form, 'submitted':submitted, 'id':id})
+    if request.method == "POST" and form.is_valid():
+        cast = form.save()
+        return redirect('castenddetail', cast.pk)
+    return render(request, "wwdb/casts/castmanualenter.html", {'form': form})
 
-    context['form']= form
-
-    return render(request, "wwdb/casts/castmanualenter.html", context)
 
 @admin_required
 def castmanualedit(request, id):
-    context ={}
-    obj = get_object_or_404(Cast, id=id)
-    if request.method == 'POST':
-        form = ManualCastForm(request.POST, instance = obj)
-        if form.is_valid():
-            form.save()
-            obj.save()
-            return redirect('castreport')
-    else:
-        form = ManualCastForm(instance = obj)
-
-    context["form"] = form
-    return render(request, "wwdb/casts/castmanualedit.html", context)
+    cast = get_object_or_404(Cast, id=id)
+    form = ManualCastForm(request.POST or None, instance=cast)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        return redirect('castreport')
+    return render(request, "wwdb/casts/castmanualedit.html", {"form": form, "cast": cast})
 
 
 def castdetail(request, pk):

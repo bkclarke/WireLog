@@ -8,7 +8,7 @@ They use a throwaway SQLite database, never persistent/winchdb.db, and do
 not touch the MySQL telemetry database.
 """
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from unittest.mock import patch
 
 from django.apps import apps
@@ -1216,3 +1216,65 @@ class CalibrationReadingsTests(TestCase):
                 'tv1-1-id': drop.pk, 'tv1-1-appliedload': 2000, 'tv1-1-loadcelltension': 2500, 'tv1-1-DELETE': 'on'}
         self.assertRedirects(self.client.post(url, data), self.page)
         self.assertEqual(list(TensionVerification.objects.values_list('pk', 'loadcelltension')), [(keep.pk, 1005)])
+
+
+class CastFormTests(TestCase):
+    """The cast forms, laid out like the cutback form."""
+
+    def setUp(self):
+        from .models import WinchOperator
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.operator = WinchOperator.objects.create(name='A. Operator')
+        self.retired = WinchOperator.objects.create(name='B. Retired', status=False)
+        self.winch = Winch.objects.create(name='Winch 1')
+        self.deployment = DeploymentType.objects.create(name='CTD')
+
+    def test_start_cast_layout_and_blank_time_means_now(self):
+        from .models import Cast
+        response = self.client.get(reverse('caststart'))
+        self.assertContains(response, 'class="form-row"', html=False)
+        self.assertContains(response, '<textarea', html=False)
+        self.assertContains(response, 'Leave blank to use the time you press Start cast.')
+        before = datetime.now().replace(microsecond=0)
+        response = self.client.post(reverse('caststart'), {
+            'startoperator': self.operator.pk, 'winch': self.winch.pk,
+            'deploymenttype': self.deployment.pk, 'flagforreview': 'on', 'notes': 'Line one'})
+        cast = Cast.objects.get()
+        self.assertRedirects(response, reverse('castend', args=[cast.pk]), fetch_redirect_response=False)
+        self.assertGreaterEqual(cast.startdate, before)
+        self.assertTrue(cast.flagforreview)
+
+    def test_end_cast_refuses_an_end_before_the_start(self):
+        from .models import Cast
+        cast = Cast.objects.create(startoperator=self.operator, winch=self.winch,
+                                   startdate=datetime(2026, 12, 1, 10, 0))
+        response = self.client.post(reverse('castend', args=[cast.pk]), {
+            'endoperator': self.operator.pk, 'enddate': '2026-12-01 09:00:00'})
+        self.assertContains(response, 'The end must be after the start.')
+        self.assertContains(response, 'Started 2026-12-01 10:00 by A. Operator on Winch 1')
+
+    def test_past_cast_saves_its_checkboxes(self):
+        from .models import Cast
+        response = self.client.post(reverse('caststartend'), {
+            'startdate': '2026-12-01 10:00:00', 'enddate': '2026-12-01 11:00:00',
+            'startoperator': self.operator.pk, 'endoperator': self.operator.pk,
+            'deploymenttype': self.deployment.pk, 'winch': self.winch.pk,
+            'wirerinse': 'on', 'flagforreview': 'on'})
+        self.assertRedirects(response, reverse('castreport'), fetch_redirect_response=False)
+        cast = Cast.objects.get()
+        self.assertEqual((cast.wirerinse, cast.flagforreview, cast.duration is not None), (True, True, True))
+
+    def test_editing_keeps_an_inactive_operator_choosable(self):
+        from .models import Cast
+        cast = Cast.objects.create(startoperator=self.retired, winch=self.winch,
+                                   deploymenttype=self.deployment, startdate=datetime(2026, 12, 1, 10, 0))
+        form = self.client.get(reverse('castedit', args=[cast.pk])).context['form']
+        self.assertIn(self.retired, form.fields['startoperator'].queryset)
+        self.assertNotIn(self.retired, form.fields['endoperator'].queryset)
+        self.assertFalse(form.fields['enddate'].required)  # The cast may not have ended.
+
+    def test_manual_cast_has_tension_and_payout(self):
+        response = self.client.get(reverse('castmanualenter'))
+        self.assertContains(response, 'Max tension (lbf)')
+        self.assertContains(response, 'Max payout (m)')
+        self.assertContains(response, 'data-modal-form')
