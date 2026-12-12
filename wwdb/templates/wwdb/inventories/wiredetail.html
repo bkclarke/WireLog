@@ -200,8 +200,8 @@ been used, and its history (views.wiredetail).
     <div class="card-header d-flex align-items-center">
         <h2 class="h5 mb-0">Moves</h2>
         <button type="button" class="btn btn-outline-primary btn-sm ml-auto"
-                data-form-url="{{ move_url }}" data-title="Move {{ wire.nsfid|default:'tension member' }}">
-            <i class="bi bi-arrow-left-right" aria-hidden="true"></i> Move
+                data-form-url="{{ move_url }}" data-title="Record move of {{ wire.nsfid|default:'tension member' }}">
+            <i class="bi bi-arrow-left-right" aria-hidden="true"></i> Record move
         </button>
     </div>
     {% if moves %}
@@ -214,7 +214,7 @@ been used, and its history (views.wiredetail).
             <tbody>
             {% for move in moves %}
             <tr>
-                <td>{{ move.date|date:"Y-m-d" }}</td>
+                <td>{% url 'wirelocationedit' move.pk as edit_url %}<a href="{{ edit_url }}" data-form-url="{{ edit_url }}" data-title="Edit move" title="Edit this move">{{ move.date|date:"Y-m-d"|default:"No date" }}</a></td>
                 <td>{% if move.previous %}{{ move.previous.place }}{% else %}<span class="text-muted">First move</span>{% endif %}</td>
                 <td>{{ move.place }}</td>
                 <td>{{ move.enteredby|default:"" }}</td>

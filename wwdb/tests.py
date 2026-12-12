@@ -2139,9 +2139,18 @@ class TensionMemberPageLayoutTests(TestCase):
         CutbackRetermination.objects.create(wire=wire, date=date(2026, 12, 1), wetendtag=8000)
         html = self.client.get(reverse('wiredetail', args=[wire.pk])).content.decode()
         moves = html[html.index('>Moves</h2>'):html.index('Cutbacks and reterminations</h2>')]
-        self.assertIn('data-title="Move 0043"', moves)
-        self.assertNotIn('data-title="Move 0043"', html[:html.index('>Moves</h2>')])
+        self.assertIn('data-title="Record move of 0043"', moves)
+        self.assertIn('Record move', moves)
+        self.assertNotIn('data-title="Record move of 0043"', html[:html.index('>Moves</h2>')])
         cutbacks = html[html.index('Cutbacks and reterminations</h2>'):html.index('>Break tests</h2>')]
         self.assertEqual(re.findall(r'<th scope="col">([^<]+)</th>', cutbacks),
                          ['Date', 'Cut end', 'Length after', 'Termination', 'Notes'])
         self.assertNotIn('col-lg-6', html[html.index('>Recent casts</h2>'):])
+
+    def test_move_dates_open_the_edit_dialog(self):
+        from .models import WireLocation
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        wire = Wire.objects.create(nsfid='0043')
+        move = WireLocation.objects.create(wireid=wire, date=date(2026, 12, 1))
+        html = self.client.get(reverse('wiredetail', args=[wire.pk])).content.decode()
+        self.assertIn(f'data-form-url="{reverse("wirelocationedit", args=[move.pk])}"', html)
