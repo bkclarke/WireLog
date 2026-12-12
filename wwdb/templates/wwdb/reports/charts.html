@@ -1,65 +1,41 @@
-<!doctype html>
 {% extends "wwdb/base.html" %}
 {% load static %}
 
+{% block extra_head %}
+<script type="text/javascript" src="{% static 'js/echarts.wirelog.min.js' %}"></script>
+{% endblock extra_head %}
+
 {% block content %}
 
-<br>
-
-<form method="get" id="dateRangeForm" class="date-filter-form">
-
+<form method="get" id="dateRangeForm" class="date-filter-form mt-3">
     <div class="date-filter-group">
-
-        <label for="start_date">
-            Start:
-        </label>
-
-        <input type="datetime-local"
-               id="start_date"
-               name="start_date"
-               class="form-control"
-               value="{{ start_date }}"
-               step="1"
-               required>
-
+        <label for="start_date">Start</label>
+        <input type="datetime-local" id="start_date" name="start_date" class="form-control"
+               value="{{ start_date }}" step="1" required>
     </div>
-
-
     <div class="date-filter-group">
-
-        <label for="end_date">
-            End:
-        </label>
-
-        <input type="datetime-local"
-               id="end_date"
-               name="end_date"
-               class="form-control"
-               value="{{ end_date }}"
-               step="1"
-               required>
-
+        <label for="end_date">End</label>
+        <input type="datetime-local" id="end_date" name="end_date" class="form-control"
+               value="{{ end_date }}" step="1" required>
     </div>
-
     <div class="date-filter-group">
-
-        <label for="id_winch">
-            Winch:
-        </label>
-
+        <label for="id_winch">Winch</label>
         {{ form.winch }}
-
     </div>
-
     <div class="date-filter-action">
-
-        <button type="submit"
-                class="btn btn-primary">
-            Filter Data
-        </button>
-
+        <button type="submit" class="btn btn-primary">Show</button>
     </div>
-
+    {% if overlays.cast_choices %}
+    <div class="date-filter-group">
+        <label for="cast-picker">Or pick a cast</label>
+        <select id="cast-picker" class="form-control">
+            <option value="">Choose a cast…</option>
+            {% for cast in overlays.cast_choices %}
+            <option value="{% url 'charts' %}?start_date={{ cast.start }}&amp;end_date={{ cast.end }}&amp;winch={{ winch.id }}">{{ cast.label }}{% if not cast.end %} (open){% endif %}</option>
+            {% endfor %}
+        </select>
+    </div>
+    {% endif %}
 </form>
 
 {% if not db_connected %}
@@ -71,1781 +47,256 @@
 <div class="alert alert-warning mt-3" role="alert">{{ error_message }}</div>
 {% endif %}
 
-<br>
+<div id="zoomStatus" class="alert alert-secondary mt-3" role="status" style="display:none;"></div>
 
-<!-- =============================================================
-     ZOOM STATUS
-     ============================================================= -->
-
-<div id="zoomStatus"
-     class="alert alert-secondary"
-     style="display:none;">
-    Loading higher-resolution data...
+<div class="chart-controls mt-3">
+    <span class="text-muted small mr-auto">Drag across the chart to zoom in; each zoom loads finer data.</span>
+    <button type="button" id="saveImage" class="btn btn-outline-secondary btn-sm">Save image</button>
+    <button type="button" id="resetZoom" class="btn btn-outline-secondary btn-sm">Reset zoom</button>
 </div>
 
-<br>
+<div id="chart"
+     data-winch="{{ winch.id|default_if_none:'' }}"
+     data-winch-name="{{ winch.name|default_if_none:'' }}"
+     data-zoom-url="{% url 'chart_data_zoom' %}"
+     style="width:100%; height:520px;"></div>
 
-
-<!-- =============================================================
-     CHART
-     ============================================================= -->
-
-<div class="chart-controls">
-
-    <button type="button"
-            id="resetZoom"
-            class="btn btn-warning">
-        ↺ Reset Zoom
-    </button>
-
-</div>
-
-<div class="chart-instructions">
-    <strong>Zoom:</strong>
-    Click and drag across the chart to zoom into a specific time range.
-</div>
-
-<div id="container"
-     data-winch="{{ winch.id }}"
-     data-winch-name="{{ winch.name|escape }}"
-     style="width:100%; height:500px;">
-</div>
-
-<br>
-
-
-<!-- =============================================================
-     INFORMATION
-     ============================================================= -->
+{{ overlays|json_script:"chart-overlays" }}
 
 <style>
-    .highcharts-reset-zoom {
-        display: none !important;
-    }
-
-    .highcharts-exporting-group {
-        display: none !important;
-    }
-
-    /* =========================================================
-       DATE FILTER FORM
-       ========================================================= */
-
-    .date-filter-form {
-        display: flex;
-        align-items: end;
-        gap: 20px;
-        flex-wrap: wrap;
-        margin-bottom: 15px;
-    }
-
-
-    .date-filter-group {
-        display: flex;
-        flex-direction: column;
-        gap: 5px;
-    }
-
-
-    .date-filter-group label {
-        font-weight: 600;
-    }
-
-
-    .date-filter-group .form-control {
-        width: 250px;
-    }
-
-
-    .date-filter-action {
-        display: flex;
-        align-items: end;
-    }
-
-
-    /* =========================================================
-       CHART CONTROLS
-       ========================================================= */
-
-    .chart-controls {
-        display: flex;
-        justify-content: flex-end;
-        align-items: center;
-        margin-bottom: 8px;
-    }
-
-
-    #resetZoom {
-        font-size: 1rem;
-        font-weight: 600;
-        padding: 8px 18px;
-    }
-
-
-    /* =========================================================
-       SMALLER WINDOWS
-       ========================================================= */
-
+    .date-filter-form { display: flex; align-items: flex-end; gap: 20px; flex-wrap: wrap; }
+    .date-filter-group { display: flex; flex-direction: column; gap: 5px; }
+    .date-filter-group label { font-weight: 600; margin-bottom: 0; }
+    .date-filter-group .form-control { width: 250px; }
+    .chart-controls { display: flex; align-items: center; gap: 12px; }
     @media (max-width: 700px) {
-
-        .date-filter-form {
-            flex-direction: column;
-            align-items: stretch;
-            gap: 12px;
-        }
-
-
-        .date-filter-group .form-control {
-            width: 100%;
-        }
-
-
-        .date-filter-action {
-            align-items: stretch;
-        }
-
-
-        .date-filter-action button {
-            width: 100%;
-        }
-
-
-        .chart-controls {
-            justify-content: stretch;
-        }
-
-
-        #resetZoom {
-            width: 100%;
-        }
-
+        .date-filter-form { flex-direction: column; align-items: stretch; gap: 12px; }
+        .date-filter-group .form-control { width: 100%; }
     }
-
 </style>
 
 <script>
-
 document.addEventListener('DOMContentLoaded', function () {
+    const el = document.getElementById('chart');
+    const startInput = document.getElementById('start_date');
+    const endInput = document.getElementById('end_date');
+    const zoomStatus = document.getElementById('zoomStatus');
+    const overlays = JSON.parse(document.getElementById('chart-overlays').textContent);
+    const winchId = el.dataset.winch;
+    const winchName = el.dataset.winchName;
+    const maxDays = {{ max_days|default:"14" }};
 
+    // Times arrive without a zone and are drawn as they are (the chart runs in UTC).
+    const toMs = function (text) { return Date.parse(text.replace(' ', 'T') + 'Z'); };
+    const timeText = function (ms) { return new Date(ms).toISOString().replace('T', ' ').slice(0, 19); };
+    const pairs = function (rows) { return rows.map(function (p) { return [toMs(p.date), p.value]; }); };
+    const round = function (v, d) { return v == null ? '–' : Number(v).toFixed(d); };
 
-    /*
-     * ============================================================
-     * CHECK HIGHCHARTS
-     * ============================================================
-     */
+    const original = {
+        tension: JSON.parse("{{ data_json_tension|default:'[]'|escapejs }}"),
+        tension_min: JSON.parse("{{ data_json_tension_min|default:'[]'|escapejs }}"),
+        payout: JSON.parse("{{ data_json_payout|default:'[]'|escapejs }}"),
+        speed: JSON.parse("{{ data_json_speed|default:'[]'|escapejs }}"),
+    };
+    const fullRange = { min: toMs(startInput.value), max: toMs(endInput.value) };
+    let data = original;
+    let range = fullRange;
 
-    if (typeof Highcharts === 'undefined') {
+    const chart = echarts.init(el);
+    window.addEventListener('resize', function () { chart.resize(); });
 
-        console.error("Highcharts is not loaded.");
-
-        document.getElementById('container').innerHTML =
-            '<div class="alert alert-danger">' +
-            'Highcharts is not loaded. Check base.html.' +
-            '</div>';
-
-        return;
+    function showStatus(text, kind) {
+        zoomStatus.className = 'alert mt-3 alert-' + kind;
+        zoomStatus.textContent = text;
+        zoomStatus.style.display = text ? 'block' : 'none';
     }
 
-
-    /*
-     * ============================================================
-     * DOM ELEMENTS
-     * ============================================================
-     */
-
-    const startDateInput =
-        document.getElementById('start_date');
-
-    const endDateInput =
-        document.getElementById('end_date');
-
-    const resetZoomButton =
-        document.getElementById('resetZoom');
-
-    const zoomStatus =
-        document.getElementById('zoomStatus');
-
-    const container =
-    document.getElementById('container');
-
-    const winchId =
-        container.dataset.winch;
-
-    const winchName = 
-        container.dataset.winchName;
-
-    /*
-     * ============================================================
-     * LOAD INITIAL DATA
-     * ============================================================
-     */
-
-    let data_tension = [];
-    let data_payout = [];
-    let data_speed = [];
-
-    let original_data_tension = [];
-    let original_data_payout = [];
-    let original_data_speed = [];
-
-    try {
-
-        data_tension = JSON.parse(
-            "{{ data_json_tension|default:'[]'|escapejs }}"
-        );
-
-        data_payout = JSON.parse(
-            "{{ data_json_payout|default:'[]'|escapejs }}"
-        );
-
-        data_speed = JSON.parse(
-            "{{ data_json_speed|default:'[]'|escapejs }}"
-        );
-
-
-        /*
-         * Keep untouched copies.
-         *
-         * These are restored by Reset Zoom.
-         */
-
-        original_data_tension =
-            data_tension.map(
-                point => ({ ...point })
-            );
-
-        original_data_payout =
-            data_payout.map(
-                point => ({ ...point })
-            );
-
-        original_data_speed =
-            data_speed.map(
-                point => ({ ...point })
-            );
-
-    } catch (error) {
-
-        console.error(
-            "Failed to parse chart data:",
-            error
-        );
-
-        return;
-    }
-
-
-    /*
-     * ============================================================
-     * CONVERT DATA TO HIGHCHARTS FORMAT
-     * ============================================================
-     *
-     * Highcharts datetime axes use timestamps in milliseconds.
-     *
-     * This means the chart itself is working with:
-     *
-     *     milliseconds
-     *
-     * and therefore supports:
-     *
-     *     hours
-     *     minutes
-     *     seconds
-     *     milliseconds
-     *
-     * ============================================================
-     */
-
-    function toSeries(data) {
-
-        return data.map(function (point) {
-
-            return [
-                new Date(
-                    point.date.replace(' ', 'T') + 'Z'
-                ).getTime(),
-
-                point.value
-            ];
-
+    // Stretches with no readings between two readings, shaded grey.
+    function gapAreas(rows) {
+        const areas = [];
+        let last = null, inGap = false;
+        rows.forEach(function (p) {
+            if (p[1] == null) { inGap = last !== null; return; }
+            if (inGap) {
+                areas.push([{ xAxis: last, itemStyle: { color: 'rgba(150,150,150,0.3)' } }, { xAxis: p[0] }]);
+            }
+            inGap = false;
+            last = p[0];
         });
-
+        return areas;
     }
 
-
-    /*
-     * ============================================================
-     * GET ORIGINAL DATE/TIME RANGE
-     * ============================================================
-     *
-     * Unlike the old version, this does NOT add a day.
-     *
-     * The user entered an exact start and end datetime.
-     *
-     * Example:
-     *
-     *     Start: 2026-09-01 08:30:00
-     *     End:   2026-09-02 16:45:30
-     *
-     * Reset returns to exactly those timestamps.
-     * ============================================================
-     */
-
-
-
-    function getOriginalDateRange() {
-
-        const start =
-            new Date(
-                startDateInput.value + 'Z'
-            );
-
-        const end =
-            new Date(
-                endDateInput.value + 'Z'
-            );
-
-        return {
-
-            min:
-                start.getTime(),
-
-            max:
-                end.getTime()
-
-        };
-
-    }
-
-
-    /*
-     * ============================================================
-     * MAXIMUM TENSION / NULL REGIONS
-     * ============================================================
-     */
-
-    function updateMaxTension(chart) {
-
-        const xAxis =
-            chart.xAxis[0];
-
-        if (data_tension.length === 0) {
-            return;
-        }
-
-        const firstPointTime =
-            new Date(
-                data_tension[0].date.replace(' ', 'T') + 'Z'
-            ).getTime();
-
-        const lastPointTime =
-            new Date(
-                data_tension[data_tension.length - 1].date.replace(' ', 'T') + 'Z'
-            ).getTime();
-
-        const min =
-            xAxis.min;
-
-        const max =
-            xAxis.max;
-
-
-
-
-        /*
-         * Find data currently visible.
-         */
-
-        const visibleTensionData =
-            data_tension.filter(function (point) {
-
-                const time =
-                    new Date(
-                        point.date.replace(' ', 'T') + 'Z'
-                    ).getTime();
-
-                return (
-                    time >= min &&
-                    time <= max
-                );
-
-            });
-
-
-        /*
-         * Remove NULL values.
-         */
-
-        const nonNullTension =
-            visibleTensionData.filter(function (point) {
-
-                return (
-                    point.value !== null &&
-                    point.value !== undefined
-                );
-
-            });
-
-
-        /*
-         * ========================================================
-         * FIND NULL REGIONS
-         * ========================================================
-         */
-
-        const nullBands = [];
-
-        let i = 0;
-
-
-        while (
-            i < visibleTensionData.length
-        ) {
-
-            if (
-                visibleTensionData[i].value === null
-            ) {
-
-                const startIdx = i;
-
-
-                while (
-                    i < visibleTensionData.length &&
-                    visibleTensionData[i].value === null
-                ) {
-
-                    i++;
-
-                }
-
-
-                const previous =
-                    visibleTensionData[startIdx - 1];
-
-                const next =
-                    visibleTensionData[i];
-
-
-                /*
-                 * Only create a band if valid data
-                 * exists on both sides.
-                 */
-
-                if (previous && next) {
-
-                    nullBands.push({
-
-                        color:
-                            'rgba(150, 150, 150, 0.30)',
-
-                        from:
-                            new Date(
-                                previous.date.replace(' ', 'T') + 'Z'
-                            ).getTime(),
-
-                        to:
-                            new Date(
-                                next.date.replace(' ', 'T') + 'Z'
-                            ).getTime(),
-
-                        zIndex: 1
-
-                    });
-
-                }
-
-            } else {
-
-                i++;
-
-            }
-
-        }
-
-
-        /*
-         * ========================================================
-         * FIND MAXIMUM TENSION
-         * ========================================================
-         */
-
-        const plotLines = [];
-
-
-        if (
-            nonNullTension.length > 0
-        ) {
-
-            const maxPoint =
-                nonNullTension.reduce(
-                    function (a, b) {
-
-                        return a.value > b.value
-                            ? a
-                            : b;
-
-                    }
-                );
-
-
-            const maxDate =
-                new Date(
-                    maxPoint.date.replace(' ', 'T') + 'Z'
-                ).getTime();
-
-
-            plotLines.push({
-
-                id: 'max-tension-line',
-
-                color: 'red',
-
-                width: 2,
-
-                value: maxDate,
-
-                label: {
-
-                    text:
-                        'Max Tension: ' +
-                        Math.round(
-                            maxPoint.value
-                        ) +
-                        ' lbs',
-
-                    align: 'left',
-
-                    verticalAlign: 'bottom',
-
-                    x: 10,
-
-                    y: -20,
-
-                    rotation: 0,
-
-                    style: {
-
-                        color: 'red',
-
-                        fontWeight: 'bold'
-
-                    }
-
-                }
-
-            });
-
-        }
-
-
-        /*
-         * ========================================================
-         * NO DATA MESSAGE
-         * ========================================================
-         */
-
-        if (chart.customNoDataLabel) {
-
-            chart.customNoDataLabel.destroy();
-
-            chart.customNoDataLabel = null;
-
-        }
-
-
-        if (
-            nonNullTension.length === 0
-        ) {
-
-            chart.customNoDataLabel =
-                chart.renderer.text(
-
-                    'No values in the selected date/time range',
-
-                    chart.plotLeft +
-                    chart.plotWidth / 2 -
-                    150,
-
-                    chart.plotTop +
-                    chart.plotHeight / 2
-
-                )
-                .css({
-
-                    color: 'gray',
-
-                    fontSize: '16px'
-
-                })
-                .attr({
-
-                    zIndex: 5
-
-                })
-                .add();
-
-        }
-
-
-        /*
-         * ========================================================
-         * UPDATE AXIS DECORATIONS
-         * ========================================================
-         */
-
-        xAxis.removePlotLine('max-tension-line');
-
-        if (plotLines.length > 0) {
-            xAxis.addPlotLine(plotLines[0]);
-        }
-
-        console.log("Max tension update:", {
-            min: xAxis.min,
-            max: xAxis.max,
-            plotLines: plotLines.length,
-            visiblePoints: visibleTensionData.length,
-            nonNullPoints: nonNullTension.length
+    function castAreas() {
+        return overlays.casts.map(function (cast) {
+            return [{ name: cast.label, xAxis: toMs(cast.start),
+                      itemStyle: { color: 'rgba(23,162,184,0.10)' },
+                      label: { color: '#117a8b', position: 'insideTopLeft' } },
+                    { xAxis: toMs(cast.end) }];
         });
-
     }
 
-
-    /*
-     * ============================================================
-     * CREATE HIGHCHARTS CHART
-     * ============================================================
-     */
-
-    const chart =
-        Highcharts.chart(
-            'container',
-            {
-
-                chart: {
-
-                    /*
-                     * Allow horizontal drag-to-zoom.
-                     */
-
-                    zoomType: 'x',
-
-                    resetZoomButton: {
-                        theme: {
-                            display: 'none'
-                        }
-                    },
-
-                    exporting: {
-                        enabled: false
-                    },
-
-                    events: {
-
-                        /*
-                         * ====================================================
-                         * ZOOM SELECTION
-                         * ====================================================
-                         */
-
-                        selection:
-                            function (event) {
-
-                                /*
-                                 * Ignore selections that don't
-                                 * contain an X-axis range.
-                                 */
-
-                                if (
-                                    !event.xAxis ||
-                                    !event.xAxis.length
-                                ) {
-
-                                    return;
-
-                                }
-
-
-                                const min =
-                                    event.xAxis[0].min;
-
-                                const max =
-                                    event.xAxis[0].max;
-
-
-                                console.log(
-                                    "================================"
-                                );
-
-                                console.log(
-                                    "Zoom requested"
-                                );
-
-                                console.log(
-                                    "Start:",
-                                    new Date(min).toISOString()
-                                );
-
-                                console.log(
-                                    "End:",
-                                    new Date(max).toISOString()
-                                );
-
-                                console.log(
-                                    "Duration:",
-                                    (
-                                        (max - min) / 1000
-                                    ).toFixed(3),
-                                    "seconds"
-                                );
-
-
-                                /*
-                                 * =================================================
-                                 * IMPORTANT
-                                 * =================================================
-                                 *
-                                 * DO NOT call event.preventDefault().
-                                 *
-                                 * We want Highcharts to perform the
-                                 * normal zoom operation.
-                                 */
-
-                                /*
-                                 * =================================================
-                                 * DETERMINE POINT LIMIT
-                                 * =================================================
-                                 */
-
-                                const maxPts =
-                                    Math.min(
-                                        this.chartWidth,
-                                        10000
-                                    );
-
-
-                                /*
-                                 * =================================================
-                                 * BUILD AJAX REQUEST
-                                 * =================================================
-                                 */
-
-                                const params =
-                                    new URLSearchParams({
-
-                                        start:
-                                            new Date(
-                                                min
-                                            ).toISOString(),
-
-                                        end:
-                                            new Date(
-                                                max
-                                            ).toISOString(),
-
-                                        winch: winchId,
-
-                                        max_points:
-                                            maxPts
-
-                                    });
-
-
-                                console.log("Zoom request", {
-                                    start: min,
-                                    end: max,
-                                    winch: winchId,
-                                    max_points: maxPts
-                                });
-
-
-                                /*
-                                 * Show loading status.
-                                 */
-
-                                zoomStatus.style.display =
-                                    'block';
-
-                                zoomStatus.className =
-                                    'alert alert-secondary';
-
-                                zoomStatus.innerHTML =
-                                    '<strong>Zooming:</strong> ' +
-                                    'Generating higher-resolution data...';
-
-
-                                /*
-                                 * =================================================
-                                 * REQUEST HIGHER RESOLUTION DATA
-                                 * =================================================
-                                 */
-
-                                fetch(
-                                    "{% url 'chart_data_zoom' %}?" +
-                                    params.toString()
-                                )
-
-                                .then(
-                                    function (response) {
-                                        // The server explains a refusal in {error: ...}.
-                                        return response.json()
-                                            .catch(function () { return {}; })
-                                            .then(function (body) {
-                                                if (!response.ok && !body.error) {
-                                                    body.error = "HTTP " + response.status;
-                                                }
-                                                return body;
-                                            });
-                                    }
-                                )
-
-                                .then(
-                                    function (data) {
-
-                                        /*
-                                         * Check server error.
-                                         */
-
-                                        if (
-                                            data.error
-                                        ) {
-
-                                            throw new Error(
-                                                data.error
-                                            );
-
-                                        }
-
-
-                                        console.log(
-                                            "Zoom response:",
-                                            data.tension.length,
-                                            "tension points"
-                                        );
-
-
-                                        /*
-                                         * Replace current data.
-                                         */
-
-                                        data_tension =
-                                            data.tension;
-
-                                        data_payout =
-                                            data.payout;
-
-                                        data_speed =
-                                            data.speed;
-
-                                        /*
-                                         * Check whether the selected zoom range has any data.
-                                         */
-
-                                        if (
-                                            data_tension.length === 0 &&
-                                            data_payout.length === 0 &&
-                                            data_speed.length === 0
-                                        ) {
-
-                                            chart.series[0].setData([], false);
-                                            chart.series[1].setData([], false);
-                                            chart.series[2].setData([], false);
-
-                                            chart.xAxis[0].setExtremes(min, max, false);
-
-                                            chart.redraw();
-
-                                            chart.showLoading(
-                                                'No data found for the selected range of dates for winch ' +
-                                                winchName
-                                            );
-
-                                            zoomStatus.style.display = 'none';
-
-                                            return;
-                                        }
-
-                                        /* Hide any previous no-data message when data is available. */
-                                        chart.hideLoading();
-
-                                        /*
-                                         * Replace chart series.
-                                         */
-
-                                        chart.series[0].setData(
-
-                                            toSeries(
-                                                data_tension
-                                            ),
-
-                                            false
-
-                                        );
-
-
-                                        chart.series[1].setData(
-
-                                            toSeries(
-                                                data_payout
-                                            ),
-
-                                            false
-
-                                        );
-
-                                        chart.series[2].setData(
-
-                                            toSeries(
-                                                data_speed
-                                            ),
-
-                                            false
-
-                                        );
-
-
-                                        /*
-                                         * IMPORTANT:
-                                         *
-                                         * Reapply the exact selected
-                                         * timestamps after replacing
-                                         * the data.
-                                         */
-
-                                        chart.xAxis[0].setExtremes(
-
-                                            min,
-
-                                            max,
-
-                                            false
-
-                                        );
-
-
-                                        /*
-                                         * Recalculate:
-                                         *
-                                         * - maximum tension
-                                         * - NULL regions
-                                         * - plot line
-                                         * - plot bands
-                                         */
-
-                                        updateMaxTension(
-                                            chart
-                                        );
-
-
-                                        /*
-                                         * Redraw once.
-                                         */
-
-                                        chart.redraw();
-
-
-                                        /*
-                                         * Hide loading status.
-                                         */
-
-                                        zoomStatus.style.display =
-                                            'none';
-
-
-                                        console.log(
-                                            "Zoom complete."
-                                        );
-
-                                    }
-                                )
-
-                                .catch(
-                                    function (error) {
-
-                                        console.error(
-                                            "Zoom request failed:",
-                                            error
-                                        );
-
-
-                                        zoomStatus.style.display =
-                                            'block';
-
-                                        zoomStatus.className =
-                                            'alert alert-danger';
-
-                                        zoomStatus.innerHTML =
-                                            '<strong>Zoom error:</strong> ' +
-                                            error.message;
-
-                                    }
-                                );
-
-                            }
-
-                    }
-
-                },
-
-
-                /*
-                 * ============================================================
-                 * TITLE
-                 * ============================================================
-                 */
-
-                title: {
-
-                    text:
-                        null
-
-                },
-
-
-                subtitle: {
-
-                    text:
-                        null
-
-                },
-
-
-                /*
-                 * ============================================================
-                 * X AXIS
-                 * ============================================================
-                 */
-
-                xAxis: {
-
-                    type:
-                        'datetime',
-
-                    title: {
-
-                        text:
-                            'Time'
-
-                    },
-
-                    /*
-                     * Do not force ticks to round
-                     * to convenient boundaries.
-                     */
-
-                    startOnTick:
-                        false,
-
-                    endOnTick:
-                        false,
-
-                    minPadding:
-                        0,
-
-                    maxPadding:
-                        0
-
-                },
-
-
-                /*
-                 * ============================================================
-                 * Y AXES
-                 * ============================================================
-                 */
-
-                yAxis: [
-
-                    {
-
-                        title: {
-
-                            text:
-                                'Tension (lbs)'
-
-                        },
-
-                        labels: {
-
-                            format:
-                                '{value} lbs'
-
-                        }
-
-                    },
-
-                    {
-
-                        title: {
-
-                            text:
-                                'Payout (m)'
-
-                        },
-
-                        labels: {
-
-                            format:
-                                '{value} m'
-
-                        },
-
-                        opposite:
-                            true
-
-                    },
-
-                    {
-
-                        title: {
-
-                            text:
-                                'Speed (m/s)'
-
-                        },
-
-                        labels: {
-
-                            format:
-                                '{value} m/s'
-
-                        },
-
-                        opposite:
-                            true,
-
-                        offset:
-                            70
-
-                    }
-
-                ],
-
-
-                /*
-                 * ============================================================
-                 * TOOLTIP
-                 * ============================================================
-                 */
-
-                tooltip: {
-
-                    shared:
-                        true,
-
-                    /*
-                     * Include seconds.
-                     */
-
-                    xDateFormat:
-                        '%Y-%m-%d %H:%M:%S',
-
-                    valueDecimals:
-                        2
-
-                },
-
-
-                /*
-                 * ============================================================
-                 * LEGEND
-                 * ============================================================
-                 */
-
-                legend: {
-
-                    enabled:
-                        true
-
-                },
-
-
-                /*
-                 * ============================================================
-                 * SERIES
-                 * ============================================================
-                 */
-
-                series: [
-
-                    {
-
-                        name:
-                            'Tension',
-
-                        yAxis:
-                            0,
-
-                        data:
-                            toSeries(
-                                data_tension
-                            ),
-
-                        color:
-                            '#007bff',
-
-                        connectNulls:
-                            false
-
-                    },
-
-                    {
-
-                        name:
-                            'Payout',
-
-                        yAxis:
-                            1,
-
-                        data:
-                            toSeries(
-                                data_payout
-                            ),
-
-                        color:
-                            '#28a745'
-
-                    },
-
-                    {
-
-                        name:
-                            'Speed',
-
-                        yAxis:
-                            2,
-
-                        data:
-                            toSeries(
-                                data_speed
-                            ),
-
-                        color:
-                            '#ff9900',
-
-                        connectNulls:
-                            false
-
-                    }
-
-                ]
-
-            }
-        );
-
-    /*
-     * ============================================================
-     * INITIAL CHART DATE RANGE
-     * ============================================================
-     */
-
-    // Get the exact dates selected in the filter.
-    const originalRange = getOriginalDateRange();
-
-    // Apply the full selected date range.
-    chart.xAxis[0].setExtremes(
-        originalRange.min,
-        originalRange.max,
-        false
-    );
-
-    // Calculate maximum tension using the selected range.
-    updateMaxTension(chart);
-
-    // Redraw with the correct date range.
-    chart.redraw();
-
-    /*
-     * ============================================================
-     * DATE/TIME VALIDATION
-     * ============================================================
-     */
-
-    function validateDateRange() {
-
-        if (
-            !startDateInput.value ||
-            !endDateInput.value
-        ) {
-
-            return true;
-
-        }
-
-
-        const start =
-            new Date(
-                startDateInput.value
-            );
-
-        const end =
-            new Date(
-                endDateInput.value
-            );
-
-
-        /*
-         * End must be after start.
-         */
-
-        if (
-            end <= start
-        ) {
-
-            alert(
-                'End date/time must be after the start date/time.'
-            );
-
-            return false;
-
-        }
-
-
-        /*
-         * Maximum allowed range.
-         */
-
-        const differenceMs =
-            end.getTime() -
-            start.getTime();
-
-        const differenceDays =
-            differenceMs /
-            (1000 * 60 * 60 * 24);
-
-
-        if (
-            differenceDays > {{ max_days|default:"14" }}
-        ) {
-
-            alert(
-                'The selected date/time range cannot exceed ' +
-                '{{ max_days|default:"14" }} days.'
-            );
-
-            return false;
-
-        }
-
-
-        return true;
-
+    function visibleMax(rows) {
+        let best = null;
+        rows.forEach(function (p) {
+            if (p[1] != null && p[0] >= range.min && p[0] <= range.max && (!best || p[1] > best[1])) { best = p; }
+        });
+        return best;
     }
 
-
-    /*
-     * ============================================================
-     * FORM VALIDATION
-     * ============================================================
-     */
-
-    document
-        .getElementById('dateRangeForm')
-        .addEventListener(
-            'submit',
-            function (event) {
-
-                if (
-                    !validateDateRange()
-                ) {
-
-                    event.preventDefault();
-
-                }
-
-            }
-        );
-
-
-    /*
-     * ============================================================
-     * START DATETIME CHANGED
-     * ============================================================
-     */
-
-    startDateInput.addEventListener(
-        'change',
-        function () {
-
-            if (
-                !startDateInput.value
-            ) {
-
-                return;
-
-            }
-
-
-            /*
-             * The end cannot be before
-             * the selected start.
-             */
-
-            endDateInput.min =
-                startDateInput.value;
-
-
-            /*
-             * Calculate maximum allowed end.
-             */
-
-            const start =
-                new Date(
-                    startDateInput.value
-                );
-
-
-            const maxEnd =
-                new Date(
-                    start
-                );
-
-
-            maxEnd.setDate(
-                maxEnd.getDate() +
-                {{ max_days|default:"14" }}
-            );
-
-
-            /*
-             * Use local date/time formatting rather
-             * than toISOString(), which can introduce
-             * timezone shifts.
-             */
-
-            function formatDateTimeLocal(date) {
-
-                const year =
-                    date.getFullYear();
-
-                const month =
-                    String(
-                        date.getMonth() + 1
-                    ).padStart(2, '0');
-
-                const day =
-                    String(
-                        date.getDate()
-                    ).padStart(2, '0');
-
-                const hours =
-                    String(
-                        date.getHours()
-                    ).padStart(2, '0');
-
-                const minutes =
-                    String(
-                        date.getMinutes()
-                    ).padStart(2, '0');
-
-                const seconds =
-                    String(
-                        date.getSeconds()
-                    ).padStart(2, '0');
-
-
-                return (
-                    year + '-' +
-                    month + '-' +
-                    day + 'T' +
-                    hours + ':' +
-                    minutes + ':' +
-                    seconds
-                );
-
-            }
-
-
-            endDateInput.max =
-                formatDateTimeLocal(
-                    maxEnd
-                );
-
+    function tooltip(params) {
+        const by = {};
+        params.forEach(function (p) { by[p.seriesName] = p.value[1]; });
+        let tension = round(by['Tension'], 0) + ' lbs';
+        const min = by['Tension range base'];
+        if (by['Tension'] != null && min != null && min !== by['Tension']) {
+            tension = round(by['Tension'], 0) + ' lbs (lowest ' + round(min, 0) + ')';
         }
-    );
-
-
-    /*
-     * ============================================================
-     * SET INITIAL DATE/TIME LIMITS
-     * ============================================================
-     */
-
-    if (
-        startDateInput.value
-    ) {
-
-        endDateInput.min =
-            startDateInput.value;
-
-
-        const start =
-            new Date(
-                startDateInput.value
-            );
-
-
-        const maxEnd =
-            new Date(
-                start
-            );
-
-
-        maxEnd.setDate(
-            maxEnd.getDate() +
-            {{ max_days|default:"14" }}
-        );
-
-
-        function formatInitialDateTimeLocal(date) {
-
-            const year =
-                date.getFullYear();
-
-            const month =
-                String(
-                    date.getMonth() + 1
-                ).padStart(2, '0');
-
-            const day =
-                String(
-                    date.getDate()
-                ).padStart(2, '0');
-
-            const hours =
-                String(
-                    date.getHours()
-                ).padStart(2, '0');
-
-            const minutes =
-                String(
-                    date.getMinutes()
-                ).padStart(2, '0');
-
-            const seconds =
-                String(
-                    date.getSeconds()
-                ).padStart(2, '0');
-
-
-            return (
-                year + '-' +
-                month + '-' +
-                day + 'T' +
-                hours + ':' +
-                minutes + ':' +
-                seconds
-            );
-
-        }
-
-
-        endDateInput.max =
-            formatInitialDateTimeLocal(
-                maxEnd
-            );
-
+        return [timeText(params[0].value[0]),
+                'Tension: ' + tension,
+                'Payout: ' + round(by['Payout'], 1) + ' m',
+                'Speed: ' + round(by['Speed'], 2) + ' m/s'].join('<br>');
     }
 
-    /*
-     * Check whether the initial date range contains any data.
-     */
+    function render() {
+        const tension = pairs(data.tension);
+        const tensionMin = pairs(data.tension_min);
+        const band = tension.map(function (p, i) {
+            const low = tensionMin[i] ? tensionMin[i][1] : null;
+            return [p[0], p[1] == null || low == null ? null : p[1] - low];
+        });
+        const peak = visibleMax(tension);
+        const hasData = tension.some(function (p) { return p[1] != null; }) ||
+                        data.payout.some(function (p) { return p.value != null; });
 
-    if (
-        data_tension.length === 0 &&
-        data_payout.length === 0 &&
-        data_speed.length === 0
-    ) {
+        const markLines = [];
+        if (peak) {
+            markLines.push({ xAxis: peak[0], lineStyle: { color: '#dc3545', width: 2, type: 'solid' },
+                             label: { formatter: 'Max tension: ' + Math.round(peak[1]) + ' lbs',
+                                      color: '#dc3545', fontWeight: 'bold', position: 'end' } });
+        }
 
-        chart.showLoading(
-            'No data found for the selected range of dates for winch ' +
-            winchName
-        );
+        const series = [
+            // The min/max band: an invisible base at each bin's lowest tension,
+            // with the difference to its highest stacked on top and filled.
+            { name: 'Tension range base', type: 'line', data: tensionMin, stack: 'band', symbol: 'none',
+              lineStyle: { opacity: 0 }, silent: true, connectNulls: false },
+            { name: 'Tension range', type: 'line', data: band, stack: 'band', symbol: 'none',
+              lineStyle: { opacity: 0 }, areaStyle: { color: 'rgba(0,123,255,0.2)' }, silent: true,
+              itemStyle: { color: 'rgba(0,123,255,0.35)' },
+              connectNulls: false, tooltip: { show: false } },
+            { name: 'Tension', type: 'line', data: tension, color: '#007bff', symbol: 'none',
+              connectNulls: false, lineStyle: { width: 1.5 },
+              markLine: { symbol: 'none', silent: true, data: markLines },
+              markArea: { silent: true, data: gapAreas(tension).concat(castAreas()) } },
+            { name: 'Payout', type: 'line', yAxisIndex: 1, data: pairs(data.payout), color: '#28a745',
+              symbol: 'none', connectNulls: false },
+            { name: 'Speed', type: 'line', yAxisIndex: 2, data: pairs(data.speed), color: '#ff9900',
+              symbol: 'none', connectNulls: false },
+        ];
+        const legend = ['Tension', 'Tension range', 'Payout', 'Speed'];
+        if (overlays.swt) {
+            // A series, not a mark line, so the tension axis stretches to show it
+            // and the legend can hide it.
+            series.push({ name: 'Safe working tension', type: 'line', color: '#dc3545', symbol: 'none',
+                          lineStyle: { type: 'dashed', width: 1, color: '#dc3545' }, silent: true,
+                          data: [[range.min, overlays.swt], [range.max, overlays.swt]],
+                          endLabel: { show: true, formatter: 'SWT ' + overlays.swt + ' lbs', color: '#dc3545' } });
+            legend.push('Safe working tension');
+        }
 
+        chart.setOption({
+            useUTC: true,
+            animation: false,
+            grid: { left: 70, right: 150, top: 80, bottom: 50 },
+            legend: { top: 5, left: 'center', data: legend },
+            tooltip: { trigger: 'axis', formatter: tooltip },
+            // The brush adds its tools to a toolbox; dragging is all that's needed.
+            toolbox: { show: false },
+            brush: { xAxisIndex: 0, brushType: 'lineX', brushMode: 'single', transformable: false,
+                     brushStyle: { color: 'rgba(0,123,255,0.15)', borderColor: 'rgba(0,123,255,0.6)' },
+                     outOfBrush: { colorAlpha: 1 } },
+            xAxis: { type: 'time', min: range.min, max: range.max, name: 'Time', nameLocation: 'middle', nameGap: 28 },
+            yAxis: [
+                { type: 'value', name: 'Tension (lbs)', position: 'left', scale: true },
+                { type: 'value', name: 'Payout (m)', position: 'right', scale: true, splitLine: { show: false } },
+                { type: 'value', name: 'Speed (m/s)', position: 'right', offset: 75, splitLine: { show: false } },
+            ],
+            graphic: hasData ? [] : [{ type: 'text', left: 'center', top: 'middle', silent: true,
+                style: { text: 'No data for winch ' + winchName + ' in this range', fill: '#888', fontSize: 16 } }],
+            series: series,
+        }, { notMerge: true });
+
+        // Dragging across the chart selects a time range to zoom into.
+        chart.dispatchAction({ type: 'takeGlobalCursor', key: 'brush',
+                               brushOption: { brushType: 'lineX', brushMode: 'single' } });
     }
 
+    function zoomTo(min, max) {
+        if (!winchId || max - min < 1000) { return; }
+        showStatus('Loading finer data…', 'secondary');
+        const params = new URLSearchParams({
+            start: new Date(min).toISOString(), end: new Date(max).toISOString(),
+            winch: winchId, max_points: Math.min(Math.round(el.clientWidth), 5000),
+        });
+        fetch(el.dataset.zoomUrl + '?' + params.toString())
+            .then(function (response) {
+                // The server explains a refusal in {error: ...}.
+                return response.json().catch(function () { return {}; }).then(function (body) {
+                    if (!response.ok && !body.error) { body.error = 'HTTP ' + response.status; }
+                    return body;
+                });
+            })
+            .then(function (body) {
+                if (body.error) { throw new Error(body.error); }
+                data = body;
+                range = { min: min, max: max };
+                render();
+                showStatus('', 'secondary');
+            })
+            .catch(function (error) {
+                showStatus("Couldn't zoom: " + error.message, 'warning');
+            });
+    }
 
-    /*
-     * ============================================================
-     * RESET ZOOM
-     * ============================================================
-     *
-     * This does NOT reload the page.
-     *
-     * It restores:
-     *
-     * 1. The original generated data
-     * 2. The original exact start datetime
-     * 3. The original exact end datetime
-     * 4. The max-tension line
-     * 5. The NULL regions
-     *
-     * ============================================================
-     */
+    chart.on('brushEnd', function (event) {
+        const area = event.areas && event.areas[0];
+        chart.dispatchAction({ type: 'brush', areas: [] });
+        if (area && area.coordRange) { zoomTo(area.coordRange[0], area.coordRange[1]); }
+    });
 
-    resetZoomButton.addEventListener(
-        'click',
-        function () {
+    document.getElementById('resetZoom').addEventListener('click', function () {
+        data = original;
+        range = fullRange;
+        render();
+        showStatus('', 'secondary');
+    });
 
-            console.log(
-                "================================"
-            );
+    // Not ECharts' own toolbox: the brush adds its tools to it.
+    document.getElementById('saveImage').addEventListener('click', function () {
+        const link = document.createElement('a');
+        link.href = chart.getDataURL({ type: 'png', pixelRatio: 2, backgroundColor: '#fff' });
+        link.download = 'winch-plot-' + (winchName || 'winch').replace(/\W+/g, '-') + '.png';
+        link.click();
+    });
 
-            console.log(
-                "Resetting chart"
-            );
+    const picker = document.getElementById('cast-picker');
+    if (picker) {
+        picker.addEventListener('change', function () { if (picker.value) { window.location = picker.value; } });
+    }
 
-
-            /*
-             * Restore original data.
-             */
-
-            data_tension =
-                original_data_tension.map(
-                    point => ({ ...point })
-                );
-
-            data_payout =
-                original_data_payout.map(
-                    point => ({ ...point })
-                );
-
-            data_speed =
-                original_data_speed.map(
-                    point => ({ ...point })
-                );
-
-            console.log(
-                "Restored:",
-                data_tension.length,
-                "tension points"
-            );
-
-
-            /*
-             * Restore series.
-             */
-
-            chart.series[0].setData(
-
-                toSeries(
-                    data_tension
-                ),
-
-                false
-
-            );
-
-
-            chart.series[1].setData(
-
-                toSeries(
-                    data_payout
-                ),
-
-                false
-
-            );
-
-            chart.series[2].setData(
-
-                toSeries(
-                    data_speed
-                ),
-
-                false
-
-            );
-
-            /*
-             * Get the EXACT original
-             * datetime range from the form.
-             */
-
-            const originalRange =
-                getOriginalDateRange();
-
-
-            console.log(
-                "Reset start:",
-                new Date(
-                    originalRange.min
-                ).toISOString()
-            );
-
-
-            console.log(
-                "Reset end:",
-                new Date(
-                    originalRange.max
-                ).toISOString()
-            );
-
-
-            console.log(
-                "Reset duration:",
-                (
-                    (
-                        originalRange.max -
-                        originalRange.min
-                    ) / 1000
-                ).toFixed(3),
-                "seconds"
-            );
-
-
-            /*
-             * Restore exact X-axis extremes.
-             */
-
-            chart.xAxis[0].setExtremes(
-
-                originalRange.min,
-
-                originalRange.max,
-
-                false
-
-            );
-
-
-            /*
-             * Recalculate chart decorations.
-             */
-
-            updateMaxTension(
-                chart
-            );
-
-
-            /*
-             * Redraw.
-             */
-
-            chart.redraw();
-
-
-            /*
-             * Hide loading message.
-             */
-
-            zoomStatus.style.display =
-                'none';
-
-            zoomStatus.className =
-                'alert alert-secondary';
-
-
-            console.log(
-                "Chart reset complete."
-            );
-
+    // The range may not run backwards or past the limit.
+    document.getElementById('dateRangeForm').addEventListener('submit', function (event) {
+        const start = toMs(startInput.value), end = toMs(endInput.value);
+        if (end <= start) {
+            event.preventDefault();
+            alert('The end must be after the start.');
+        } else if (end - start > maxDays * 86400000) {
+            event.preventDefault();
+            alert('The range can be at most ' + maxDays + ' days.');
         }
-    );
+    });
 
+    render();
 });
-
 </script>
-
 {% endblock content %}
-
-

@@ -2726,3 +2726,48 @@ class ChartDataTests(TestCase):
             response = self.client.get(url, query)
         self.assertEqual(response.status_code, 503)
         self.assertIn('Zoom in further', response.json()['error'])
+
+
+class EChartsPagesTests(TestCase):
+    """The plots and calibration pages draw with ECharts, loaded only where needed (#13)."""
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_user('user', password='x'))
+        self.winch = Winch.objects.create(name='Winch 1')
+
+    def test_only_chart_pages_load_a_chart_library(self):
+        home = self.client.get(reverse('home')).content.decode()
+        for old in ('highcharts', 'plotly', 'Chart.min.js', 'echarts'):
+            self.assertNotIn(old, home)
+        with patch('wwdb.views.get_chart_data', return_value=[]):
+            plots = self.client.get(reverse('charts')).content.decode()
+        self.assertIn('js/echarts.wirelog.min.js', plots)
+        self.assertNotIn('highcharts', plots.lower())
+
+    def test_plots_page_overlays(self):
+        from .models import FactorOfSafety
+        wire = Wire.objects.create(nsfid='NSF-1', factorofsafety=FactorOfSafety.objects.create(factorofsafety=5.0))
+        Breaktest.objects.create(wire=wire, date=date(2026, 11, 1), testedbreakingload=10000)
+        WireLocation.objects.create(wireid=wire, winch=self.winch, date=date(2026, 11, 1))
+        deployment = DeploymentType.objects.create(name='CTD')
+        inside = Cast.objects.create(winch=self.winch, deploymenttype=deployment,
+                                     startdate=datetime(2026, 12, 1, 10), enddate=datetime(2026, 12, 1, 11))
+        Cast.objects.create(winch=self.winch, startdate=datetime(2026, 11, 20, 10), enddate=datetime(2026, 11, 20, 11))
+        with patch('wwdb.views.get_chart_data', return_value=[]):
+            response = self.client.get(reverse('charts'), {
+                'start_date': '2026-12-01T00:00:00', 'end_date': '2026-12-02T00:00:00', 'winch': self.winch.pk})
+        overlays = response.context['overlays']
+        self.assertEqual(overlays['swt'], 2000)
+        self.assertEqual(overlays['casts'], [{'start': '2026-12-01T10:00:00', 'end': '2026-12-01T11:00:00', 'label': 'CTD'}])
+        self.assertEqual(len(overlays['cast_choices']), 2)
+        # The picker opens each cast's range on this winch.
+        self.assertContains(response, f'start_date=2026-12-01T10:00:00&amp;end_date=2026-12-01T11:00:00&amp;winch={self.winch.pk}')
+        self.assertContains(response, '2026-12-01 10:00 CTD')
+        self.assertIsNotNone(inside)
+
+    def test_calibration_page_loads_echarts(self):
+        from django.template.loader import get_template
+        source = open(get_template('wwdb/maintenance/calibrationdetail.html').origin.name).read()
+        self.assertIn('js/echarts.wirelog.min.js', source)
+        self.assertIn('echarts.init', source)
+        self.assertNotIn('Plotly', source)

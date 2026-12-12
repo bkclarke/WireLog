@@ -172,30 +172,6 @@ def udpstream_delete(request, stream_id):
     )
 
 
-def test_plots(request):
-    base_time = datetime.now() - timedelta(days=1)
-    timestamps = [base_time + timedelta(minutes=30 * i) for i in range(48)]  # 24h data
-
-    tension_data = [
-        {'date': t.isoformat(), 'value': None if i % 2 == 0 else i * 10}
-        for i, t in enumerate(timestamps)
-    ]
-    payout_data = [
-        {'date': t.isoformat(), 'value': i * 0.5}
-        for i, t in enumerate(timestamps)
-    ]
-
-    context = {
-        'data_json_tension': json.dumps(tension_data),
-        'data_json_payout': json.dumps(payout_data),
-        'form': {
-            'start_date': {'value': (base_time).date()},
-            'end_date': {'value': (base_time + timedelta(days=1)).date()},
-            'winch': '',  # If you have a winch field, you can pass it here
-        }
-    }
-
-    return render(request, 'wwdb/tests/test_plots.html', context)
 
 
 logger = logging.getLogger(__name__)
@@ -366,6 +342,35 @@ def parse_chart_time(text, end=False):
     return day + timedelta(days=1) if end else day
 
 
+def chart_overlays(winch, start_date, end_date):
+    """What the plots page draws over the readings: the safe working tension
+    of the tension member on the winch, the winch's casts in the range (as
+    shaded bands), and its recent casts for the cast picker."""
+    if winch is None:
+        return {'swt': None, 'casts': [], 'cast_choices': []}
+    wire = winch.active_wire
+    in_range = (Cast.objects.filter(winch=winch, startdate__lt=end_date)
+                .filter(Q(enddate__gt=start_date) | Q(enddate__isnull=True))
+                .select_related('deploymenttype').order_by('startdate'))
+    recent = (Cast.objects.filter(winch=winch, startdate__isnull=False)
+              .select_related('deploymenttype').order_by('-startdate')[:100])
+
+    def label(cast):
+        return f"{cast.startdate:%Y-%m-%d %H:%M} {cast.deploymenttype or 'Cast'}"
+
+    def url_time(when):
+        return when.strftime('%Y-%m-%dT%H:%M:%S') if when else ''
+
+    return {
+        'swt': wire.safe_working_tension if wire else None,
+        'swt_wire': str(wire) if wire else None,
+        'casts': [{'start': url_time(c.startdate), 'end': url_time(c.enddate or min(end_date, datetime.now())),
+                   'label': str(c.deploymenttype or 'Cast')} for c in in_range],
+        'cast_choices': [{'label': label(c), 'start': url_time(c.startdate), 'end': url_time(c.enddate)}
+                         for c in recent],
+    }
+
+
 def charts(request):
     db_connected = True
     error_message = None
@@ -431,6 +436,7 @@ def charts(request):
             series = chart_series(data_points)
 
     data_json_tension = json.dumps(series['tension'])
+    data_json_tension_min = json.dumps(series['tension_min'])
     data_json_payout = json.dumps(series['payout'])
     data_json_speed = json.dumps(series['speed'])
 
@@ -443,6 +449,8 @@ def charts(request):
     context = {
         'form': form,
         'data_json_tension': data_json_tension,
+        'data_json_tension_min': data_json_tension_min,
+        'overlays': chart_overlays(winch, start_date, end_date),
         'data_json_payout': data_json_payout,
         'data_json_speed': data_json_speed,
         'db_connected': db_connected,

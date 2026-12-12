@@ -15,9 +15,6 @@
     <link rel="stylesheet" type="text/css" href="{% static 'css/all.min.css' %}">
     <link rel="stylesheet" type="text/css" href="{% static 'css/fixedHeader.dataTables.min.css' %}">
     <script type="text/javascript" src="{% static 'admin/js/vendor/jquery/jquery.min.js' %}" crossorigin="anonymous"></script>
-    <script type="text/javascript" src="{% static 'js/Chart.min.js' %}" crossorigin="anonymous"></script>
-    <script type="text/javascript" src="{% static 'js/highcharts.js' %}" crossorigin="anonymous"></script>
-    <script type="text/javascript" src="{% static 'js/exporting.js' %}" crossorigin="anonymous"></script>
     <!-- Bootstrap 4.3.1 bundle: includes the Popper 1.x that its tooltips and dropdowns need. -->
     <script type="text/javascript" src="{% static 'js/bootstrap.bundle.min.js' %}" crossorigin="anonymous"></script>
     <script type="text/javascript" src="{% static 'js/moment.js' %}" crossorigin="anonymous"></script>
@@ -35,7 +32,6 @@
             event.detail.headers['X-CSRFToken'] = '{{ csrf_token }}';
         });
     </script>
-    <script type="text/javascript" src="{% static 'js/plotly-latest.min.js' %}" crossorigin="anonymous"></script>
     <script type="text/javascript" src="{% static 'js/dataTables.fixedHeader.min.js' %}" crossorigin="anonymous"></script>
     <script type="text/javascript" src="{% static 'js/datatables-core.js' %}" crossorigin="anonymous"></script>
     <!-- Shared delete confirmation dialog (wwdb/includes/delete_modal.html) -->
@@ -56,6 +52,8 @@
     <script type="text/javascript" src="{% static 'bootstrap_datepicker_plus/js/datepicker-widget.js' %}"></script>
 
     {{form.media}}
+    {# Page-specific scripts, such as ECharts on the pages that draw charts. #}
+    {% block extra_head %}{% endblock extra_head %}
 </head>
 
 

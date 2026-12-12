@@ -4,6 +4,11 @@ One calibration: details, setpoints, the three sets of readings and the
 standard curve (views.calibrationdetail), laid out like the tension member
 page.
 {% endcomment %}
+{% load static %}
+
+{% block extra_head %}
+<script type="text/javascript" src="{% static 'js/echarts.wirelog.min.js' %}"></script>
+{% endblock extra_head %}
 
 {% block content %}
 <nav aria-label="breadcrumb">
@@ -136,17 +141,27 @@ page.
         const {slope, intercept} = JSON.parse(document.getElementById('curve-fit').textContent);
         const xs = points.map(p => p[0]);
         const lo = Math.min(...xs), hi = Math.max(...xs);
-        Plotly.newPlot('standard-curve', [
-            {x: xs, y: points.map(p => p[1]), mode: 'markers', name: 'Readings',
-             marker: {size: 9}},
-            {x: [lo, hi], y: [lo * slope + intercept, hi * slope + intercept], mode: 'lines',
-             name: 'Best fit', line: {dash: 'dot'}},
-        ], {
-            margin: {t: 10},
-            xaxis: {title: 'Applied load (lbf)'},
-            yaxis: {title: 'Load cell tension (lbf)'},
-            legend: {orientation: 'h', y: -0.2},
-        }, {responsive: true, displaylogo: false});
+        const pad = side => v => Math.round(side < 0 ? v.min - (v.max - v.min) * 0.05 : v.max + (v.max - v.min) * 0.05);
+        const chart = echarts.init(document.getElementById('standard-curve'));
+        chart.setOption({
+            animation: false,
+            grid: {left: 80, right: 30, top: 20, bottom: 90},
+            legend: {bottom: 0},
+            tooltip: {trigger: 'item', formatter: p => p.seriesName + '<br>Applied ' + p.value[0] +
+                      ' lbf, load cell ' + Number(p.value[1]).toFixed(1) + ' lbf'},
+            toolbox: {right: 0, feature: {saveAsImage: {title: 'Save image', name: 'standard-curve'}}},
+            // A little room past the end readings, so they aren't cut in half.
+            xAxis: {type: 'value', name: 'Applied load (lbf)', nameLocation: 'middle', nameGap: 30, min: pad(-1), max: pad(1),
+                    axisLabel: {showMinLabel: false, showMaxLabel: false}},
+            yAxis: {type: 'value', name: 'Load cell tension (lbf)', nameLocation: 'middle', nameGap: 60, min: pad(-1), max: pad(1),
+                    axisLabel: {showMinLabel: false, showMaxLabel: false}},
+            series: [
+                {name: 'Readings', type: 'scatter', symbolSize: 10, data: points, color: '#007bff'},
+                {name: 'Best fit', type: 'line', symbol: 'none', color: '#dc3545', lineStyle: {type: 'dashed', width: 2},
+                 data: [[lo, lo * slope + intercept], [hi, hi * slope + intercept]]},
+            ],
+        });
+        window.addEventListener('resize', () => chart.resize());
     });
     </script>
     {% else %}

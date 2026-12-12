@@ -867,7 +867,8 @@ class DataFilterForm(forms.Form):
         input_formats=['%Y-%m-%d %H:%M:%S'],  # Adjust as necessary
         widget=forms.DateTimeInput(attrs={'type': 'datetime-local'})
     )
-    winch = forms.ModelChoiceField(queryset=Winch.objects.all())
+    winch = forms.ModelChoiceField(queryset=Winch.objects.all(),
+                                   widget=forms.Select(attrs={'class': 'form-control'}))
 
 class CalibrationWorksheetForm(TensionMemberRecordForm):
     """A calibration's details (step 1 of adding one, and Edit details),

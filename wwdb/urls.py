@@ -120,6 +120,5 @@ urlpatterns = [
     path('reports/charts/', charts, name='charts'),
     path('reports/servicestatus/', views.servicestatus, name='servicestatus'),
     path('system/logging-status/', views.logging_status, name='logging_status'),
-    path('tests/test_plots/', views.test_plots, name='test_plots'),
     path('zoom-data/', views.chart_data_zoom, name='chart_data_zoom'),
 ]
