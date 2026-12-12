@@ -1,56 +1,49 @@
 {% extends "wwdb/base.html" %}
-{% load static %}
+{% comment %}Maintenance › Calibrations. Edit opens the calibration's page.{% endcomment %}
 {% block content %}
-<div>
-    <div class="table-actions">
-    {% url 'calibrationworksheet' as add_url %}
-    {% include "wwdb/includes/add_button.html" with label="Add calibration" title="Add calibration (step 1: details)" follow_redirect=True %}
-    </div>
-    {%  if calibrations %}
-        <table id="table1" class="display nowrap" style="width:100%">
-            <thead>
-                <tr>
-                    <th>Date</th>
-                    <th>Wire</th>
-                    <th>Winch</th>
-                    <th>Operator</th>
-                    <th>notes</th>
-                    <th class="actions-col all" data-orderable="false">Actions</th>
-                </tr>
-            </thead>
-            {% for calibration in calibrations %}
-            <tr>
-                <td>
-                    <a href="{% url 'calibrationdetail' calibration.pk %}" title="Open calibration">{{calibration.date}}</a>
-                </td>
-                <td>{{calibration.wire}}</td>
-                <td>{{calibration.winch}}</td>
-                <td>{{calibration.operator}}</td>
-                <td>{{calibration.notes}}</td>
-                <td class="actions-col">
-                    {% url 'calibrationeditdetails' calibration.pk as edit_url %}
-                    {% url 'calibrationdelete' calibration.pk as delete_url %}
-                    {% include "wwdb/includes/row_actions.html" with edit_title="Edit calibration details" description=calibration.date %}
-                </td>
-            </tr>
-            {% endfor %}
-        </table>
-    {% else %}
-    <h3>No past calibrations</h3>
-    {% endif %}
+<div class="table-actions">
+{% url 'calibrationworksheet' as add_url %}
+{% include "wwdb/includes/add_button.html" with label="Add calibration" title="Add calibration (step 1: details)" follow_redirect=True %}
+</div>
+
+<table id="table" class="display nowrap" style="width:100%">
+    <thead>
+        <tr>
+            <th>Date</th>
+            <th>Wire</th>
+            <th>Winch</th>
+            <th>Operator</th>
+            <th>Notes</th>
+            <th class="actions-col all" data-orderable="false">Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for calibration in calibrations %}
+    <tr>
+        {# Y-m-d sorts correctly as text; the table sorts newest first. #}
+        <td>{{ calibration.date|date:"Y-m-d" }}</td>
+        <td>{{ calibration.wire|default:"" }}</td>
+        <td>{{ calibration.winch|default:"" }}</td>
+        <td>{{ calibration.operator|default:"" }}</td>
+        <td>{{ calibration.notes|default:""|linebreaksbr }}</td>
+        <td class="actions-col">
+            {# Edit opens the calibration's page; its buttons edit the details and readings. #}
+            {% url 'calibrationdetail' calibration.pk as edit_link %}
+            {% url 'calibrationdelete' calibration.pk as delete_url %}
+            {% include "wwdb/includes/row_actions.html" with edit_title="Edit calibration" description=calibration.date|date:"Y-m-d" %}
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+
 {% include "wwdb/includes/delete_modal.html" with admin_message="You must be logged in as an administrator to delete a calibration." %}
 
 <script>
-$(document).ready(function () {
-
-    $('#table1').DataTable({
-        responsive: true,
-        scrollX: true,
-        order: [[0, "desc"]]
+$(function () {
+    window.calibrationTable = window.initFixedHeaderTable('#table', {
+        order: [[0, 'desc']]
     });
-
 });
 </script>
 {% endblock content %}
-
-

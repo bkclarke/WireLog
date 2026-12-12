@@ -1717,32 +1717,69 @@ class CalibrationDelete(AdminRequiredMixin, DeleteView):
     template_name="wwdb/maintenance/calibrationdelete.html"
     success_url= reverse_lazy('calibrationlist')
 
+def linear_fit(points):
+    """Least-squares line through (x, y) points: slope, intercept and R²,
+    or None with fewer than two distinct x values."""
+    if len(points) < 2:
+        return None
+    n = len(points)
+    sx = sum(x for x, _ in points)
+    sy = sum(y for _, y in points)
+    sxx = sum(x * x for x, _ in points)
+    sxy = sum(x * y for x, y in points)
+    denominator = n * sxx - sx * sx
+    if denominator == 0:
+        return None
+    slope = (n * sxy - sx * sy) / denominator
+    intercept = (sy - slope * sx) / n
+    mean_y = sy / n
+    ss_tot = sum((y - mean_y) ** 2 for _, y in points)
+    ss_res = sum((y - (slope * x + intercept)) ** 2 for x, y in points)
+    r_squared = 1 - ss_res / ss_tot if ss_tot else 1.0
+    return {'slope': slope, 'intercept': intercept, 'r_squared': r_squared,
+            # For showing the equation: "+ 12.3" or "− 12.3".
+            'sign': '+' if intercept >= 0 else '−', 'abs_intercept': abs(intercept)}
+
+
 def calibrationdetail(request, pk):
-    calibration = get_object_or_404(Calibration, id=pk)
+    """One calibration: its details and setpoints, the three sets of
+    readings with each one's error (flagged when outside the monitoring
+    accuracy), and the standard curve of the calibration verification."""
+    calibration = get_object_or_404(
+        Calibration.objects.select_related('wire', 'winch'), id=pk)
+    accuracy = calibration.tensionmonitoringaccuracy
 
-    def add_error_fields(queryset):
-        for obj in queryset:
+    def readings(model):
+        rows = list(model.objects.filter(calibration=calibration).order_by('id'))
+        for row in rows:
             try:
-                applied = float(obj.appliedload)
-                tension = float(obj.loadcelltension)
-                error_lbs = tension - applied
-                error_pct = (error_lbs / applied * 100) if applied != 0 else None
-            except (TypeError, ZeroDivisionError, ValueError):
-                error_lbs = None
-                error_pct = None
-            obj.error_lbs = error_lbs
-            obj.error_pct = error_pct
-        return queryset
+                applied = float(row.appliedload)
+                tension = float(row.loadcelltension)
+                row.error_lbs = tension - applied
+                row.error_pct = row.error_lbs / applied * 100 if applied else None
+            except (TypeError, ValueError):
+                row.error_lbs = row.error_pct = None
+            row.out_of_tolerance = (accuracy is not None and row.error_pct is not None
+                                    and abs(row.error_pct) > accuracy)
+        return rows
 
-    tension_verifications = add_error_fields(TensionVerification.objects.filter(calibration=calibration))
-    tension_calibrations = add_error_fields(TensionCalibration.objects.filter(calibration=calibration))
-    calibration_verifications = add_error_fields(CalibrationVerification.objects.filter(calibration=calibration))
-
+    # Not 'sections': that name is the header menu's (navigation.section_nav).
+    reading_sections = [
+        ('Tension verification', 'Before calibrating: how far the load cell reads from the applied load.',
+         readings(TensionVerification)),
+        ('Tension calibration', 'The loads applied while calibrating.',
+         readings(TensionCalibration)),
+        ('Calibration verification', 'After calibrating: the readings the standard curve is drawn from.',
+         readings(CalibrationVerification)),
+    ]
+    curve_points = [(float(r.appliedload), float(r.loadcelltension)) for r in reading_sections[2][2]
+                    if r.appliedload is not None and r.loadcelltension is not None]
     return render(request, 'wwdb/maintenance/calibrationdetail.html', {
         'calibration': calibration,
-        'tension_verifications': tension_verifications,
-        'tension_calibrations': tension_calibrations,
-        'calibration_verifications': calibration_verifications,
+        'reading_sections': reading_sections,
+        'out_of_tolerance': sum(r.out_of_tolerance for _, _, rows in reading_sections for r in rows),
+        'fit': linear_fit(curve_points),
+        'curve_points': curve_points,
     })
 
 def calibrationedit(request, pk):
@@ -1785,7 +1822,7 @@ def calibrationedit(request, pk):
     })
 
 def calibrationlist(request):
-    calibrations=Calibration.objects.all()
+    calibrations=Calibration.objects.select_related('wire', 'winch').order_by('-date', '-id')
     context={
         'calibrations': calibrations,
         }

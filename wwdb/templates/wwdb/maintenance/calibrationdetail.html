@@ -1,256 +1,156 @@
 {% extends "wwdb/base.html" %}
-{% load static %}
+{% comment %}
+One calibration: details, setpoints, the three sets of readings and the
+standard curve (views.calibrationdetail), laid out like the tension member
+page.
+{% endcomment %}
 
 {% block content %}
-<div class="container p-5">
-    <div class="row">
-        <!-- Left Sidebar -->
-        <div class="col-md-4 mb-4">
-            <div style="position: sticky; top: 200px;">
-                <div class="card mb-4">
-                    <div class="card-header">
-                        <h5>Calibration Details</h5>
-                    </div>
-                    <div class="card-body">
-                        <p><strong>Calibration date:</strong> {{ calibration.date }}</p>
-                        <p><strong>Operator:</strong> {{ calibration.operator }}</p>
-                        <p><strong>Wire:</strong> {{ calibration.wire }}</p>
-                        <p><strong>Winch:</strong> {{ calibration.winch }}</p>
-                        <p><strong>Factor of safety:</strong> {{ calibration.factorofsafety|default_if_none:"—" }}</p>
-                        <p><strong>Safe working tension (free end):</strong> {{ calibration.safeworkingtension|default_if_none:"—" }}</p>
-                        <p><strong>Monitoring accuracy:</strong> {% if calibration.tensionmonitoringaccuracy is not None %}{{ calibration.tensionmonitoringaccuracy }} %{% else %}—{% endif %}</p>
-                        <p><strong>Calibration high setpoint:</strong> {{ calibration.calhighsetpoint|default_if_none:"—" }}</p>
-                        <p><strong>Calibration low setpoint:</strong> {{ calibration.callowsetpoint|default_if_none:"—" }}</p>
-                    </div>
-                </div>
-                <div class="d-grid gap-2">
-                    <button type="button" class="btn btn-secondary" id="calibrationedit">Edit Calibration Data</button>
-                    <button type="button" class="btn btn-info" id="plotStandardCurve">Standard Curve</button>
-                    <br>
-                    <br>
-                    <button type="button" class="btn btn-warning" id="calibrationeditdetails">Edit Calibration Details</button>
-                </div>
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb bg-transparent px-0">
+        <li class="breadcrumb-item">Maintenance</li>
+        <li class="breadcrumb-item"><a href="{% url 'calibrationlist' %}">Calibrations</a></li>
+        <li class="breadcrumb-item active" aria-current="page">{{ calibration.date|date:"Y-m-d"|default:"No date" }}</li>
+    </ol>
+</nav>
+
+<div class="d-flex flex-wrap align-items-center mb-4" style="gap: 12px">
+    <h1 class="mb-0">Calibration {{ calibration.date|date:"Y-m-d" }}</h1>
+    {% if out_of_tolerance %}
+    <span class="badge badge-danger">{{ out_of_tolerance }} reading{{ out_of_tolerance|pluralize }} outside ±{{ calibration.tensionmonitoringaccuracy }}%</span>
+    {% endif %}
+</div>
+
+<div class="row">
+    <div class="col-lg-6 mb-4">
+        <div class="card h-100">
+            <div class="card-header d-flex align-items-center">
+                <h2 class="h5 mb-0">Details</h2>
+                {% url 'calibrationeditdetails' calibration.pk as edit_url %}
+                <button type="button" class="btn btn-outline-primary btn-sm ml-auto"
+                        data-form-url="{{ edit_url }}" data-title="Edit calibration details">
+                    <i class="bi bi-pencil" aria-hidden="true"></i> Edit details
+                </button>
             </div>
+            <dl class="card-body row mb-0">
+                <dt class="col-6 font-weight-normal text-muted">Date</dt>
+                <dd class="col-6">{{ calibration.date|date:"Y-m-d"|default:"—" }}</dd>
+                <dt class="col-6 font-weight-normal text-muted">Operator</dt>
+                <dd class="col-6">{{ calibration.operator|default:"—" }}</dd>
+                <dt class="col-6 font-weight-normal text-muted">Tension member</dt>
+                <dd class="col-6">{% if calibration.wire %}<a href="{% url 'wiredetail' calibration.wire.pk %}">{{ calibration.wire }}</a>{% else %}—{% endif %}</dd>
+                <dt class="col-6 font-weight-normal text-muted">Winch</dt>
+                <dd class="col-6">{% if calibration.winch %}<a href="{% url 'winchdetail' calibration.winch.pk %}">{{ calibration.winch }}</a>{% else %}—{% endif %}</dd>
+                <dt class="col-6 font-weight-normal text-muted">Weight of gear</dt>
+                <dd class="col-6">{% if calibration.weightofgear is not None %}{{ calibration.weightofgear }} lb{% else %}—{% endif %}</dd>
+                <dt class="col-6 font-weight-normal text-muted">Notes</dt>
+                <dd class="col-6 mb-0">{{ calibration.notes|default:"—"|linebreaksbr }}</dd>
+            </dl>
         </div>
+    </div>
 
-        <!-- Right Content -->
-        <div class="col-md-8">
-            <h2>Tension Verification</h2>
-            <table class="table table-bordered" id="table1">
-                <thead>
-                    <tr>
-                        <th>Applied Load (lbs)</th>
-                        <th>Load Cell Tension (lbs)</th>
-                        <th>Load Cell Raw mV</th>
-                        <th>Error (lbs)</th>
-                        <th>Error (%)</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for item in tension_verifications %}
-                    <tr>
-                        <td>{{ item.appliedload }}</td>
-                        <td>{{ item.loadcelltension }}</td>
-                        <td>{{ item.loadcellrawmv }}</td>
-                        <td>
-                            {% if item.error_lbs is not None %}
-                            {{ item.error_lbs|floatformat:2 }}
-                            {% else %}
-                            --
-                            {% endif %}
-                        </td>
-                        <td class="errorpercent">
-                            {% if item.error_pct is not None %}
-                            {{ item.error_pct|floatformat:2 }}%
-                            {% else %}
-                            --
-                            {% endif %}
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-
-            <h2 class="mt-4">Tension Calibration</h2>
-            <table class="table table-bordered" id="table2">
-                <thead>
-                    <tr>
-                        <th>Applied Load (lbs)</th>
-                        <th>Load Cell Tension (lbs)</th>
-                        <th>Load Cell Raw mV</th>
-                        <th>Error (lbs)</th>
-                        <th>Error (%)</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for item in tension_calibrations %}
-                    <tr>
-                        <td>{{ item.appliedload }}</td>
-                        <td>{{ item.loadcelltension }}</td>
-                        <td>{{ item.loadcellrawmv }}</td>
-                        <td>
-                            {% if item.error_lbs is not None %}
-                            {{ item.error_lbs|floatformat:2 }}
-                            {% else %}
-                            --
-                            {% endif %}
-                        </td>
-                        <td class="errorpercent">
-                            {% if item.error_pct is not None %}
-                            {{ item.error_pct|floatformat:2 }}%
-                            {% else %}
-                            --
-                            {% endif %}
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-
-            <h2 class="mt-4">Calibration Verification</h2>
-            <table class="table table-bordered" id="table3">
-                <thead>
-                    <tr>
-                        <th>Applied Load (lbs)</th>
-                        <th>Load Cell Tension (lbs)</th>
-                        <th>Load Cell Raw mV</th>
-                        <th>Error (lbs)</th>
-                        <th>Error (%)</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for item in calibration_verifications %}
-                    <tr>
-                        <td>{{ item.appliedload }}</td>
-                        <td>{{ item.loadcelltension }}</td>
-                        <td>{{ item.loadcellrawmv }}</td>
-                        <td>
-                            {% if item.error_lbs is not None %}
-                            {{ item.error_lbs|floatformat:2 }}
-                            {% else %}
-                            --
-                            {% endif %}
-                        </td>
-                        <td class="errorpercent">
-                            {% if item.error_pct is not None %}
-                            {{ item.error_pct|floatformat:2 }}%
-                            {% else %}
-                            --
-                            {% endif %}
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+    <div class="col-lg-6 mb-4">
+        <div class="card h-100">
+            <h2 class="card-header h5">Setpoints</h2>
+            <dl class="card-body row mb-0">
+                <dt class="col-7 font-weight-normal text-muted">Factor of safety</dt>
+                <dd class="col-5">{{ calibration.factorofsafety|default_if_none:"—" }}</dd>
+                <dt class="col-7 font-weight-normal text-muted">Safe working tension (free end)</dt>
+                <dd class="col-5">{% if calibration.safeworkingtension is not None %}<strong>{{ calibration.safeworkingtension|floatformat:0 }} lbf</strong>{% else %}—{% endif %}</dd>
+                <dt class="col-7 font-weight-normal text-muted">Alarm setpoint</dt>
+                <dd class="col-5">{% if calibration.alarmsetpoint is not None %}{{ calibration.alarmsetpoint }} lbf{% else %}—{% endif %}</dd>
+                <dt class="col-7 font-weight-normal text-muted">Calibration high setpoint</dt>
+                <dd class="col-5">{% if calibration.calhighsetpoint is not None %}{{ calibration.calhighsetpoint }} lbf{% else %}—{% endif %}</dd>
+                <dt class="col-7 font-weight-normal text-muted">Calibration low setpoint</dt>
+                <dd class="col-5">{% if calibration.callowsetpoint is not None %}{{ calibration.callowsetpoint }} lbf{% else %}—{% endif %}</dd>
+                <dt class="col-7 font-weight-normal text-muted">Monitoring accuracy</dt>
+                <dd class="col-5 mb-0">{% if calibration.tensionmonitoringaccuracy is not None %}±{{ calibration.tensionmonitoringaccuracy }}%{% else %}—{% endif %}</dd>
+            </dl>
+            <div class="card-footer bg-transparent border-0 pt-0 small text-muted">
+                Worked out from the tension member when the details are saved.
+            </div>
         </div>
     </div>
 </div>
-<script>
-    $('#calibrationedit').click(function () {
-        window.location.href = "{% url 'calibrationedit' calibration.pk %}";
-    });
-    $('#calibrationeditdetails').click(function () {
-        window.location.href = "{% url 'calibrationeditdetails' calibration.pk %}";
-    });
-    document.addEventListener("DOMContentLoaded", function () {
-        const monitoringAccuracy = parseFloat("{{ calibration.tensionmonitoringaccuracy }}");
 
-        // Select all .errorpercent elements
-        document.querySelectorAll(".errorpercent").forEach(cell => {
-            const text = cell.textContent.trim().replace('%', '');
-            const value = parseFloat(text);
+<div class="d-flex align-items-center mb-3">
+    <h2 class="h4 mb-0">Readings</h2>
+    <a href="{% url 'calibrationedit' calibration.pk %}" class="btn btn-outline-primary btn-sm ml-auto">
+        <i class="bi bi-pencil" aria-hidden="true"></i> Edit readings
+    </a>
+</div>
 
-            if (!isNaN(value)) {
-                if (Math.abs(value) > monitoringAccuracy) {
-                    cell.style.color = 'red';
-                    cell.style.fontWeight = 'bold';
-                }
-            }
-        });
-    });
-</script>
-<script>
-    document.getElementById('plotStandardCurve').addEventListener('click', function () {
-        const xData = []; // Applied Tension
-        const yData = []; // Load Cell Tension
-
-        // Extract from read-only #table3
-        document.querySelectorAll('#table3 tbody tr').forEach(row => {
-            const cells = row.querySelectorAll('td');
-            if (cells.length >= 2) {
-                const x = parseFloat(cells[0].textContent.trim()); // Applied Tension
-                const y = parseFloat(cells[1].textContent.trim()); // Load Cell Tension
-                if (!isNaN(x) && !isNaN(y)) {
-                    xData.push(x);
-                    yData.push(y);
-                }
-            }
-        });
-
-        if (xData.length < 2) {
-            alert("Not enough data to plot.");
-            return;
-        }
-
-        // Linear regression (y = mx + b)
-        const n = xData.length;
-        const sumX = xData.reduce((a, b) => a + b, 0);
-        const sumY = yData.reduce((a, b) => a + b, 0);
-        const sumXY = xData.reduce((sum, x, i) => sum + x * yData[i], 0);
-        const sumXX = xData.reduce((sum, x) => sum + x * x, 0);
-
-        const slope = (n * sumXY - sumX * sumY) / (n * sumXX - sumX * sumX);
-        const intercept = (sumY - slope * sumX) / n;
-
-        const yPred = xData.map(x => slope * x + intercept);
-
-        // R^2 calculation
-        const meanY = yData.reduce((a, b) => a + b, 0) / yData.length;
-        const ssTot = yData.reduce((sum, y) => sum + Math.pow(y - meanY, 2), 0);
-        const ssRes = yData.reduce((sum, y, i) => sum + Math.pow(y - yPred[i], 2), 0);
-        const rSquared = 1 - (ssRes / ssTot);
-
-        // Plot data
-        const dataPointsTrace = {
-            x: xData,
-            y: yData,
-            mode: 'markers',
-            name: 'Verification Data',
-            marker: { color: 'blue', size: 10 }
-        };
-
-        const regressionTrace = {
-            x: [Math.min(...xData), Math.max(...xData)],
-            y: [Math.min(...xData) * slope + intercept, Math.max(...xData) * slope + intercept],
-            mode: 'lines',
-            name: 'Best Fit Line',
-            line: { color: 'green', dash: 'dot' }
-        };
-
-        const layout = {
-            title: `Load Cell vs Applied Tension (R^2 = ${rSquared.toFixed(4)})`,
-            xaxis: { title: 'Applied Tension (lbs)' },
-            yaxis: { title: 'Load Cell Tension (lbs)' },
-            legend: { orientation: 'h', x: 0.3, y: -0.2 }
-        };
-
-        Plotly.newPlot('plotDiv', [dataPointsTrace, regressionTrace], layout);
-
-        const plotModal = new bootstrap.Modal(document.getElementById('plotModal'));
-        plotModal.show();
-    });
-</script>
-<div class="modal fade" id="plotModal" tabindex="-1" aria-labelledby="plotModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title" id="plotModalLabel">Standard Curve</h5>
-                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-            </div>
-            <div class="modal-body">
-                <div id="plotDiv" style="height: 500px;"></div>
-            </div>
-        </div>
+{% for title, description, rows in reading_sections %}
+<div class="card mb-4">
+    <div class="card-header">
+        <h3 class="h5 mb-0">{{ title }}</h3>
+        <small class="text-muted">{{ description }}</small>
     </div>
+    {% if rows %}
+    <div class="table-responsive">
+        <table class="table table-sm mb-0">
+            <thead><tr>
+                <th scope="col">Applied load (lbf)</th>
+                <th scope="col">Load cell tension (lbf)</th>
+                <th scope="col">Load cell raw (mV)</th>
+                <th scope="col">Error (lbf)</th>
+                <th scope="col">Error (%)</th>
+            </tr></thead>
+            <tbody>
+            {% for r in rows %}
+            <tr{% if r.out_of_tolerance %} class="table-danger"{% endif %}>
+                <td>{{ r.appliedload|default_if_none:"" }}</td>
+                <td>{{ r.loadcelltension|default_if_none:"" }}</td>
+                <td>{{ r.loadcellrawmv|default_if_none:"" }}</td>
+                <td>{% if r.error_lbs is not None %}{{ r.error_lbs|floatformat:2 }}{% else %}—{% endif %}</td>
+                <td>{% if r.error_pct is not None %}{% if r.out_of_tolerance %}<strong>{{ r.error_pct|floatformat:2 }}%</strong> <span class="sr-only">outside tolerance</span>{% else %}{{ r.error_pct|floatformat:2 }}%{% endif %}{% else %}—{% endif %}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="card-body text-muted mb-0">No readings recorded.</p>
+    {% endif %}
+</div>
+{% endfor %}
+
+<div class="card mb-4">
+    <div class="card-header">
+        <h3 class="h5 mb-0">Standard curve</h3>
+        <small class="text-muted">Load cell tension against applied load, from the calibration verification.</small>
+    </div>
+    {% if fit %}
+    <div class="card-body">
+        <p class="mb-2">
+            Load cell = {{ fit.slope|floatformat:4 }} × applied {{ fit.sign }} {{ fit.abs_intercept|floatformat:1 }} lbf
+            <span class="text-muted ml-2">R² = {{ fit.r_squared|floatformat:4 }}</span>
+        </p>
+        <div id="standard-curve" style="height: 420px;"></div>
+    </div>
+    {{ curve_points|json_script:"curve-points" }}
+    {{ fit|json_script:"curve-fit" }}
+    <script>
+    $(function () {
+        const points = JSON.parse(document.getElementById('curve-points').textContent);
+        const {slope, intercept} = JSON.parse(document.getElementById('curve-fit').textContent);
+        const xs = points.map(p => p[0]);
+        const lo = Math.min(...xs), hi = Math.max(...xs);
+        Plotly.newPlot('standard-curve', [
+            {x: xs, y: points.map(p => p[1]), mode: 'markers', name: 'Readings',
+             marker: {size: 9}},
+            {x: [lo, hi], y: [lo * slope + intercept, hi * slope + intercept], mode: 'lines',
+             name: 'Best fit', line: {dash: 'dot'}},
+        ], {
+            margin: {t: 10},
+            xaxis: {title: 'Applied load (lbf)'},
+            yaxis: {title: 'Load cell tension (lbf)'},
+            legend: {orientation: 'h', y: -0.2},
+        }, {responsive: true, displaylogo: false});
+    });
+    </script>
+    {% else %}
+    <p class="card-body text-muted mb-0">Needs at least two calibration verification readings at different loads.</p>
+    {% endif %}
 </div>
 {% endblock %}

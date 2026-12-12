@@ -1110,3 +1110,63 @@ class RouteStyleTests(TestCase):
         for old in (f'/wwdb/maintenance/cutbackretermination/{cut.pk}/deploymentdetail',
                     f'/wwdb/maintenance/cutbackretermination/{cut.pk}/deploymentdetail/'):
             self.assertRedirects(self.client.get(old), new, status_code=302)
+
+
+class CalibrationPageTests(TestCase):
+    """The calibration list and page, laid out like the rest of the site."""
+
+    def setUp(self):
+        from .models import Calibration, CalibrationVerification, TensionVerification
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.cal = Calibration.objects.create(date=date(2026, 12, 1), operator='A. Operator',
+                                              tensionmonitoringaccuracy=3, safeworkingtension=4000.0,
+                                              notes='Line one\nLine two')
+        TensionVerification.objects.create(calibration=self.cal, appliedload=1000, loadcelltension=1100)  # 10%
+        TensionVerification.objects.create(calibration=self.cal, appliedload=2000, loadcelltension=2020)  # 1%
+        for applied, measured in ((1000, 1010), (2000, 2010), (3000, 3010)):
+            CalibrationVerification.objects.create(calibration=self.cal, appliedload=applied, loadcelltension=measured)
+        self.page = reverse('calibrationdetail', args=[self.cal.pk])
+
+    def test_list_matches_the_other_tables(self):
+        response = self.client.get(reverse('calibrationlist'))
+        headers = re.findall(r'<th[^>]*>([^<]+)</th>', response.content.decode())
+        self.assertEqual(headers, ['Date', 'Wire', 'Winch', 'Operator', 'Notes', 'Actions'])
+        self.assertContains(response, '<td>2026-12-01</td>', html=False)  # Plain, Y-m-d.
+        self.assertContains(response, f'<a href="{self.page}" class="btn btn-primary btn-sm"', html=False)
+        self.assertContains(response, 'Line one<br>Line two', html=False)
+        self.assertContains(response, 'initFixedHeaderTable')
+
+    def test_empty_list_still_shows_the_table(self):
+        from .models import Calibration
+        Calibration.objects.all().delete()
+        self.assertContains(self.client.get(reverse('calibrationlist')), '<table id="table"', html=False)
+
+    def test_page_flags_readings_outside_the_accuracy(self):
+        response = self.client.get(self.page)
+        self.assertEqual(response.context['out_of_tolerance'], 1)
+        self.assertContains(response, '1 reading outside ±3.0%')
+        self.assertContains(response, 'class="table-danger"', count=1, html=False)
+
+    def test_standard_curve_fit(self):
+        fit = self.client.get(self.page).context['fit']
+        self.assertAlmostEqual(fit['slope'], 1.0)
+        self.assertAlmostEqual(fit['intercept'], 10.0)
+        self.assertAlmostEqual(fit['r_squared'], 1.0)
+        self.assertContains(self.client.get(self.page), 'Load cell = 1.0000 × applied + 10.0 lbf')
+
+    def test_page_buttons(self):
+        response = self.client.get(self.page)
+        self.assertContains(response, f'data-form-url="{reverse("calibrationeditdetails", args=[self.cal.pk])}"')
+        self.assertContains(response, f'href="{reverse("calibrationedit", args=[self.cal.pk])}"')
+
+    def test_no_curve_without_two_readings(self):
+        from .models import Calibration
+        bare = Calibration.objects.create(date=date(2026, 12, 2))
+        response = self.client.get(reverse('calibrationdetail', args=[bare.pk]))
+        self.assertIsNone(response.context['fit'])
+        self.assertContains(response, 'Needs at least two calibration verification readings')
+
+    def test_page_is_in_the_maintenance_section(self):
+        response = self.client.get(self.page)
+        active = [section['key'] for section in response.context['sections'] if section['active']]
+        self.assertEqual(active, ['maintenance'])

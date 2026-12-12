@@ -56,6 +56,12 @@ SECTION_OF_PAGE = {
     'wiredetail': 'equipment',
     'cruisereport': 'cruises',
     'castdetail': 'casts',
+    'calibrationdetail': 'maintenance',
+    'calibrationedit': 'maintenance',
+    'calibrationlogsheet': 'maintenance',
+    'cutbackreterminationdetail': 'maintenance',
+    'breaktestdetail': 'maintenance',
+    'lubricationdetail': 'maintenance',
 }
 
 
