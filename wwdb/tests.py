@@ -614,7 +614,10 @@ class WireListTests(TestCase):
         response = self.client.get(reverse('wirelist'))
         headers = re.findall(r'<th[^>]*>([^<]+)</th>', response.content.decode())
         self.assertEqual(headers, ['ID', 'Type', 'Length', 'Location', 'Winch', 'Actions'])
-        self.assertContains(response, f'<a href="{reverse("wiredetail", args=[wire.pk])}">NSF-123</a>', html=False)
+        self.assertContains(response, '<td>NSF-123</td>', html=False)  # The ID is not a link.
+        page = reverse('wiredetail', args=[wire.pk])
+        self.assertContains(response, f'<a href="{page}" class="btn btn-primary btn-sm"', html=False)
+        self.assertNotContains(response, reverse('wireedit', args=[wire.pk]))
         for text in ('0.322 EM - Rochester', 'Winch 1'):
             self.assertContains(response, f'<td>{text}</td>', html=False)
 

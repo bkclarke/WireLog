@@ -23,15 +23,16 @@
     <tbody>
     {% for wire in wires %}
     <tr>
-        <td><a href="{% url 'wiredetail' wire.pk %}">{{ wire.nsfid|default:"Unnamed" }}</a></td>
+        <td>{{ wire.nsfid|default:"Unnamed" }}</td>
         <td>{{ wire.wirerope|default:"" }}</td>
         <td>{{ wire.active_length|default:"" }}</td>
         <td>{{ wire.active_location|default:"" }}</td>
         <td>{{ wire.active_winch|default:"" }}</td>
         <td class="actions-col">
-            {% url 'wireedit' wire.pk as edit_url %}
+            {# Edit opens the tension member's page; its Edit details button opens the dialog. #}
+            {% url 'wiredetail' wire.pk as edit_link %}
             {% url 'wiredelete' wire.pk as delete_url %}
-            {% include "wwdb/includes/row_actions.html" with edit_title="Edit wire" description=wire.nsfid %}
+            {% include "wwdb/includes/row_actions.html" with edit_title="Edit tension member" description=wire.nsfid %}
         </td>
     </tr>
     {% endfor %}
