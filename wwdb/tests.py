@@ -1767,3 +1767,50 @@ class CutbackTagRuleTests(CutbackSetup, TestCase):
         response = self.post(end='wet', wetendtag='7900', terminationtype='')
         self.assertIn('terminationtype', self.errors(response))
         self.assertEqual(self.C.objects.count(), 1)
+
+
+class LubricationMeterMarkTests(TestCase):
+    """A lubrication's meter marks must fit the tension member: between its
+    dry and wet end tags on that date."""
+
+    def setUp(self):
+        from .models import CutbackRetermination
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.wire = Wire.objects.create(nsfid='0043', dryendtag=10)
+        CutbackRetermination.objects.create(wire=self.wire, date=date(2026, 11, 1), wetendtag=8000, dryendtag=10)
+        CutbackRetermination.objects.create(wire=self.wire, date=date(2026, 12, 10), wetendtag=7000, dryendtag=10)
+
+    def post(self, start, end, length='', when='2026-12-12'):
+        return self.client.post(reverse('lubricationadd'), {
+            'date': when, 'wire': self.wire.pk, 'lubetype': 'Inhibitor', 'lubestartmetermark': start,
+            'lubeendmetermark': end, 'lubelength': length, 'notes': ''})
+
+    def errors(self, response):
+        return response.context['form'].errors if response.context else {}
+
+    def test_marks_are_required(self):
+        errors = self.errors(self.post('', ''))
+        self.assertIn('lubestartmetermark', errors)
+        self.assertIn('lubeendmetermark', errors)
+
+    def test_marks_must_be_on_the_wire(self):
+        self.assertIn('lubestartmetermark', self.errors(self.post(0, 2000)))
+        self.assertContains(self.post(500, 7500), 'Off the tension member: 0043 runs from 10 m (dry end) to 7000 m (wet end) on that date.')
+        self.assertEqual(self.post(10, 7000).status_code, 302)  # The ends themselves are fine.
+        self.assertEqual(Lubrication.objects.get().lubelength, 6990)
+
+    def test_uses_the_tags_on_that_date(self):
+        # Before the 7000 m cutback the wire reached 8000 m.
+        self.assertEqual(self.post(500, 7500, when='2026-12-05').status_code, 302)
+
+    def test_a_range_and_a_length_that_fits(self):
+        self.assertIn('lubeendmetermark', self.errors(self.post(500, 500)))
+        self.assertContains(self.post(500, 2500, length=4000), 'Longer than the meter marks span (2000 m).')
+        self.assertEqual(self.post(2500, 500, length=1500).status_code, 302)  # Either direction; part lubed.
+
+    def test_no_tags_known_means_no_range_check(self):
+        bare = Wire.objects.create(nsfid='0099')
+        response = self.client.post(reverse('lubricationadd'), {
+            'date': '2026-12-12', 'wire': bare.pk, 'lubestartmetermark': 0, 'lubeendmetermark': 100,
+            'lubelength': '', 'notes': ''})
+        self.assertEqual(response.status_code, 302)

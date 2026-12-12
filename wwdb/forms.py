@@ -406,7 +406,8 @@ class LubricationForm(TensionMemberRecordForm):
             'lubelength': 'Length lubed (m)',
         }
         help_texts = {
-            'lubelength': 'Left blank, it is worked out from the meter marks.',
+            'lubestartmetermark': 'Within the tension member: between its dry and wet end tags.',
+            'lubelength': 'Left blank, it is worked out from the meter marks; no longer than they span.',
         }
         widgets = {
             'date': DatePickerInput(
@@ -421,13 +422,44 @@ class LubricationForm(TensionMemberRecordForm):
             'notes': forms.Textarea(attrs={"class": "form-control", "rows": 3, "placeholder": "Notes"}),
         }
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['lubestartmetermark'].required = True
+        self.fields['lubeendmetermark'].required = True
+
     def clean(self):
         cleaned_data = super().clean()
         start = cleaned_data.get('lubestartmetermark')
         end = cleaned_data.get('lubeendmetermark')
-        if cleaned_data.get('lubelength') is None and start is not None and end is not None:
-            cleaned_data['lubelength'] = abs(end - start)
+        if start is None or end is None:
+            return cleaned_data
+        if start == end:
+            self.add_error('lubeendmetermark', 'The end meter mark must differ from the start: no length would be lubed.')
+            return cleaned_data
+        self.check_marks_fit(cleaned_data, start, end)
+        span = abs(end - start)
+        length = cleaned_data.get('lubelength')
+        if length is None:
+            cleaned_data['lubelength'] = span
+        elif length > span:
+            self.add_error('lubelength', f'Longer than the meter marks span ({span} m).')
         return cleaned_data
+
+    def check_marks_fit(self, cleaned_data, start, end):
+        """Both marks lie on the tension member as it was on the date:
+        between the dry and wet end tags of the cutback then in effect."""
+        wire = cleaned_data.get('wire')
+        if wire is None:
+            return
+        cutback = CutbackRetermination.previous_for(wire, cleaned_data.get('date'))
+        wet, dry = CutbackRetermination(wire=wire).tags_before(cutback)
+        if wet is None or dry is None:
+            return  # Its tags aren't known: nothing to check against.
+        low, high = sorted((dry, wet))
+        for field, mark in (('lubestartmetermark', start), ('lubeendmetermark', end)):
+            if not low <= mark <= high:
+                self.add_error(field, f'Off the tension member: {wire} runs from {dry} m (dry end) '
+                                      f'to {wet} m (wet end) on that date.')
 
 
 # The add and edit views used to have a form each; they were identical.
