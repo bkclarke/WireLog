@@ -1390,6 +1390,7 @@ def wiredetail(request, pk):
         'break_tests': wire.wire_break_test.order_by('-date', '-id'),
         'lubrications': Lubrication.objects.filter(wire=wire).order_by('-date', '-id'),
         'move_url': reverse('wirelocationadd') + f'?wire={wire.pk}',
+        'min_factor_of_safety': MIN_FACTOR_OF_SAFETY,
     })
 
 

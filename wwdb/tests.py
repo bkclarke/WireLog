@@ -729,3 +729,37 @@ class WireTypeTests(TestCase):
         response = self.client.get(reverse('wiredetail', args=[wire.pk]))
         for text in ('0.322 in', '1x19', 'Electro-mechanical', 'A201592', '0.175 lb/ft', '10000 lbf'):
             self.assertContains(response, text, html=False)
+
+
+class MinimumFactorOfSafetyTests(TestCase):
+    """Tension members may not be given a factor of safety below 1.5."""
+
+    def setUp(self):
+        from .models import FactorOfSafety
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.low, self.ok = (FactorOfSafety.objects.create(factorofsafety=v) for v in (1.0, 1.5))
+        self.wire = Wire.objects.create(nsfid='NSF-1')
+
+    def test_forms_offer_only_allowed_values(self):
+        from .forms import EditFactorofSafetyForm, WireAddForm, WireEditForm
+        for form in (EditFactorofSafetyForm(), WireAddForm(), WireEditForm(instance=self.wire)):
+            values = [f.factorofsafety for f in form.fields['factorofsafety'].queryset]
+            self.assertIn(1.5, values, type(form).__name__)
+            self.assertGreaterEqual(min(values), 1.5, type(form).__name__)
+
+    def test_a_low_value_is_rejected(self):
+        from .forms import EditFactorofSafetyForm
+        form = EditFactorofSafetyForm({'factorofsafety': self.low.pk}, instance=self.wire)
+        self.assertFalse(form.is_valid())
+        self.assertTrue(EditFactorofSafetyForm({'factorofsafety': self.ok.pk}, instance=self.wire).is_valid())
+
+    def test_a_low_value_cannot_be_added(self):
+        from django.core.exceptions import ValidationError
+        from .models import FactorOfSafety
+        with self.assertRaises(ValidationError):
+            FactorOfSafety(factorofsafety=1.2).full_clean()
+
+    def test_wire_page_warns_about_an_old_low_value(self):
+        Wire.objects.filter(pk=self.wire.pk).update(factorofsafety=self.low)
+        response = self.client.get(reverse('wiredetail', args=[self.wire.pk]))
+        self.assertContains(response, 'Below the minimum of 1.5')

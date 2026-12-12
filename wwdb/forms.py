@@ -768,7 +768,7 @@ class WireEditForm(ModelForm):
     )
 
     factorofsafety = forms.ModelChoiceField(
-        queryset=FactorOfSafety.objects.all(),
+        queryset=FactorOfSafety.objects.filter(factorofsafety__gte=MIN_FACTOR_OF_SAFETY),
         empty_label="Select Factor of Safety",
         label="Factor of Safety",
         widget=forms.Select(
@@ -880,7 +880,7 @@ class WireAddForm(ModelForm):
     )
 
     factorofsafety = forms.ModelChoiceField(
-        queryset=FactorOfSafety.objects.all(),
+        queryset=FactorOfSafety.objects.filter(factorofsafety__gte=MIN_FACTOR_OF_SAFETY),
         empty_label="Select Factor of Safety",
         label="Factor of Safety",
         widget=forms.Select(attrs={"class": "form-control", "style": "max-width: 100%;"}),

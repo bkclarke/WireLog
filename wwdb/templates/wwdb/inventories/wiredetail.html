@@ -139,7 +139,9 @@ been used, and its history (views.wiredetail).
                 <dt class="col-6 font-weight-normal text-muted">Absolute breaking load</dt>
                 <dd class="col-6">{% if wire.absolute_breaking_load is not None %}{{ wire.absolute_breaking_load }} lbf{% else %}—{% endif %}</dd>
                 <dt class="col-6 font-weight-normal text-muted">Factor of safety</dt>
-                <dd class="col-6">{{ wire.factorofsafety.factorofsafety|default_if_none:"—" }}</dd>
+                <dd class="col-6">{{ wire.factorofsafety.factorofsafety|default_if_none:"—" }}
+                    {% if wire.factor_of_safety_below_minimum %}<span class="text-danger small d-block">Below the minimum of {{ min_factor_of_safety }}: choose a higher one with Edit details.</span>{% endif %}
+                </dd>
                 <dt class="col-6 font-weight-normal text-muted">Safe working tension</dt>
                 <dd class="col-6 mb-0">{% if wire.safe_working_tension is not None %}<strong>{{ wire.safe_working_tension }} lbf</strong>{% else %}—{% endif %}</dd>
             </dl>

@@ -6,7 +6,7 @@ from django.db.models.query_utils import select_related_descend
 from django.urls import reverse
 from django.contrib.auth.models import User
 from django.db.models import Avg, Count, Min, Sum, Max
-from django.core.validators import MaxValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.core.exceptions import ValidationError
 from datetime import datetime, date
 from pandas.core.base import NoNewAttributesMixin
@@ -669,9 +669,16 @@ class Lubrication(models.Model):
             return ""
         return self.date.strftime("%Y-%m-%d")
 
+# The lowest factor of safety a tension member may be given: lower values
+# would allow a safe working tension too close to the breaking load.
+MIN_FACTOR_OF_SAFETY = 1.5
+
+
 class FactorOfSafety(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)  
-    factorofsafety = models.FloatField(db_column='FactorofSafety', blank=False, null=False, default=5.0, verbose_name='Factor of safety')  
+    factorofsafety = models.FloatField(db_column='FactorofSafety', blank=False, null=False, default=5.0, verbose_name='Factor of safety',
+                                       validators=[MinValueValidator(MIN_FACTOR_OF_SAFETY)],
+                                       help_text=f'At least {MIN_FACTOR_OF_SAFETY}.')
 
     class Meta:
         managed = True
@@ -909,7 +916,8 @@ class Wire(models.Model):
     notes = models.TextField(db_column='Notes', blank=True, null=True, verbose_name='notes', validators=[validate_commas])  
     status = models.BooleanField(db_column='Status', blank=True, null=True, verbose_name='Active status')
     ownershipstatus = models.ForeignKey(OwnershipStatus, models.DO_NOTHING, db_column='OwnershipStatusId', blank=True, null=True, verbose_name='Ownership status')  
-    factorofsafety = models.ForeignKey(FactorOfSafety, models.DO_NOTHING, db_column='FactorofSafety', blank=True, null=True, related_name='wirefactorofsafety', verbose_name='Factor of safety')  
+    factorofsafety = models.ForeignKey(FactorOfSafety, models.DO_NOTHING, db_column='FactorofSafety', blank=True, null=True, related_name='wirefactorofsafety', verbose_name='Factor of safety',
+                                       limit_choices_to={'factorofsafety__gte': MIN_FACTOR_OF_SAFETY})
     dryendtag = models.IntegerField(db_column='DryEndTag', blank=True, null=True, verbose_name='Dry end tag value (m)')  
 
     class Meta:
@@ -1011,6 +1019,12 @@ class Wire(models.Model):
         if nominal is None:
             return tested
         return min(nominal, tested)
+
+    @property
+    def factor_of_safety_below_minimum(self):
+        """True for a wire given a factor of safety before the minimum applied."""
+        return bool(self.factorofsafety_id
+                    and self.factorofsafety.factorofsafety < MIN_FACTOR_OF_SAFETY)
 
     @property 
     def safe_working_tension(self):
