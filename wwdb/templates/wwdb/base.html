@@ -1,47 +1,47 @@
-﻿<!--template/base.html-->
-<!DOCTYPE html>
-
-<html>
+{% load static %}<!DOCTYPE html>
+<!--template/base.html-->
+<html lang="en">
 <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>WireLog</title>
-    {% load static %}
-    <link rel="stylesheet" type="text/css" href={% static 'css/bootstrap.min.css' %}>
-    <link rel="stylesheet" type="text/css" href={% static 'css/bootstrap.css' %}>
-    <link rel="stylesheet" type="text/css" href={% static 'css/bootstrap-datepicker.min.css' %}>
-    <link rel="stylesheet" type="text/css" href={% static 'css/bootstrap-icons.min.css' %}>
-    <link rel="stylesheet" type="text/css" href={% static 'css/datatables.css' %}>
-    <link rel="stylesheet" type="text/css" href={% static 'css/buttons.datatables.min.css' %}>
-    <link rel="stylesheet" type="text/css" href={% static 'css/wwdb.css' %}>
-    <link rel="stylesheet" type="text/css" href={% static 'css/all.min.css' %}>
-    <link rel="stylesheet" type="text/css" href={% static 'css/fixedHeader.dataTables.min.css' %}>
-    <script type="text/javascript" src={% static 'admin/js/vendor/jquery/jquery.min.js' %} crossorigin="anonymous"></script>
-    <script type="text/javascript" src={% static 'js/Chart.min.js' %} crossorigin="anonymous"></script>
-    <script type="text/javascript" src={% static 'js/highcharts.js' %} crossorigin="anonymous"></script>
-    <script type="text/javascript" src={% static 'js/exporting.js' %} crossorigin="anonymous"></script>
+    <link rel="stylesheet" type="text/css" href="{% static 'css/bootstrap.min.css' %}">
+    <link rel="stylesheet" type="text/css" href="{% static 'css/bootstrap.css' %}">
+    <link rel="stylesheet" type="text/css" href="{% static 'css/bootstrap-datepicker.min.css' %}">
+    <link rel="stylesheet" type="text/css" href="{% static 'css/bootstrap-icons.min.css' %}">
+    <link rel="stylesheet" type="text/css" href="{% static 'css/datatables.css' %}">
+    <link rel="stylesheet" type="text/css" href="{% static 'css/buttons.datatables.min.css' %}">
+    <link rel="stylesheet" type="text/css" href="{% static 'css/wwdb.css' %}">
+    <link rel="stylesheet" type="text/css" href="{% static 'css/all.min.css' %}">
+    <link rel="stylesheet" type="text/css" href="{% static 'css/fixedHeader.dataTables.min.css' %}">
+    <script type="text/javascript" src="{% static 'admin/js/vendor/jquery/jquery.min.js' %}" crossorigin="anonymous"></script>
+    <script type="text/javascript" src="{% static 'js/Chart.min.js' %}" crossorigin="anonymous"></script>
+    <script type="text/javascript" src="{% static 'js/highcharts.js' %}" crossorigin="anonymous"></script>
+    <script type="text/javascript" src="{% static 'js/exporting.js' %}" crossorigin="anonymous"></script>
     <!-- Bootstrap 4.3.1 bundle: includes the Popper 1.x that its tooltips and dropdowns need. -->
-    <script type="text/javascript" src={% static 'js/bootstrap.bundle.min.js' %} crossorigin="anonymous"></script>
-    <script type="text/javascript" src={% static 'js/moment.js' %} crossorigin="anonymous"></script>
-    <script type="text/javascript" src={% static 'js/bootstrap-datepicker.min.js' %} crossorigin="anonymous"></script>
-    <script type="text/javascript" src={% static 'js/datatables.js' %} crossorigin="anonymous"></script>
-    <script type="text/javascript" src={% static 'js/dataTables.buttons.min.js' %} crossorigin="anonymous"></script>
-    <script type="text/javascript" src={% static 'js/datetime-moment.js' %} crossorigin="anonymous"></script>
-    <script type="text/javascript" src={% static 'js/jszip.min.js' %} crossorigin="anonymous"></script>
-    <script type="text/javascript" src={% static 'js/pdfmake.min.js' %} crossorigin="anonymous"></script>
-    <script type="text/javascript" src={% static 'js/buttons.html5.min.js' %} crossorigin="anonymous"></script>
-    <script type="text/javascript" src={% static 'js/buttons.print.min.js' %} crossorigin="anonymous"></script>
-    <script type="text/javascript" src={% static 'js/htmx.min.js' %} crossorigin="anonymous"></script>
+    <script type="text/javascript" src="{% static 'js/bootstrap.bundle.min.js' %}" crossorigin="anonymous"></script>
+    <script type="text/javascript" src="{% static 'js/moment.js' %}" crossorigin="anonymous"></script>
+    <script type="text/javascript" src="{% static 'js/bootstrap-datepicker.min.js' %}" crossorigin="anonymous"></script>
+    <script type="text/javascript" src="{% static 'js/datatables.js' %}" crossorigin="anonymous"></script>
+    <script type="text/javascript" src="{% static 'js/dataTables.buttons.min.js' %}" crossorigin="anonymous"></script>
+    <script type="text/javascript" src="{% static 'js/datetime-moment.js' %}" crossorigin="anonymous"></script>
+    <script type="text/javascript" src="{% static 'js/jszip.min.js' %}" crossorigin="anonymous"></script>
+    <script type="text/javascript" src="{% static 'js/pdfmake.min.js' %}" crossorigin="anonymous"></script>
+    <script type="text/javascript" src="{% static 'js/buttons.html5.min.js' %}" crossorigin="anonymous"></script>
+    <script type="text/javascript" src="{% static 'js/buttons.print.min.js' %}" crossorigin="anonymous"></script>
+    <script type="text/javascript" src="{% static 'js/htmx.min.js' %}" crossorigin="anonymous"></script>
     <script>
         document.addEventListener('htmx:configRequest', function(event) {
             event.detail.headers['X-CSRFToken'] = '{{ csrf_token }}';
         });
     </script>
-    <script type="text/javascript" src={% static 'js/plotly-latest.min.js' %} crossorigin="anonymous"></script>
-    <script type="text/javascript" src={% static 'js/dataTables.fixedHeader.min.js' %} crossorigin="anonymous"></script>
-    <script type="text/javascript" src={% static 'js/datatables-core.js' %} crossorigin="anonymous"></script>
+    <script type="text/javascript" src="{% static 'js/plotly-latest.min.js' %}" crossorigin="anonymous"></script>
+    <script type="text/javascript" src="{% static 'js/dataTables.fixedHeader.min.js' %}" crossorigin="anonymous"></script>
+    <script type="text/javascript" src="{% static 'js/datatables-core.js' %}" crossorigin="anonymous"></script>
     <!-- Shared delete confirmation dialog (wwdb/includes/delete_modal.html) -->
-    <script type="text/javascript" src={% static 'js/delete-modal.js' %} crossorigin="anonymous"></script>
+    <script type="text/javascript" src="{% static 'js/delete-modal.js' %}" crossorigin="anonymous"></script>
     <!-- Shared edit dialog (#editModal below) -->
-    <script type="text/javascript" src={% static 'js/edit-modal.js' %} crossorigin="anonymous"></script>
+    <script type="text/javascript" src="{% static 'js/edit-modal.js' %}" crossorigin="anonymous"></script>
 
     {{form.media}}
 </head>
@@ -52,7 +52,7 @@
 
         <!-- Logo -->
         <a class="navbar-brand" href="{% url 'home' %}">
-            <img src="/static/img/wire_logo.png" alt="Logo" class="logo">
+            <img src="{% static 'img/wire_logo.png' %}" alt="Logo" class="logo">
         </a>
 
         <!-- Hamburger -->
@@ -167,52 +167,22 @@
                 </div>
             </div>
         </div>
-        </br>
-        </br>
+        <br>
+        <br>
     </div>
     <nav class="navbar fixed-bottom navbar-expand-sm navbar-light" style="background-color: rgba(255, 255, 255, 0.75);">
         <div class="menu-right">
             <ul class="navbar-nav login-control">
-                <div class="nav-item-bottom">
-                    </li>
+                <li class="nav-item nav-item-bottom">
                     {% if user.is_authenticated %}
-                    <span>
-                        <button id="logout" class="btn btn-secondary btn-sm">Log out</button>
-                    </span>
+                    <a href="{% url 'logout' %}" class="btn btn-secondary btn-sm">Log out</a>
                     {% else %}
-                    <span>
-                        <button id="login" class="btn btn-secondary btn-sm">log in</button>
-                    </span>
+                    <a href="{% url 'login' %}" class="btn btn-secondary btn-sm">Log in</a>
                     {% endif %}
-                    </li>
-                </div>
+                </li>
             </ul>
         </div>
     </nav>
 
 </body>
 </html>
-<script>
-    $(document).ready(function () {
-        $('#startcast').click(function () {
-            window.location.href = "{% url 'caststart' %}";
-        });
-    });
-    $(document).ready(function () {
-        $('#endcast').click(function () {
-            window.location.href = "{% url 'caststart' %}";
-        });
-    });
-    $(document).ready(function () {
-        $('#login').click(function () {
-            window.location.href = "{% url 'login' %}";
-        });
-    });
-    $(document).ready(function () {
-        $('#logout').click(function () {
-            window.location.href = "{% url 'logout' %}";  // Uses GET request
-        });
-    });
-</script>
-
-

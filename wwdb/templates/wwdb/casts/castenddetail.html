@@ -2,11 +2,11 @@
 {% extends "wwdb/base.html" %}
 
 {% block content %}
-</br>
-</br>
+<br>
+<br>
 <a href="{% url 'charts' %}?start_date={{ cast.format_startdate_url }}&end_date={{ cast.format_enddate_url }}&winch={{ cast.winch.id }}" class="btn btn-warning btn-lg btn-block">View Plot</a>
-</br>
-</br>
+<br>
+<br>
 <div class="cast-entry">
     <table class="table table-bordered table-striped">
         <tbody>

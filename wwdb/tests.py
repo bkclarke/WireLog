@@ -15,6 +15,7 @@ from django.apps import apps
 from django.contrib.auth.models import User
 from django.db import transaction
 from django.test import TestCase
+from django.test.html import HTMLParseError, parse_html
 from django.urls import URLPattern, URLResolver, get_resolver, reverse
 from django.utils import timezone
 
@@ -54,7 +55,7 @@ class EveryPageLoadsTests(TestCase):
 
     Catches views that crash (500) because a template is missing, a view's
     arguments do not match its URL, or a form names a field that no longer
-    exists.
+    exists, and pages whose HTML has mismatched tags.
     """
 
     @classmethod
@@ -81,6 +82,12 @@ class EveryPageLoadsTests(TestCase):
                 continue
             if response.status_code >= 500:
                 crashes.append(f'{pattern.name} {url}: HTTP {response.status_code}')
+            elif response.status_code == 200 and 'html' in response.get('Content-Type', ''):
+                # Mismatched tags (</br>, a </li> with no <li>) break the page's structure.
+                try:
+                    parse_html(response.content.decode())
+                except HTMLParseError as error:
+                    crashes.append(f'{pattern.name} {url}: invalid HTML: {error.args[0]}')
         self.assertEqual(crashes, [], 'Pages crashed:\n' + '\n'.join(crashes))
 
     def test_every_page_loads_for_an_admin(self):
