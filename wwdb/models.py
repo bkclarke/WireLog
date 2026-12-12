@@ -723,7 +723,8 @@ class Lubrication(models.Model):
 MIN_FACTOR_OF_SAFETY = 1.5
 
 # The UNOLS Wire Pool maintenance policy (2015): a tension member shall be
-# lubricated at least once every 12 months. Warn this many days ahead.
+# lubricated at least once every 12 months, the default for each tension
+# member's lubrication interval. Warn this many days ahead.
 LUBRICATION_INTERVAL_MONTHS = 12
 LUBRICATION_DUE_SOON_DAYS = 30
 
@@ -738,9 +739,9 @@ def add_months(day, months):
 
 
 class LubricationDue:
-    """When an active tension member is next due for lubrication: 12
-    months after its latest lubrication, or after it was acquired if it
-    has never been lubricated."""
+    """When an active tension member is next due for lubrication: its
+    lubrication interval after its latest lubrication, or after it was
+    acquired if it has never been lubricated."""
 
     def __init__(self, wire, today=None):
         today = today or date.today()
@@ -748,7 +749,8 @@ class LubricationDue:
                      .order_by('date', 'id').last())
         start = self.last.date if self.last else wire.dateacquired
         self.since = 'last lubricated' if self.last else 'acquired'
-        self.due = add_months(start, LUBRICATION_INTERVAL_MONTHS) if start else None
+        self.interval = wire.lubrication_interval_months or LUBRICATION_INTERVAL_MONTHS
+        self.due = add_months(start, self.interval) if start else None
         self.days_left = (self.due - today).days if self.due else None
 
     @property
@@ -998,6 +1000,12 @@ class Wire(models.Model):
     factorofsafety = models.ForeignKey(FactorOfSafety, models.DO_NOTHING, db_column='FactorofSafety', blank=True, null=True, related_name='wirefactorofsafety', verbose_name='Factor of safety',
                                        limit_choices_to={'factorofsafety__gte': MIN_FACTOR_OF_SAFETY})
     dryendtag = models.IntegerField(db_column='DryEndTag', blank=True, null=True, verbose_name='Dry end tag value (m)')  
+    lubrication_interval_months = models.PositiveSmallIntegerField(
+        db_column='LubricationIntervalMonths', default=LUBRICATION_INTERVAL_MONTHS,
+        validators=[MinValueValidator(1), MaxValueValidator(LUBRICATION_INTERVAL_MONTHS)],
+        verbose_name='Lubrication interval (months)',
+        help_text=f'How often it should be lubricated. The UNOLS Wire Pool asks for at least every '
+                  f'{LUBRICATION_INTERVAL_MONTHS} months; shorten it for heavy use or exposure.')
 
     class Meta:
         managed = True

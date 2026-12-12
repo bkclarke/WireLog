@@ -31,8 +31,8 @@ been used, and its history (views.wiredetail).
     <div>
         <strong>{% if due.overdue %}Lubrication overdue{% else %}Lubrication due soon{% endif %}:</strong>
         due {{ due.due|date:"Y-m-d" }}{% if due.overdue %}, {{ due.days_overdue }} day{{ due.days_overdue|pluralize }} ago{% elif due.days_left == 0 %}, today{% else %}, in {{ due.days_left }} day{{ due.days_left|pluralize }}{% endif %},
-        {{ lubrication_interval }} months after it was {{ due.since }}{% if due.last %} ({{ due.last.date|date:"Y-m-d" }}){% endif %}.
-        <span class="d-block small">The UNOLS Wire Pool asks for lubrication at least every {{ lubrication_interval }} months.</span>
+        {{ due.interval }} month{{ due.interval|pluralize }} after it was {{ due.since }}{% if due.last %} ({{ due.last.date|date:"Y-m-d" }}){% endif %}.
+        <span class="d-block small">Its lubrication interval is {{ due.interval }} month{{ due.interval|pluralize }} (Edit details); the UNOLS Wire Pool asks for at least every {{ wire_pool_interval }}.</span>
     </div>
     <button type="button" class="btn btn-sm {% if due.overdue %}btn-danger{% else %}btn-warning{% endif %} ml-auto"
             data-form-url="{{ lubrication_url }}" data-title="Record lubrication on {{ wire.nsfid|default:'tension member' }}">
@@ -159,6 +159,8 @@ been used, and its history (views.wiredetail).
                 <dd class="col-6">{{ wire.factorofsafety.factorofsafety|default_if_none:"—" }}
                     {% if wire.factor_of_safety_below_minimum %}<span class="text-danger small d-block">Below the minimum of {{ min_factor_of_safety }}: choose a higher one with Edit details.</span>{% endif %}
                 </dd>
+                <dt class="col-6 font-weight-normal text-muted">Lubrication interval</dt>
+                <dd class="col-6">Every {{ wire.lubrication_interval_months }} month{{ wire.lubrication_interval_months|pluralize }}</dd>
                 <dt class="col-6 font-weight-normal text-muted">Safe working tension</dt>
                 <dd class="col-6 mb-0">{% if wire.safe_working_tension is not None %}<strong>{{ wire.safe_working_tension }} lbf</strong>{% else %}—{% endif %}</dd>
             </dl>

@@ -586,10 +586,12 @@ class WireAddForm(ModelForm):
             'status',
             'factorofsafety',
             'dryendtag',
+            'lubrication_interval_months',
             'notes',
         ]
 
         widgets = {
+            'lubrication_interval_months': forms.NumberInput(attrs={"class": "form-control"}),
             'dateacquired': DatePickerInput(
                 options={"format": "YYYY-MM-DD"},
                 attrs={"class": "form-control", "style": "max-width: 100%;"}
@@ -615,6 +617,8 @@ class WireAddForm(ModelForm):
         super().__init__(*args, **kwargs)
         # A new tension member is acquired today unless told otherwise.
         self.initial.setdefault('dateacquired', today())
+        # The model's limits, 1 to 12: its positive-number field would say min 0.
+        self.fields['lubrication_interval_months'].widget.attrs.update(min=1, max=LUBRICATION_INTERVAL_MONTHS)
         self.fields['winch'].choices = (
             [('', 'Select a winch'), (self.STORAGE_DRUM, 'None (on a storage drum)')]
             + [(winch.pk, str(winch)) for winch in Winch.objects.filter(status=True)])

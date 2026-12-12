@@ -1373,7 +1373,8 @@ class AddTensionMemberFormTests(TestCase):
                 'wirerope': WireRopeData.objects.create(name='322 EM').pk, 'location': self.ship.pk,
                 'winch': 'storage', 'initial_testedbreakingload': '12000',
                 'factorofsafety': FactorOfSafety.objects.filter(factorofsafety__gte=1.5).first().factorofsafety,
-                'status': 'on', 'dryendtag': '10', 'wetendtag': '8000', 'tag_units': 'm', 'notes': ''}
+                'status': 'on', 'dryendtag': '10', 'wetendtag': '8000', 'tag_units': 'm',
+                'lubrication_interval_months': '12', 'notes': ''}
         data.update(fields)
         return data
 
@@ -1496,7 +1497,7 @@ class TensionMemberEditMatchesAddTests(TestCase):
         response = self.client.post(self.url, {
             'nsfid': '0043', 'manufacturerid': 'R-1', 'wirerope': self.type.pk, 'dateacquired': '2026-01-01',
             'dryendtag': '32.8', 'tag_units': 'ft', 'factorofsafety': self.fos.factorofsafety,
-            'status': 'on', 'notes': ''})
+            'lubrication_interval_months': '12', 'status': 'on', 'notes': ''})
         self.assertRedirects(response, reverse('wiredetail', args=[self.wire.pk]))
         self.wire.refresh_from_db()
         self.assertEqual(self.wire.dryendtag, 10)
@@ -1932,3 +1933,40 @@ class SeededLubricationTypeTests(TestCase):
         self.assertEqual(
             sorted(LubricationType.objects.values_list('name', flat=True)),
             ['Grignard OLL-D-2', 'Grignard PreLube 19', 'Grignard PreLube 6', 'Grignard StranCore'])
+
+
+class LubricationIntervalTests(TestCase):
+    """Each tension member has its own lubrication interval (default 12)."""
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.wire = Wire.objects.create(nsfid='0043', dateacquired=date(2020, 1, 1))
+        self.page = reverse('wiredetail', args=[self.wire.pk])
+
+    def test_defaults_to_twelve_and_shows_on_the_page(self):
+        self.assertEqual(self.wire.lubrication_interval_months, 12)
+        self.assertContains(self.client.get(self.page), 'Every 12 months')
+
+    def test_shorter_interval_moves_the_due_date(self):
+        from datetime import timedelta
+        from .models import add_months
+        lubed = date.today() - timedelta(days=100)
+        Lubrication.objects.create(wire=self.wire, date=lubed)
+        self.assertNotContains(self.client.get(self.page), 'Lubrication overdue')
+        Wire.objects.filter(pk=self.wire.pk).update(lubrication_interval_months=3)
+        response = self.client.get(self.page)
+        self.assertContains(response, 'Lubrication overdue')
+        self.assertContains(response, '3 months after it was last lubricated')
+        self.assertContains(response, 'Next due ' + add_months(lubed, 3).isoformat())
+
+    def test_in_both_forms_and_limited_to_the_wire_pool_maximum(self):
+        from .forms import WireAddForm, WireEditForm
+        self.assertIn('lubrication_interval_months', WireAddForm().fields)
+        self.assertIn('lubrication_interval_months', WireEditForm(instance=self.wire).fields)
+        self.assertContains(self.client.get(reverse('wireedit', args=[self.wire.pk])), 'Lubrication interval (months)')
+        self.assertRegex(self.client.get(reverse('wireadd')).content.decode(),
+                         r'name="lubrication_interval_months"[^>]*min="1" max="12"')
+        for bad in (0, 13):
+            form = WireEditForm({'lubrication_interval_months': bad}, instance=self.wire)
+            form.is_valid()
+            self.assertIn('lubrication_interval_months', form.errors)

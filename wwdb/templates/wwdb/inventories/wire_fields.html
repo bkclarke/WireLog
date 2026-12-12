@@ -62,6 +62,10 @@ breaking load.
     {% include "wwdb/inventories/wire_field.html" with field=form.factorofsafety tip="Used to calculate safe working tensions for a wire. May be changed from cruise to cruise as overboarding conditions change." %}
 </div>
 
+<div class="form-row">
+    {% include "wwdb/inventories/wire_field.html" with field=form.lubrication_interval_months help=form.lubrication_interval_months.help_text %}
+</div>
+
 <div class="form-check mb-3">
     {{ form.status }}
     <label class="form-check-label" for="{{ form.status.id_for_label }}">{{ form.status.label }}</label>
