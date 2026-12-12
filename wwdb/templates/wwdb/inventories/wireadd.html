@@ -46,7 +46,7 @@
         <div class="form-group col-md-6 mb-3">
             {{ form.winch.label_tag }}
             {{ form.winch }}
-            <small class="form-text text-muted">Leave blank if it is on a storage drum.</small>
+            <small class="form-text text-muted">Choose "None (on a storage drum)" if it is not on a winch.</small>
             {% if form.winch.errors %}<div class="text-danger small">{{ form.winch.errors }}</div>{% endif %}
         </div>
     </div>

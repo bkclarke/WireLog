@@ -1342,6 +1342,38 @@ class AddTensionMemberFormTests(TestCase):
         self.client.force_login(User.objects.create_superuser('admin', password='x'))
         self.ship = Location.objects.create(location='Ship')
 
+    def complete(self, **fields):
+        from .models import FactorOfSafety, WireRopeData
+        data = {'nsfid': 'NEW-1', 'manufacturerid': 'R-1', 'dateacquired': '2026-12-01',
+                'wirerope': WireRopeData.objects.create(name='322 EM').pk, 'location': self.ship.pk,
+                'winch': 'storage', 'initial_testedbreakingload': '12000',
+                'factorofsafety': FactorOfSafety.objects.filter(factorofsafety__gte=1.5).first().factorofsafety,
+                'status': 'on', 'dryendtag': '10', 'wetendtag': '8000', 'tag_units': 'm', 'notes': ''}
+        data.update(fields)
+        return data
+
+    def test_every_field_but_notes_is_required(self):
+        from .models import Wire
+        form = self.client.get(reverse('wireadd')).context['form']
+        optional = sorted(name for name, field in form.fields.items() if not field.required)
+        self.assertEqual(optional, ['notes', 'status'])  # status: a checkbox.
+        html = self.client.get(reverse('wireadd')).content.decode()
+        self.assertRegex(html, r'<select name="winch"[^>]*required')
+        for name in ('nsfid', 'manufacturerid', 'wirerope', 'winch', 'initial_testedbreakingload'):
+            with self.subTest(name):
+                response = self.client.post(reverse('wireadd'), self.complete(**{name: ''}))
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.context['form'].has_error(name))
+        self.assertFalse(Wire.objects.exists())
+
+    def test_storage_drum_or_a_winch(self):
+        from .models import Wire
+        winch = Winch.objects.create(name='CTD Winch')
+        self.client.post(reverse('wireadd'), self.complete(nsfid='ON-DRUM'))
+        self.client.post(reverse('wireadd'), self.complete(nsfid='ON-WINCH', winch=str(winch.pk)))
+        self.assertIsNone(Wire.objects.get(nsfid='ON-DRUM').active_winch)
+        self.assertEqual(Wire.objects.get(nsfid='ON-WINCH').active_winch, winch)
+
     def test_rows_and_one_units_choice(self):
         form = self.client.get(reverse('wireadd')).context['form']
         self.assertIn('tag_units', form.fields)
@@ -1351,12 +1383,8 @@ class AddTensionMemberFormTests(TestCase):
         self.assertIsInstance(form.fields['notes'].widget, forms.Textarea)
 
     def test_both_tags_convert_from_feet(self):
-        from .models import CutbackRetermination, FactorOfSafety, Wire
-        fos = FactorOfSafety.objects.filter(factorofsafety__gte=1.5).first()
-        response = self.client.post(reverse('wireadd'), {
-            'nsfid': 'NEW-1', 'manufacturerid': 'R-1', 'location': self.ship.pk,
-            'factorofsafety': fos.factorofsafety, 'status': 'on',
-            'dryendtag': '32.8', 'wetendtag': '32808.4', 'tag_units': 'ft'})
+        from .models import CutbackRetermination, Wire
+        response = self.client.post(reverse('wireadd'), self.complete(dryendtag='32.8', wetendtag='32808.4', tag_units='ft'))
         self.assertEqual(response.status_code, 302, response.context and response.context['form'].errors)
         wire = Wire.objects.get(nsfid='NEW-1')
         self.assertEqual(wire.dryendtag, 10)  # 32.8 ft

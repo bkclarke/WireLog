@@ -849,11 +849,11 @@ class WireAddForm(ModelForm):
         widget=forms.Select(attrs={"class": "form-control"})
     )
 
-    winch = forms.ModelChoiceField(
-        queryset=Winch.objects.filter(status=True),
-        empty_label="None (on a storage drum)",
-        label="Initial Winch Assignment",
-        required=False,
+    # A choice must be made: a winch, or none, which means a storage drum.
+    # (A plain winch dropdown can't be required and still mean "none".)
+    STORAGE_DRUM = 'storage'
+    winch = forms.ChoiceField(
+        label="Initial winch assignment",
         widget=forms.Select(attrs={"class": "form-control"})
     )
 
@@ -896,6 +896,19 @@ class WireAddForm(ModelForm):
         super().__init__(*args, **kwargs)
         # A new tension member is acquired today unless told otherwise.
         self.initial.setdefault('dateacquired', datetime.today().date())
+        self.fields['winch'].choices = (
+            [('', 'Select a winch'), (self.STORAGE_DRUM, 'None (on a storage drum)')]
+            + [(winch.pk, str(winch)) for winch in Winch.objects.filter(status=True)])
+        # Every field but the notes must be filled in.
+        for name in ('nsfid', 'dateacquired', 'wirerope', 'manufacturerid',
+                     'initial_testedbreakingload', 'factorofsafety'):
+            self.fields[name].required = True
+
+    def clean_winch(self):
+        value = self.cleaned_data['winch']
+        if value == self.STORAGE_DRUM:
+            return None
+        return Winch.objects.get(pk=value)
 
     def clean(self):
         cleaned_data = super().clean()
