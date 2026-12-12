@@ -643,7 +643,7 @@ class WireDetailTests(TestCase):
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
         for text in ('7000 m',      # 7100 - 100
-                     '<strong>4400</strong>',  # min(12000, 11000) / 2.5
+                     '<strong>4400 lbf</strong>',  # min(12000, 11000) / 2.5
                      f'href="{reverse("winchdetail", args=[self.winch.pk])}"'):
             self.assertContains(response, text, html=False)
 
@@ -685,3 +685,47 @@ class WinchModelSerialTests(TestCase):
         response = self.client.get(reverse('winchdetail', args=[winch.pk]))
         self.assertContains(response, 'DT-1200')
         self.assertContains(response, 'SN-0042')
+
+
+class WireTypeTests(TestCase):
+    """Wire types: diameter, construction and a fixed list of cable types."""
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.rope = WireRopeData.objects.create(
+            name='322 EM', diameter='0.322', construction='1x19', cabletype='electro-mechanical',
+            manufacturer='Rochester', manufacturerpartnumber='A201592',
+            nominalbreakingload=10000, weightperfoot=0.175)
+
+    def test_migration_rules(self):
+        from decimal import Decimal
+        from importlib import import_module
+        m = import_module('wwdb.migrations.0020_wire_type_diameter_construction')
+        self.assertEqual(m.diameter_from_name('9/16'), Decimal('0.5625'))
+        self.assertEqual(m.diameter_from_name('1 1/4 3x19'), Decimal('1.25'))
+        self.assertEqual(m.diameter_from_name('.322 EM'), Decimal('0.322'))
+        self.assertEqual(m.diameter_from_name('680 EM'), Decimal('0.68'))
+        self.assertIsNone(m.diameter_from_name('Hydro wire'))
+        self.assertIsNone(m.diameter_from_name('1234 EM'))
+        for text, key in [('Mechanical', 'mechanical'), ('Electric-Mechanical', 'electro-mechanical'),
+                          ('Coaxial', 'electro-mechanical'), ('681 Electric-Optical', 'electro-optical'),
+                          ('Synthetic', 'synthetic'), ('', None), ('Something else', 'Something else')]:
+            self.assertEqual(m.cable_type_key(text), key, text)
+        self.assertTrue(m.CONSTRUCTION.match('3x19AA'))
+        self.assertFalse(m.CONSTRUCTION.match('A201592'))
+
+    def test_list_shows_the_new_columns(self):
+        response = self.client.get(reverse('wireropedatalist'))
+        for text in ('<th>Diameter (in)</th>', '<td>0.322</td>', '<td>1x19</td>', '<td>Electro-mechanical</td>'):
+            self.assertContains(response, text, html=False)
+
+    def test_cable_type_is_a_list(self):
+        form = self.client.get(reverse('wireropedataedit', args=[self.rope.pk])).context['form']
+        self.assertEqual([k for k, _ in form.fields['cabletype'].choices if k],
+                         ['mechanical', 'electro-mechanical', 'electro-optical', 'synthetic'])
+
+    def test_wire_page_breaks_the_type_down_with_units(self):
+        wire = Wire.objects.create(nsfid='NSF-1', wirerope=self.rope)
+        response = self.client.get(reverse('wiredetail', args=[wire.pk]))
+        for text in ('0.322 in', '1x19', 'Electro-mechanical', 'A201592', '0.175 lb/ft', '10000 lbf'):
+            self.assertContains(response, text, html=False)

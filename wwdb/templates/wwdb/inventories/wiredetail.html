@@ -36,7 +36,7 @@ been used, and its history (views.wiredetail).
             </div>
             <dl class="card-body row mb-0">
                 <dt class="col-6 font-weight-normal text-muted">Type</dt>
-                <dd class="col-6">{{ wire.wirerope|default:"—" }}</dd>
+                <dd class="col-6">{{ wire.wirerope.name|default:"—" }}</dd>
                 <dt class="col-6 font-weight-normal text-muted">Manufacturer id</dt>
                 <dd class="col-6">{{ wire.manufacturerid|default:"—" }}</dd>
                 <dt class="col-6 font-weight-normal text-muted">Date acquired</dt>
@@ -83,7 +83,35 @@ been used, and its history (views.wiredetail).
         </div>
     </div>
 
-    <div class="col-lg-6 mb-4">
+    <div class="col-lg-4 col-md-6 mb-4">
+        <div class="card h-100">
+            <h2 class="card-header h5">Wire type</h2>
+            {% with rope=wire.wirerope %}
+            {% if rope %}
+            <dl class="card-body row mb-0">
+                <dt class="col-6 font-weight-normal text-muted">Name</dt>
+                <dd class="col-6">{{ rope.name|default:"—" }}</dd>
+                <dt class="col-6 font-weight-normal text-muted">Diameter</dt>
+                <dd class="col-6">{% if rope.diameter is not None %}{{ rope.diameter_display }} in{% else %}—{% endif %}</dd>
+                <dt class="col-6 font-weight-normal text-muted">Construction</dt>
+                <dd class="col-6">{{ rope.construction|default:"—" }}</dd>
+                <dt class="col-6 font-weight-normal text-muted">Cable type</dt>
+                <dd class="col-6">{{ rope.get_cabletype_display|default:"—" }}</dd>
+                <dt class="col-6 font-weight-normal text-muted">Manufacturer</dt>
+                <dd class="col-6">{{ rope.manufacturer|default:"—" }}</dd>
+                <dt class="col-6 font-weight-normal text-muted">Part number</dt>
+                <dd class="col-6">{{ rope.manufacturerpartnumber|default:"—" }}</dd>
+                <dt class="col-6 font-weight-normal text-muted">Weight</dt>
+                <dd class="col-6 mb-0">{% if rope.weightperfoot is not None %}{{ rope.weightperfoot }} lb/ft{% else %}—{% endif %}</dd>
+            </dl>
+            {% else %}
+            <p class="card-body text-muted mb-0">No wire type set. Choose one with Edit details.</p>
+            {% endif %}
+            {% endwith %}
+        </div>
+    </div>
+
+    <div class="col-lg-4 col-md-6 mb-4">
         <div class="card h-100">
             <h2 class="card-header h5">Length</h2>
             <dl class="card-body row mb-0">
@@ -100,20 +128,20 @@ been used, and its history (views.wiredetail).
         </div>
     </div>
 
-    <div class="col-lg-6 mb-4">
+    <div class="col-lg-4 col-md-6 mb-4">
         <div class="card h-100">
             <h2 class="card-header h5">Strength</h2>
             <dl class="card-body row mb-0">
                 <dt class="col-6 font-weight-normal text-muted">Nominal breaking load</dt>
-                <dd class="col-6">{{ wire.nominal_breaking_load|default_if_none:"—" }}</dd>
+                <dd class="col-6">{% if wire.nominal_breaking_load is not None %}{{ wire.nominal_breaking_load }} lbf{% else %}—{% endif %}</dd>
                 <dt class="col-6 font-weight-normal text-muted">Tested breaking load</dt>
-                <dd class="col-6">{{ wire.tested_breaking_load|default_if_none:"—" }}{% if break_test.date %} <span class="text-muted small">({{ break_test.date|date:"Y-m-d" }})</span>{% endif %}</dd>
+                <dd class="col-6">{% if wire.tested_breaking_load is not None %}{{ wire.tested_breaking_load }} lbf{% else %}—{% endif %}{% if break_test.date %} <span class="text-muted small">({{ break_test.date|date:"Y-m-d" }})</span>{% endif %}</dd>
                 <dt class="col-6 font-weight-normal text-muted">Absolute breaking load</dt>
-                <dd class="col-6">{{ wire.absolute_breaking_load|default_if_none:"—" }}</dd>
+                <dd class="col-6">{% if wire.absolute_breaking_load is not None %}{{ wire.absolute_breaking_load }} lbf{% else %}—{% endif %}</dd>
                 <dt class="col-6 font-weight-normal text-muted">Factor of safety</dt>
                 <dd class="col-6">{{ wire.factorofsafety.factorofsafety|default_if_none:"—" }}</dd>
                 <dt class="col-6 font-weight-normal text-muted">Safe working tension</dt>
-                <dd class="col-6 mb-0"><strong>{{ wire.safe_working_tension|default_if_none:"—" }}</strong></dd>
+                <dd class="col-6 mb-0">{% if wire.safe_working_tension is not None %}<strong>{{ wire.safe_working_tension }} lbf</strong>{% else %}—{% endif %}</dd>
             </dl>
             <div class="card-footer bg-transparent border-0 pt-0 small text-muted">
                 The absolute breaking load is the lower of the nominal and tested loads; the safe working tension is that divided by the factor of safety.
@@ -214,7 +242,7 @@ been used, and its history (views.wiredetail).
             {% if break_tests %}
             <div class="table-responsive">
                 <table class="table table-sm mb-0">
-                    <thead><tr><th scope="col">Date</th><th scope="col">Tested breaking load</th><th scope="col">Notes</th></tr></thead>
+                    <thead><tr><th scope="col">Date</th><th scope="col">Tested breaking load (lbf)</th><th scope="col">Notes</th></tr></thead>
                     <tbody>
                     {% for b in break_tests %}
                     <tr>

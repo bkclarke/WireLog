@@ -966,87 +966,32 @@ class WireAddForm(ModelForm):
 
         return cleaned_data
 
-class WireRopeDataEditForm(ModelForm):
+class WireRopeDataForm(ModelForm):
+    """Adds and edits a wire type."""
 
     class Meta:
         model = WireRopeData
         fields = [
             'name',
+            'diameter',
+            'construction',
+            'cabletype',
             'manufacturer',
             'manufacturerpartnumber',
-            'cabletype',
             'nominalbreakingload',
             'weightperfoot',
-
         ]
-
         widgets = {
-            "name": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: ;100% align: center;",
-                    "placeholder": "name",
-                }),
-            "manufacturer": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: ;100% align: center;",
-                    "placeholder": "name",
-                }),
-            "manufacturerpartnumber": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 100%; align: center;",
-                    "placeholder": "name",
-                }),
-            "cabletype": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 100%; align: center;",
-                    "placeholder": "name",
-                }),
+            'name': forms.TextInput(attrs={'placeholder': 'e.g. 322 EM'}),
+            'diameter': forms.NumberInput(attrs={'step': '0.001', 'min': '0', 'placeholder': 'inches'}),
+            'construction': forms.TextInput(attrs={'placeholder': 'e.g. 3x19'}),
+            'manufacturer': forms.TextInput(),
+            'manufacturerpartnumber': forms.TextInput(),
         }
 
-class WireRopeDataAddForm(ModelForm):
 
-    class Meta:
-        model = WireRopeData
-        fields = [
-            'name',
-            'manufacturer',
-            'manufacturerpartnumber',
-            'cabletype',
-            'nominalbreakingload',
-            'weightperfoot',
-
-        ]
-
-        widgets = {
-            "name": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: ;100% align: center;",
-                    "placeholder": "name",
-                }),
-            "manufacturer": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: ;100% align: center;",
-                    "placeholder": "manufacturer",
-                }),
-            "manufacturerpartnumber": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 100%; align: center;",
-                    "placeholder": "manufacturer part number",
-                }),
-            "cabletype": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 100%; align: center;",
-                    "placeholder": "cable type",
-                }),
-        }
+# The add and edit views used to have a form each; they were identical.
+WireRopeDataEditForm = WireRopeDataAddForm = WireRopeDataForm
 
 class CastFilterForm(forms.Form):
     winch = forms.ModelChoiceField(queryset=Winch.objects.all(), empty_label='All winches', required=False)

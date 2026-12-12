@@ -1,4 +1,6 @@
 from types import NoneType
+from decimal import Decimal
+
 from django.db import models
 from django.db.models.query_utils import select_related_descend
 from django.urls import reverse
@@ -28,7 +30,7 @@ class Breaktest(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)  
     wire = models.ForeignKey('Wire', models.DO_NOTHING, db_column='WireId', blank=True, null=True, verbose_name='Wire', related_name='wire_break_test')  
     date = models.DateField(db_column='Date', blank=True, null=True, verbose_name='Date', validators=[MaxValueValidator(limit_value=date.today)])  
-    testedbreakingload = models.IntegerField(db_column='TestedBreakingLoad', blank=True, null=True, verbose_name='Tested breaking load')  
+    testedbreakingload = models.IntegerField(db_column='TestedBreakingLoad', blank=True, null=True, verbose_name='Tested breaking load (lbf)')  
     notes = models.TextField(db_column='Notes', blank=True, null=True, verbose_name='Notes', validators=[validate_commas])  
     pdf_file = models.FileField(upload_to='breaktests/', blank=True, null=True, verbose_name='Breaktest PDF')
 
@@ -843,13 +845,32 @@ class WinchOperator(models.Model):
         return self.name
 
 class WireRopeData(models.Model):
+    """A wire type: one cable product, shared by every tension member of it."""
+
+    MECHANICAL = 'mechanical'
+    ELECTRO_MECHANICAL = 'electro-mechanical'
+    ELECTRO_OPTICAL = 'electro-optical'
+    SYNTHETIC = 'synthetic'
+    CABLE_TYPES = [
+        (MECHANICAL, 'Mechanical'),
+        (ELECTRO_MECHANICAL, 'Electro-mechanical'),
+        (ELECTRO_OPTICAL, 'Electro-optical'),
+        (SYNTHETIC, 'Synthetic'),
+    ]
+
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)  
-    name = models.TextField(db_column='Name', null=True, verbose_name='Name', validators=[validate_commas])
+    name = models.TextField(db_column='Name', null=True, verbose_name='Name', validators=[validate_commas],
+                            help_text='A short label, e.g. "322 EM" or "9/16 3x19".')
+    diameter = models.DecimalField(max_digits=6, decimal_places=4, blank=True, null=True,
+                                   verbose_name='Diameter (in)', help_text='Nominal diameter in inches, e.g. 0.322.')
+    construction = models.TextField(blank=True, null=True, verbose_name='Construction', validators=[validate_commas],
+                                    help_text='e.g. 3x19 or 1x19.')
     manufacturer = models.TextField(db_column='Manufacturer',blank=True, null=True, verbose_name='Manufacturer', validators=[validate_commas])
     manufacturerpartnumber = models.TextField(db_column='ManufacturerPartNumber', blank=True, null=True, verbose_name='Manufacturer part number', validators=[validate_commas])  
-    cabletype = models.TextField(db_column='CableType', blank=True, null=True, verbose_name='Cable type', validators=[validate_commas])  
-    nominalbreakingload = models.IntegerField(db_column='nominalbreakingload', blank=True, null=True, verbose_name='Nominal breaking load')  
-    weightperfoot = models.FloatField(db_column='WeightPerFoot', blank=True, null=True, verbose_name='Weight per foot')  
+    cabletype = models.TextField(db_column='CableType', blank=True, null=True, verbose_name='Cable type',
+                                 choices=CABLE_TYPES)
+    nominalbreakingload = models.IntegerField(db_column='nominalbreakingload', blank=True, null=True, verbose_name='Nominal breaking load (lbf)')  
+    weightperfoot = models.FloatField(db_column='WeightPerFoot', blank=True, null=True, verbose_name='Weight per foot (lb/ft)')  
     
     class Meta:
         managed = True
@@ -858,6 +879,13 @@ class WireRopeData(models.Model):
 
     def __str__(self):
         return f"{self.name or ''} - {self.manufacturer or ''}"
+
+    @property
+    def diameter_display(self):
+        """The diameter without trailing zeros, e.g. "0.322" or "0.5625"."""
+        if self.diameter is None:
+            return ''
+        return format(Decimal(self.diameter).normalize(), 'f')
 
 class OwnershipStatus(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)    

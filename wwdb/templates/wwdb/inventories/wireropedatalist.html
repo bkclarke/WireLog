@@ -13,22 +13,27 @@
     <thead>
         <tr>
             <th>Name</th>
-            <th>Manufacturer</th>
-            <th>Manufacturer part number</th>
+            <th>Diameter (in)</th>
+            <th>Construction</th>
             <th>Cable type</th>
-            <th>Nominal breaking load</th>
-            <th>Weight per foot</th>
+            <th>Manufacturer</th>
+            <th>Part number</th>
+            <th>Nominal breaking load (lbf)</th>
+            <th>Weight (lb/ft)</th>
             <th class="actions-col all" data-orderable="false">Actions</th>
         </tr>
     </thead>
+    <tbody>
     {% for wire in wireropes %}
     <tr>
-        <td>{{ wire.name }}</td>
-        <td>{{ wire.manufacturer }}</td>
-        <td>{{ wire.manufacturerpartnumber }}</td>
-        <td>{{ wire.cabletype }}</td>
-        <td>{{ wire.nominalbreakingload }}</td>
-        <td>{{ wire.weightperfoot }}</td>
+        <td>{{ wire.name|default:"" }}</td>
+        <td>{{ wire.diameter_display }}</td>
+        <td>{{ wire.construction|default:"" }}</td>
+        <td>{{ wire.get_cabletype_display|default:"" }}</td>
+        <td>{{ wire.manufacturer|default:"" }}</td>
+        <td>{{ wire.manufacturerpartnumber|default:"" }}</td>
+        <td>{{ wire.nominalbreakingload|default_if_none:"" }}</td>
+        <td>{{ wire.weightperfoot|default_if_none:"" }}</td>
         <td class="actions-col">
             {% url 'wireropedataedit' wire.pk as edit_url %}
             {% url 'wireropedatadelete' wire.pk as delete_url %}
@@ -36,6 +41,7 @@
         </td>
     </tr>
     {% endfor %}
+    </tbody>
 </table>
 
 {% include "wwdb/includes/delete_modal.html" with mode="ajax" admin_message="You must be logged in as an admin to delete this wire type." %}
@@ -47,7 +53,7 @@ $(function () {
        Initialize DataTable (shared core)
     -------------------------------- */
     window.wireRopeTable = window.initFixedHeaderTable('#table', {
-        order: [[0, 'desc']]
+        order: [[0, 'asc']]
     });
 
     /* -------------------------------
