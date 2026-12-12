@@ -89,8 +89,8 @@ def to_whole_meters(value, units):
 class TensionMemberRecordForm(ModelForm):
     """Base for a record about a tension member (cutbacks, lubrications,
     break tests, calibrations, wire moves): its date is required, starts
-    at today and may not be in the future; its tension member is chosen
-    from the active ones, each shown with its winch."""
+    at today and may not be in the future; its tension member is required,
+    chosen from the active ones, each shown with its winch."""
     wire_field = 'wire'
 
     def __init__(self, *args, **kwargs):
@@ -99,6 +99,7 @@ class TensionMemberRecordForm(ModelForm):
         if wire is not None:
             wire.queryset = active_wires(self.instance, self.wire_field)
             wire.label_from_instance = wire_label
+            wire.required = True
         if 'date' in self.fields:
             self.fields['date'].required = True
             if not self.instance.pk:

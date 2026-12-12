@@ -22,8 +22,8 @@ static/js/show-when.js hides the other), with one Units choice.
 </fieldset>
 
 <div class="form-row">
-    {% include "wwdb/includes/field.html" with field=form.wetendtag cols="col-md-8" show_when="end=wet" %}
-    {% include "wwdb/includes/field.html" with field=form.dryendtag cols="col-md-8" show_when="end=dry" help="Becomes the wire's dry end tag. The wet end tag carries over from the previous cutback." %}
+    {% include "wwdb/includes/field.html" with field=form.wetendtag cols="col-md-8" show_when="end=wet" required=True %}
+    {% include "wwdb/includes/field.html" with field=form.dryendtag cols="col-md-8" show_when="end=dry" required=True help="Becomes the wire's dry end tag. The wet end tag carries over from the previous cutback." %}
     {% include "wwdb/includes/field.html" with field=form.tag_units cols="col-md-4" %}
 </div>
 

@@ -2071,3 +2071,31 @@ class SingleLineTextTests(TestCase):
         # static/js/inline-validation.js, on every page.
         self.client.force_login(User.objects.create_superuser('admin', password='x'))
         self.assertContains(self.client.get(reverse('cutbackreterminationadd')), 'js/inline-validation.js')
+
+
+class RequiredMarkTests(TestCase):
+    """Required fields' labels carry a red asterisk; optional ones don't."""
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+
+    def label(self, html, name):
+        import re
+        match = re.search(rf'<label for="id_{name}">(.*?)</label>', html, re.S)
+        return match.group(1) if match else None
+
+    def test_cutback_form(self):
+        html = self.client.get(reverse('cutbackreterminationadd')).content.decode()
+        for name in ('date', 'wire', 'terminationtype', 'wetendtag', 'dryendtag'):
+            self.assertIn('text-danger', self.label(html, name), name)
+        self.assertNotIn('text-danger', self.label(html, 'notes'))
+
+    def test_setup_page(self):
+        html = self.client.get(reverse('winchtableadd')).content.decode()
+        self.assertIn('text-danger', self.label(html, 'name'))
+        self.assertNotIn('text-danger', self.label(html, 'manufacturer'))
+
+    def test_records_need_a_tension_member(self):
+        from . import forms
+        for cls in forms.TensionMemberRecordForm.__subclasses__():
+            self.assertTrue(cls().fields[cls.wire_field].required, cls.__name__)

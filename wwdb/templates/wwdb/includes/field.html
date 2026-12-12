@@ -4,7 +4,9 @@ border when invalid), each error under it, then the hint.
 With: field; optionally cols (a column class, inside a form-row), label
 (instead of the field's), help (instead of its help text; may hold a
 link), nohelp (no hint: shown elsewhere), tip (an info icon's tooltip),
-label_placeholder (empty boxes show their label),
+label_placeholder (empty boxes show their label), required (mark the label
+required when the form checks it itself, e.g. only for one choice).
+A required field's label gets a red asterisk (includes/required_mark.html).
 show_when (static/js/show-when.js).
 {% endcomment %}
 {% load static form_fields %}
@@ -17,7 +19,7 @@ show_when (static/js/show-when.js).
         {% if nohelp %}{% elif help %}<small class="form-text text-muted">{{ help|safe }}</small>{% elif field.help_text %}<small class="form-text text-muted">{{ field.help_text }}</small>{% endif %}
     </div>
 {% else %}
-    <label for="{{ field.id_for_label }}">{{ label|default:field.label }}</label>{% if tip %}
+    <label for="{{ field.id_for_label }}">{{ label|default:field.label }}{% if required or field.field.required %}{% include "wwdb/includes/required_mark.html" %}{% endif %}</label>{% if tip %}
     <img src="{% static 'img/info_icon.png' %}" alt="Help" data-toggle="tooltip" data-placement="right" title="{{ tip }}">{% endif %}
     {% if label_placeholder %}{{ field|control:True }}{% else %}{{ field|control }}{% endif %}
     {% include "wwdb/includes/field_errors.html" %}
