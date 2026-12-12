@@ -5,14 +5,12 @@
             <th>Name</th>
             <th>Status</th>
             <th>Manufacturer</th>
-            <th>UDP streams</th>
             <th>Logging</th>
-            <th>Last packet</th>
             <th class="actions-col all" data-orderable="false">Actions</th>
         </thead>
         <tbody>
-            {% for row in rows %}
-            {% include 'wwdb/configuration/winchtablerow.html' with winch=row.winch %}
+            {% for winch in winches %}
+            {% include 'wwdb/configuration/winchtablerow.html' %}
             {% endfor %}
         </tbody>
     </table>

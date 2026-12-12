@@ -17,6 +17,8 @@ and give the table a last header cell:
 
 Options:
   edit_url           Edit page whose form opens in the edit dialog. No pencil if empty.
+  edit_link          Instead of edit_url: a page the pencil goes to (no dialog),
+                     e.g. a winch's page.
   edit_title         Dialog title and tooltip. Default: "Edit"
   edit_admin_message If set, users who are not admins get this alert instead.
   alt_edit_url       Optional second, grey edit button (e.g. a cast's manual edit).
@@ -28,7 +30,13 @@ Options:
                      (form, ajax or htmx); htmx removes the row in place.
 {% endcomment %}
 <div class="row-actions">
-    {% if edit_url %}
+    {% if edit_link %}
+    <a href="{{ edit_link }}" class="btn btn-primary btn-sm"
+       title="{{ edit_title|default:'Edit' }}"
+       aria-label="{{ edit_title|default:'Edit' }}{% if description %}: {{ description }}{% endif %}">
+        <i class="bi bi-pencil" aria-hidden="true"></i>
+    </a>
+    {% elif edit_url %}
     <button type="button" class="btn btn-primary btn-sm row-edit"
             data-form-url="{{ edit_url }}"
             data-title="{{ edit_title|default:'Edit' }}"

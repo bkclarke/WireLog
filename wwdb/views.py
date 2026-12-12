@@ -1569,19 +1569,9 @@ def sitesettings(request):
 
 
 def winchlist(request):
-    """Winches, with each one's UDP streams, logging summary and last packet."""
-    logger_status, _ = read_logger_status()
+    """Winches, with a summary of each one's logging. Edit opens the winch's page."""
     winches = Winch.objects.prefetch_related('udp_streams')
-    rows = []
-    for winch in winches:
-        statuses = [stream_status(stream, logger_status)
-                    for stream in winch.udp_streams.all()]
-        rows.append({
-            'winch': winch,
-            'stream_statuses': statuses,
-            'last_packet': latest_packet_age(statuses),
-        })
-    return render(request, 'wwdb/configuration/winchlist.html', {'rows': rows})
+    return render(request, 'wwdb/configuration/winchlist.html', {'winches': winches})
 
 
 def winchdetail(request, pk):

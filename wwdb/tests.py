@@ -299,14 +299,23 @@ class WinchPageTests(TestCase):
         data.update(changes)
         return data
 
-    def test_winch_list_shows_streams_logging_and_last_packet(self):
+    def test_winch_list_shows_name_status_manufacturer_and_logging(self):
+        Winch.objects.create(name='Spare winch')  # No UDP stream.
         self.client.force_login(self.user)
         response = self.client.get(reverse('winchlist'))
-        self.assertContains(response, self.page)
-        self.assertContains(response, '0.0.0.0:5000')
-        self.assertContains(response, 'Listening')
+        headers = re.findall(r'<th[^>]*>([^<]+)</th>', response.content.decode())
+        self.assertEqual(headers, ['Name', 'Status', 'Manufacturer', 'Logging', 'Actions'])
+        self.assertContains(response, '<td>Winch 1</td>', html=False)  # The name is not a link.
+        self.assertContains(response, '[MANUFACTURER]')
         self.assertContains(response, 'Idle: not logged')
-        self.assertContains(response, '4 seconds ago')
+        self.assertContains(response, 'Not logged')  # The spare winch.
+        self.assertNotContains(response, '0.0.0.0:5000')
+
+    def test_winch_list_edit_button_opens_the_winch_page(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse('winchlist'))
+        self.assertContains(response, f'<a href="{self.page}" class="btn btn-primary btn-sm"')
+        self.assertNotContains(response, reverse('winchtableedit', args=[self.winch.pk]))
 
     def test_page_shows_details_streams_and_settings(self):
         self.client.force_login(self.admin)
