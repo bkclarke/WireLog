@@ -469,6 +469,7 @@ class WinchAddForm(ModelForm):
         fields = [
             'name',
             'status',
+            'udp_id',
         ]
 
 class BreaktestAddForm(ModelForm):
@@ -716,7 +717,7 @@ class WinchTableForm(forms.ModelForm):
 
     class Meta:
         model = Winch
-        fields = ['name', 'status', 'manufacturer']
+        fields = ['name', 'status', 'manufacturer', 'udp_id']
 
         widgets = {
             "name": forms.TextInput(
@@ -730,6 +731,12 @@ class WinchTableForm(forms.ModelForm):
                     "class": "form-control",
                     "style": "max-width: 450px; align: center;",
                     "placeholder": "manufacturer",
+                }),
+            "udp_id": forms.NumberInput(
+                attrs={
+                    "class": "form-control",
+                    "style": "max-width: 150px;",
+                    "min": "0",
                 }),
         }
 

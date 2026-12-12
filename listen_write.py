@@ -233,6 +233,8 @@ def sync_udp_sockets():
         current = existing.get(key)
 
         if current and current["winch_id"] == stream.winch_id:
+            # The winch's UDP id may have been edited; no new socket needed.
+            current["udp_id"] = stream.winch.udp_id
             continue
 
         try:
@@ -247,6 +249,8 @@ def sync_udp_sockets():
         sockets.append({
             "socket": sock,
             "winch_id": stream.winch_id,
+            # The number this winch puts at the start of its messages.
+            "udp_id": stream.winch.udp_id,
             "listen_address": stream.listen_address,
             "port": stream.port,
  	    "last_received": None,
@@ -500,7 +504,7 @@ while True:
                 print(f"Invalid message from {address}: {message}")
                 continue
 
-            winch_id = int(fields[0])
+            udp_id = int(fields[0])
 
             date_time = datetime.strptime(
                 fields[1],
@@ -517,12 +521,16 @@ while True:
                 print(f"Non-finite measurement from {address}: {message}")
                 continue
 
-            if winch_id != stream["winch_id"]:
+            if udp_id != stream["udp_id"]:
                 print(
-                    f"Winch ID mismatch on port {stream['port']}: "
-                    f"received {winch_id}, expected {stream['winch_id']}"
+                    f"UDP id mismatch on port {stream['port']}: "
+                    f"received {udp_id}, expected {stream['udp_id']}"
                 )
                 continue
+
+            # From here on, the winch is identified by its database id,
+            # which is what readings are stored and looked up under.
+            winch_id = stream["winch_id"]
 
             # Determine whether this measurement represents activity.
             active = check_winch_activity(

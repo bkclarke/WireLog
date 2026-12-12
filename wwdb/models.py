@@ -717,12 +717,24 @@ class Winch(models.Model):
     manufacturer = models.TextField(db_column='Manufacturer', blank=True, null=True, verbose_name='Manufacturer', validators=[validate_commas])  
     status = models.BooleanField(db_column='Status', blank=True, null=True, default=True, verbose_name='Active',
                                  help_text='Only active winches can be chosen for new casts and wire assignments.')
+    udp_id = models.PositiveIntegerField(
+        null=True, blank=True, verbose_name='UDP id',
+        help_text="The number at the start of each UDP message this winch sends. "
+                  "Leave blank to use the winch's database id.")
 
     class Meta:
         managed = True
         db_table = 'Winch'
         verbose_name_plural = "Winch"
         ordering = ['name']
+
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+        # A winch with no UDP id of its own expects its database id, which
+        # exists only once the winch is saved.
+        if self.udp_id is None:
+            self.udp_id = self.pk
+            type(self).objects.filter(pk=self.pk).update(udp_id=self.pk)
 
     def get_absolute_url(self):
         return reverse('winchdetail', kwargs={'pk':self.pk})
