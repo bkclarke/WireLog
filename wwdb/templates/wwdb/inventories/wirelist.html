@@ -22,6 +22,7 @@
             <th>Length</th>
             <th>Location</th>
             <th>Winch</th>
+            <th>Lubrication due</th>
             <th class="actions-col all" data-orderable="false">Actions</th>
         </tr>
     </thead>
@@ -33,6 +34,15 @@
         <td>{{ wire.active_length|default:"" }}</td>
         <td>{{ wire.active_location|default:"" }}</td>
         <td>{% if wire.active_wire_location.winch %}{{ wire.active_wire_location.winch }}{% elif wire.active_wire_location %}<span class="text-muted">Storage drum</span>{% endif %}</td>
+        {# Sorts by due date; retired or unknown last. (models.LubricationDue) #}
+        {% with due=wire.lubrication_due %}
+        <td data-order="{{ due.due|date:'Y-m-d'|default:'9999-12-31' }}">
+            {% if due.due %}{{ due.due|date:"Y-m-d" }}
+            {% if due.overdue %}<span class="badge badge-danger">Overdue</span>
+            {% elif due.soon %}<span class="badge badge-warning">Due soon</span>{% endif %}
+            {% endif %}
+        </td>
+        {% endwith %}
         <td class="actions-col">
             {# Edit opens the tension member's page; its Edit details button opens the dialog. #}
             {% url 'wiredetail' wire.pk as edit_link %}

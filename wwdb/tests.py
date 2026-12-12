@@ -625,7 +625,7 @@ class WireListTests(TestCase):
         WireLocation.objects.create(date=date.today(), wireid=wire, winch=winch)
         response = self.client.get(reverse('wirelist'))
         headers = re.findall(r'<th[^>]*>([^<]+)</th>', response.content.decode())
-        self.assertEqual(headers, ['ID', 'Type', 'Length', 'Location', 'Winch', 'Actions'])
+        self.assertEqual(headers, ['ID', 'Type', 'Length', 'Location', 'Winch', 'Lubrication due', 'Actions'])
         self.assertContains(response, '<td>NSF-123</td>', html=False)  # The ID is not a link.
         page = reverse('wiredetail', args=[wire.pk])
         self.assertContains(response, f'<a href="{page}" class="btn btn-primary btn-sm"', html=False)
@@ -1970,3 +1970,26 @@ class LubricationIntervalTests(TestCase):
             form = WireEditForm({'lubrication_interval_months': bad}, instance=self.wire)
             form.is_valid()
             self.assertIn('lubrication_interval_months', form.errors)
+
+
+class WireListLubricationDueTests(TestCase):
+    """The tension member list shows when each is next due for lubrication."""
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+
+    def test_due_dates_and_badges(self):
+        from datetime import timedelta
+        from .models import add_months
+        overdue = Wire.objects.create(nsfid='OLD', dateacquired=date(2020, 1, 1))
+        soon = Wire.objects.create(nsfid='SOON')
+        Lubrication.objects.create(wire=soon, date=add_months(date.today(), -12) + timedelta(days=5))
+        fine = Wire.objects.create(nsfid='FINE')
+        Lubrication.objects.create(wire=fine, date=date.today())
+        Wire.objects.create(nsfid='GONE', status=False, dateacquired=date(2020, 1, 1))
+        html = self.client.get(reverse('wirelist') + '?retired=1').content.decode()
+        self.assertIn('<th>Lubrication due</th>', html)
+        self.assertRegex(html, r'data-order="2021-01-01">\s*2021-01-01\s*<span class="badge badge-danger">Overdue</span>')
+        self.assertIn('badge badge-warning">Due soon</span>', html)
+        self.assertIn(add_months(date.today(), 12).isoformat(), html)
+        self.assertEqual(html.count('badge-danger">Overdue'), 1)  # Not the retired one.

@@ -1193,13 +1193,16 @@ def locationdelete(request, id):
     return redirect('locationlist')
 
 def wirelist(request):
-    """Tension members: ID, type, length, and where each one is now.
-    Retired ones only with ?retired=1."""
+    """Tension members: ID, type, length, where each one is now, and when
+    it is next due for lubrication. Retired ones only with ?retired=1."""
     show_retired = request.GET.get('retired') == '1'
     wires = Wire.objects.select_related('wirerope')
     retired = wires.filter(status=False)
+    shown = list(wires if show_retired else wires.exclude(status=False))
+    for wire in shown:
+        wire.lubrication_due = LubricationDue(wire) if wire.status else None
     return render(request, 'wwdb/inventories/wirelist.html', {
-        'wires': wires if show_retired else wires.exclude(status=False),
+        'wires': shown,
         'show_retired': show_retired,
         'retired_count': retired.count(),
     })
