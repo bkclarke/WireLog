@@ -917,3 +917,20 @@ class CutbackEndTests(TestCase):
         self.post(end='wet', wetendtag='7900', terminationtype=socket.pk)
         self.assertEqual(self.latest().terminationtype, socket)
         self.assertContains(self.client.get(reverse('wiredetail', args=[self.wire.pk])), 'Poured socket')
+
+
+class CutbackFormLayoutTests(TestCase):
+    def setUp(self):
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+
+    def test_new_cutback_defaults_to_today_with_a_notes_box(self):
+        response = self.client.get(reverse('cutbackreterminationadd'))
+        form = response.context['form']
+        self.assertEqual(form.initial['date'], date.today())
+        self.assertContains(response, '<textarea name="notes"', html=False)
+
+    def test_editing_keeps_the_cutback_date(self):
+        from .models import CutbackRetermination
+        cut = CutbackRetermination.objects.create(date=date(2026, 11, 1), wetendtag=100)
+        form = self.client.get(reverse('cutbackreterminationedit', args=[cut.pk])).context['form']
+        self.assertEqual(form.initial['date'], date(2026, 11, 1))

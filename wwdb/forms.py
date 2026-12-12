@@ -337,10 +337,10 @@ class AddCutbackReterminationForm(ModelForm):
         }
 
         widgets = {
-            "notes": forms.TextInput(
+            "notes": forms.Textarea(
                 attrs={
                     "class": "form-control",
-                    "style": "max-width: 100%;",
+                    "rows": 3,
                     "placeholder": "Notes",
                 }
             ),
@@ -389,6 +389,9 @@ class AddCutbackReterminationForm(ModelForm):
                 choice_label = f"{wire}"
             choices.append((wire.id, choice_label))
         self.fields['wire'].widget.choices = choices
+        # A new cutback is dated today unless told otherwise.
+        if not self.instance.pk and 'date' not in self.initial:
+            self.initial['date'] = datetime.today().date()
         # Tags may be entered in feet and are stored in whole meters.
         for name in ('wetendtag', 'dryendtag'):
             self.fields[name] = forms.FloatField(

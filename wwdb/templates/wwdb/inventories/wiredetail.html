@@ -236,7 +236,7 @@ been used, and its history (views.wiredetail).
                 <td>{% if c.lengthaftercutback is not None %}{{ c.lengthaftercutback }} m{% endif %}</td>
                 <td>{{ c.terminationtype|default:"" }}</td>
                 <td>{{ c.resets_cast_count|yesno:"Yes,No" }}</td>
-                <td>{{ c.notes|default:"" }}</td>
+                <td>{{ c.notes|default:""|linebreaksbr }}</td>
             </tr>
             {% endfor %}
             </tbody>
