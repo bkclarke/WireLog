@@ -1814,3 +1814,10 @@ class LubricationMeterMarkTests(TestCase):
             'date': '2026-12-12', 'wire': bare.pk, 'lubestartmetermark': 0, 'lubeendmetermark': 100,
             'lubelength': '', 'notes': ''})
         self.assertEqual(response.status_code, 302)
+
+    def test_options_carry_tags_and_end_starts_at_the_wet_end(self):
+        response = self.client.get(reverse('lubricationadd') + f'?wire={self.wire.pk}')
+        self.assertEqual(response.context['form'].initial['lubeendmetermark'], 7000)
+        self.assertRegex(response.content.decode(),
+                         rf'<option value="{self.wire.pk}"[^>]*data-wet="7000" data-dry="10"')
+        self.assertContains(response, 'lubrication-marks.js')

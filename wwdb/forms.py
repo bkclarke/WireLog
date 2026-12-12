@@ -406,8 +406,9 @@ class LubricationForm(TensionMemberRecordForm):
             'lubelength': 'Length lubed (m)',
         }
         help_texts = {
-            'lubestartmetermark': 'Within the tension member: between its dry and wet end tags.',
-            'lubelength': 'Left blank, it is worked out from the meter marks; no longer than they span.',
+            'lubelength': ('Lubing usually runs from the wet end toward the dry end: the end mark starts at '
+                           'the wet end tag, changing the length moves the start mark, and changing a mark '
+                           'updates the length. Marks lie between the dry and wet end tags.'),
         }
         widgets = {
             'date': DatePickerInput(
@@ -426,6 +427,14 @@ class LubricationForm(TensionMemberRecordForm):
         super().__init__(*args, **kwargs)
         self.fields['lubestartmetermark'].required = True
         self.fields['lubeendmetermark'].required = True
+        # Each tension member's current tags, for static/js/lubrication-marks.js:
+        # lubing usually runs from the wet end toward the dry end.
+        tags = {wire.pk: {'wet': wire.active_wetendtag, 'dry': wire.dryendtag}
+                for wire in self.fields['wire'].queryset}
+        use_option_data(self.fields['wire'], tags)
+        wire = self.initial.get('wire')
+        if not self.instance.pk and str(wire or '').isdigit() and int(wire) in tags:
+            self.initial.setdefault('lubeendmetermark', tags[int(wire)]['wet'])
 
     def clean(self):
         cleaned_data = super().clean()
@@ -675,20 +684,29 @@ class CastFilterForm(forms.Form):
         # Every tension member, retired ones too: this searches history.
         self.fields['wire'].label_from_instance = wire_label
 
-class PlaceSelect(forms.Select):
-    """A tension member dropdown whose options carry where each one is now
-    (data-place), for the move form's "Currently" line (static/js/current-place.js)."""
-    places = {}     # wire id -> its latest move
+class OptionDataSelect(forms.Select):
+    """A dropdown whose options carry data-* attributes for a page script:
+    option_data maps an option's value to {name: value}, e.g. a tension
+    member's current place (static/js/current-place.js) or tags
+    (static/js/lubrication-marks.js)."""
+
+    def __init__(self, *args, option_data=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.option_data = option_data or {}
 
     def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
         option = super().create_option(name, value, label, selected, index, subindex, attrs)
-        move = self.places.get(getattr(value, 'value', value))
-        if move:
-            option['attrs']['data-place'] = move.place
-            if move.location_id:
-                # Becomes the form's location: a winch-only move keeps it.
-                option['attrs']['data-location'] = move.location_id
+        for key, data in self.option_data.get(getattr(value, 'value', value), {}).items():
+            if data is not None:
+                option['attrs'][f'data-{key}'] = data
         return option
+
+
+def use_option_data(field, option_data, **attrs):
+    """Give a choice field an OptionDataSelect with the same choices."""
+    widget = OptionDataSelect(attrs={'class': 'form-control', **attrs}, option_data=option_data)
+    widget.choices = field.widget.choices
+    field.widget = widget
 
 
 class WireLocationForm(TensionMemberRecordForm):
@@ -722,10 +740,10 @@ class WireLocationForm(TensionMemberRecordForm):
             places = {}
             for move in WireLocation.objects.select_related('winch', 'location').order_by('date', 'id'):
                 places[move.wireid_id] = move
-            widget = PlaceSelect(attrs={'class': 'form-control', 'data-shows-place': 'current-place'})
-            widget.places = places
-            widget.choices = self.fields['wireid'].widget.choices
-            self.fields['wireid'].widget = widget
+            # data-location becomes the form's location: a winch-only move keeps it.
+            use_option_data(self.fields['wireid'],
+                            {pk: {'place': move.place, 'location': move.location_id} for pk, move in places.items()},
+                            **{'data-shows-place': 'current-place'})
             wire = self.initial.get('wireid')
             latest = places.get(int(wire)) if str(wire or '').isdigit() else None
             self.current_place = latest.place if latest else None
