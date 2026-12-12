@@ -14,9 +14,7 @@
             <th>Date</th>
             <th>Wire</th>
             <th>Lube type</th>
-            <th>Length lubed</th>
-            <th>Start lube mark</th>
-            <th>End lube mark</th>
+            <th>Length lubed (m)</th>
             <th>Notes</th>
             <th class="actions-col all" data-orderable="false">Actions</th>
         </tr>
@@ -26,9 +24,7 @@
         <td>{{ lubrication.format_date }}</td>
         <td>{{ lubrication.wire }}</td>
         <td>{{ lubrication.lubetype }}</td>
-        <td>{{ lubrication.lubelength }}</td>
-        <td>{{ lubrication.lubestartmetermark }}</td>
-        <td>{{ lubrication.lubeendmetermark }}</td>
+        <td>{{ lubrication.lubelength|default_if_none:"" }}</td>
         <td>{{ lubrication.notes }}</td>
         <td class="actions-col">
             {% url 'lubricationedit' lubrication.pk as edit_url %}

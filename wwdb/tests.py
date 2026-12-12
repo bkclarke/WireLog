@@ -1024,3 +1024,11 @@ class BreaktestFormTests(TestCase):
 
     def test_wire_page_has_a_record_break_test_button(self):
         self.assertContains(self.client.get(self.page), f'data-form-url="{self.url}"')
+
+
+class LubricationListTests(TestCase):
+    def test_no_meter_mark_columns(self):
+        self.client.force_login(User.objects.create_user('operator', password='x'))
+        response = self.client.get(reverse('lubricationlist'))
+        headers = re.findall(r'<th[^>]*>([^<]+)</th>', response.content.decode())
+        self.assertEqual(headers, ['Date', 'Wire', 'Lube type', 'Length lubed (m)', 'Notes', 'Actions'])
