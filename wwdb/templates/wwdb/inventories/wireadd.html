@@ -1,111 +1,14 @@
-
 {% extends "wwdb/base.html" %}
-{% load static %}
-
 {% block content %}
-<h1>Add a tension member</h1>
-
-<form action="" method="post" data-modal-form>
-    {% csrf_token %}
-    {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
-
-    <div class="form-row">
-        <div class="form-group col-md-6 mb-3">
-            {{ form.nsfid.label_tag }}
-            {{ form.nsfid }}
-            {% if form.nsfid.errors %}<div class="text-danger small">{{ form.nsfid.errors }}</div>{% endif %}
-        </div>
-        <div class="form-group col-md-6 mb-3">
-            {{ form.dateacquired.label_tag }}
-            {{ form.dateacquired }}
-            {% if form.dateacquired.errors %}<div class="text-danger small">{{ form.dateacquired.errors }}</div>{% endif %}
-        </div>
-    </div>
-
-    <div class="form-row">
-        <div class="form-group col-md-6 mb-3">
-            {{ form.wirerope.label_tag }}
-            {{ form.wirerope }}
-            <small class="form-text text-muted">More types can be added under <a href="{% url 'wireropedatalist' %}">Wire types</a>.</small>
-            {% if form.wirerope.errors %}<div class="text-danger small">{{ form.wirerope.errors }}</div>{% endif %}
-        </div>
-        <div class="form-group col-md-6 mb-3">
-            {{ form.manufacturerid.label_tag }}
-            {{ form.manufacturerid }}
-            <small class="form-text text-muted">{{ form.manufacturerid.help_text }}</small>
-            {% if form.manufacturerid.errors %}<div class="text-danger small">{{ form.manufacturerid.errors }}</div>{% endif %}
-        </div>
-    </div>
-
-    <div class="form-row">
-        <div class="form-group col-md-6 mb-3">
-            {{ form.location.label_tag }}
-            {{ form.location }}
-            {% if form.location.errors %}<div class="text-danger small">{{ form.location.errors }}</div>{% endif %}
-        </div>
-        <div class="form-group col-md-6 mb-3">
-            {{ form.winch.label_tag }}
-            {{ form.winch }}
-            <small class="form-text text-muted">Choose "None (on a storage drum)" if it is not on a winch.</small>
-            {% if form.winch.errors %}<div class="text-danger small">{{ form.winch.errors }}</div>{% endif %}
-        </div>
-    </div>
-
-    <div class="form-row">
-        <div class="form-group col-md-4 mb-3">
-            {{ form.dryendtag.label_tag }}
-            <img src="{% static 'img/info_icon.png' %}" alt="Help" data-toggle="tooltip" data-placement="right"
-                 title="The inner tag of a wire may not start at 0. Enter the tag value at the dry end so tension events are placed accurately along the wire.">
-            {{ form.dryendtag }}
-            {% if form.dryendtag.errors %}<div class="text-danger small">{{ form.dryendtag.errors }}</div>{% endif %}
-        </div>
-        <div class="form-group col-md-4 mb-3">
-            {{ form.wetendtag.label_tag }}
-            {{ form.wetendtag }}
-            {% if form.wetendtag.errors %}<div class="text-danger small">{{ form.wetendtag.errors }}</div>{% endif %}
-        </div>
-        <div class="form-group col-md-4 mb-3">
-            {{ form.tag_units.label_tag }}
-            {{ form.tag_units }}
-            <small class="form-text text-muted">For both tags.</small>
-            {% if form.tag_units.errors %}<div class="text-danger small">{{ form.tag_units.errors }}</div>{% endif %}
-        </div>
-    </div>
-
-    <div class="form-row">
-        <div class="form-group col-md-6 mb-3">
-            {{ form.initial_testedbreakingload.label_tag }}
-            {{ form.initial_testedbreakingload }}
-            {% if form.initial_testedbreakingload.errors %}<div class="text-danger small">{{ form.initial_testedbreakingload.errors }}</div>{% endif %}
-        </div>
-        <div class="form-group col-md-6 mb-3">
-            {{ form.factorofsafety.label_tag }}
-            <img src="{% static 'img/info_icon.png' %}" alt="Help" data-toggle="tooltip" data-placement="right"
-                 title="Used to calculate safe working tensions for a wire. May be changed from cruise to cruise as overboarding conditions change.">
-            {{ form.factorofsafety }}
-            {% if form.factorofsafety.errors %}<div class="text-danger small">{{ form.factorofsafety.errors }}</div>{% endif %}
-        </div>
-    </div>
-
-    <div class="form-check mb-3">
-        {{ form.status }}
-        <label class="form-check-label" for="{{ form.status.id_for_label }}">{{ form.status.label }}</label>
-        <small class="form-text text-muted">{{ form.status.help_text }}</small>
-    </div>
-
-    <div class="form-group mb-3">
-        {{ form.notes.label_tag }}
-        {{ form.notes }}
-        {% if form.notes.errors %}<div class="text-danger small">{{ form.notes.errors }}</div>{% endif %}
-    </div>
-
-    <input type="submit" value="Save" class="btn btn-primary">
-</form>
-
+<div class="container p-4">
+    <h1 class="mb-4">Add a tension member</h1>
+    <form action="" method="post" class="form" data-modal-form>
+        {% csrf_token %}
+        {% include "wwdb/inventories/wire_fields.html" %}
+        <input type="submit" value="Save" class="btn btn-primary">
+    </form>
+</div>
 <script>
-    $(document).ready(function () {
-        $('[data-toggle="tooltip"]').tooltip();
-    });
+    $(function () { $('[data-toggle="tooltip"]').tooltip(); });
 </script>
-
 {% endblock content %}

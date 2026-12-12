@@ -711,88 +711,6 @@ class WinchTableForm(forms.ModelForm):
                 }),
         }
 
-class WireEditForm(ModelForm):
-    UNIT_CHOICES = [
-        ('m', 'Meters'),
-        ('ft', 'Feet'),
-    ]
-
-    dryendtag_units = forms.ChoiceField(
-        choices=UNIT_CHOICES,
-        label="Units",
-        initial='m',
-        widget=forms.Select(
-            attrs={"class": "form-control", "style": "max-width: 150px;"}
-        )
-    )
-
-    factorofsafety = forms.ModelChoiceField(
-        queryset=FactorOfSafety.objects.filter(factorofsafety__gte=MIN_FACTOR_OF_SAFETY),
-        empty_label="Select Factor of Safety",
-        label="Factor of Safety",
-        widget=forms.Select(
-            attrs={"class": "form-control", "style": "max-width: 100%;"}
-        ),
-        to_field_name="factorofsafety"
-    )
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        # The choices are keyed by factor value (to_field_name), but a bound
-        # instance supplies its FactorOfSafety id, which matches no choice, so
-        # the wire's current factor of safety was never preselected.
-        if self.instance.pk and self.instance.factorofsafety_id:
-            self.initial['factorofsafety'] = self.instance.factorofsafety.factorofsafety
-
-    class Meta:
-        model = Wire
-        fields = [
-            'nsfid',
-            'manufacturerid',
-            'wirerope',
-            'dateacquired',
-            'status',
-            'factorofsafety',
-            'dryendtag',
-            'notes',
-        ]
-
-        widgets = {
-            'dateacquired': DatePickerInput(
-                options={"format": "YYYY-MM-DD"},
-                attrs={"class": "form-control", "style": "max-width: 100%;"}
-            ),
-            "nsfid": forms.TextInput(
-                attrs={"class": "form-control", "style": "max-width: 100%;", "placeholder": "Tension member ID"}
-            ),
-            "manufacturerid": forms.TextInput(
-                attrs={"class": "form-control", "style": "max-width: 100%;", "placeholder": "Manufacturer serial number"}
-            ),
-            "wirerope": forms.Select(
-                attrs={"class": "form-control", "style": "max-width: 100%;"}
-            ),
-            "notes": forms.Textarea(
-                attrs={"class": "form-control", "rows": 3, "placeholder": "Notes"}
-            ),
-            "dryendtag": forms.NumberInput(
-                attrs={"class": "form-control", "placeholder": "Enter dry end tag", "step": "any", "style": "max-width: 100%;"}
-            ),
-            "status": forms.CheckboxInput(
-                attrs={"class": "form-check-input"}
-            ),
-        }
-
-    def clean(self):
-        cleaned_data = super().clean()
-        dryendtag = cleaned_data.get('dryendtag')
-        unit = cleaned_data.get('dryendtag_units')
-
-        if dryendtag is not None and unit == 'ft':
-            cleaned_data['dryendtag'] = round(dryendtag * 0.3048, 3)
-
-        return cleaned_data
-
-
 class WireAddForm(ModelForm):
     """Add tension member (inventories/wireadd.html). The dry and wet end
     tags are entered in the same units, and stored in whole meters."""
@@ -823,7 +741,7 @@ class WireAddForm(ModelForm):
     )
 
     initial_testedbreakingload = forms.IntegerField(
-        label="Initial Tested Breaking Load",
+        label="Initial tested breaking load (lbf)",
         required=False,
         widget=forms.NumberInput(attrs={
             "class": "form-control",
@@ -835,8 +753,8 @@ class WireAddForm(ModelForm):
 
     factorofsafety = forms.ModelChoiceField(
         queryset=FactorOfSafety.objects.filter(factorofsafety__gte=MIN_FACTOR_OF_SAFETY),
-        empty_label="Select Factor of Safety",
-        label="Factor of Safety",
+        empty_label="Select a factor of safety",
+        label="Factor of safety",
         widget=forms.Select(attrs={"class": "form-control", "style": "max-width: 100%;"}),
         to_field_name="factorofsafety"  # This tells Django which field to display in options
     )
@@ -844,7 +762,7 @@ class WireAddForm(ModelForm):
     location = forms.ModelChoiceField(
         queryset=Location.objects.all().order_by('location'),
         empty_label="Select initial location",
-        label="Initial Location",
+        label="Initial location",
         required=True,
         widget=forms.Select(attrs={"class": "form-control"})
     )
@@ -920,6 +838,24 @@ class WireAddForm(ModelForm):
                 cleaned_data[name] = round(cleaned_data[name] * to_meters)
 
         return cleaned_data
+
+class WireEditForm(WireAddForm):
+    """Edit a tension member's details: the add form's fields and rules
+    (inventories/wire_fields.html), less what is recorded elsewhere and
+    shown read-only: where it is (wire moves), the wet end tag (cutbacks)
+    and the tested breaking load (break tests). Units apply to the dry
+    end tag."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in ('location', 'winch', 'wetendtag', 'initial_testedbreakingload'):
+            del self.fields[name]
+        # The choices are keyed by factor value (to_field_name), but a bound
+        # instance supplies its FactorOfSafety id, which matches no choice, so
+        # the wire's current factor of safety was never preselected.
+        if self.instance.pk and self.instance.factorofsafety_id:
+            self.initial['factorofsafety'] = self.instance.factorofsafety.factorofsafety
+
 
 class WireRopeDataForm(ModelForm):
     """Adds and edits a wire type."""

@@ -1,106 +1,14 @@
-
 {% extends "wwdb/base.html" %}
-{% load bootstrap4 %}
-{% load static %}
-{{ form.media }}
-
 {% block content %}
-
-<h1>Edit Wire</h1>
-
-<form action="" method="post" data-modal-form>
-    {% csrf_token %}
-
-    <div class="form-row">
-        <div class="form-group col-md-6 mb-3">
-            {{ form.nsfid.label_tag }}
-            {{ form.nsfid }}
-            {% if form.nsfid.errors %}<div class="text-danger small">{{ form.nsfid.errors }}</div>{% endif %}
-        </div>
-        <div class="form-group col-md-6 mb-3">
-            {{ form.manufacturerid.label_tag }}
-            {{ form.manufacturerid }}
-            <small class="form-text text-muted">{{ form.manufacturerid.help_text }}</small>
-            {% if form.manufacturerid.errors %}<div class="text-danger small">{{ form.manufacturerid.errors }}</div>{% endif %}
-        </div>
-    </div>
-
-    <div class="form-group mb-3">
-        {{ form.wirerope.label_tag }}
-        <small class="form-text text-muted">
-            Additional types of wire may be added by the user using the
-            <a href="{% url 'wireropedatalist' %}">wire data table</a>.
-        </small>
-        {{ form.wirerope }}
-    </div>
-
-    <div class="form-group mb-3">
-        {{ form.dateacquired.label_tag }}
-        {{ form.dateacquired }}
-    </div>
-
-    <!-- Dry end tag + units -->
-    <div class="form-group row align-items-end mb-3">
-        <div class="col-md-6">
-            <label>
-                {{ form.dryendtag.label }}
-                <img src="{% static 'img/info_icon.png' %}"
-                     alt="Information"
-                     data-toggle="tooltip"
-                     data-placement="right"
-                     title="The inner tag of a wire may not start at 0. Enter the inner tag value at the dry end to accurately record where tension events occur.">
-            </label>
-            {{ form.dryendtag }}
-        </div>
-
-        <div class="col-md-3">
-            {{ form.dryendtag_units.label_tag }}
-            {{ form.dryendtag_units }}
-        </div>
-    </div>
-
-    <!-- Wet end tag: read-only. It changes with each cutback, so it is recorded there. -->
-    <div class="form-group mb-3">
-        <label for="wet-end-tag">Wet end tag</label>
-        <input type="text" id="wet-end-tag" class="form-control-plaintext" readonly
-               value="{% if cutback and cutback.wetendtag is not None %}{{ cutback.wetendtag }} m (from the latest cutback{% if cutback.date %}, {{ cutback.date|date:'Y-m-d' }}{% endif %}){% else %}None recorded{% endif %}">
-        <small class="form-text text-muted">
-            The wet end tag changes with each cutback or retermination, so it is recorded there:
-            <a href="{% url 'cutbackreterminationadd' %}?wire={{ form.instance.pk }}">record a cutback</a>.
-        </small>
-    </div>
-
-    <div class="form-group mb-3">
-        {{ form.notes.label_tag }}
-        {{ form.notes }}
-    </div>
-
-    <div class="form-check mb-3">
-        {{ form.status }}
-        <label class="form-check-label" for="{{ form.status.id_for_label }}">{{ form.status.label }}</label>
-        <small class="form-text text-muted">{{ form.status.help_text }}</small>
-    </div>
-
-    <div class="form-group mb-3">
-        <label>
-            {{ form.factorofsafety.label }}
-            <img src="{% static 'img/info_icon.png' %}"
-                 alt="Information"
-                 data-toggle="tooltip"
-                 data-placement="right"
-                 title="Used to calculate safe working tensions for a wire. May be changed from cruise to cruise as overboarding conditions change.">
-        </label>
-        {{ form.factorofsafety }}
-    </div>
-
-    <input type="submit" value="Update" class="btn btn-primary">
-
-</form>
-
+<div class="container p-4">
+    <h1 class="mb-4">Edit tension member</h1>
+    <form action="" method="post" class="form" data-modal-form>
+        {% csrf_token %}
+        {% include "wwdb/inventories/wire_fields.html" %}
+        <input type="submit" value="Save" class="btn btn-primary">
+    </form>
+</div>
 <script>
-    $(document).ready(function () {
-        $('[data-toggle="tooltip"]').tooltip();
-    });
+    $(function () { $('[data-toggle="tooltip"]').tooltip(); });
 </script>
-
 {% endblock content %}

@@ -818,8 +818,8 @@ class WetEndTagTests(TestCase):
 
     def test_edit_dialog_shows_the_latest_wet_end_tag_read_only(self):
         response = self.client.get(reverse('wireedit', args=[self.wire.pk]))
-        self.assertContains(response, '8000 m (from the latest cutback, 2026-12-01)')
-        self.assertContains(response, 'readonly')
+        self.assertContains(response, '<div class="form-control-plaintext">8000 m</div>', html=False)
+        self.assertContains(response, 'From the latest cutback (2026-12-01)')
         self.assertContains(response, self.cutback_url)
         self.assertNotIn('wetendtag', response.context['form'].fields)
 
@@ -1434,3 +1434,44 @@ class RetiredTensionMemberTests(TestCase):
         self.assertContains(response, '<span class="badge badge-secondary">Retired</span>', html=False)
         self.assertNotContains(response, 'Ownership')
         self.assertNotIn('ownershipstatus', self.client.get(reverse('wireadd')).context['form'].fields)
+
+
+class TensionMemberEditMatchesAddTests(TestCase):
+    """Edit details uses the add form's layout and rules; what is recorded
+    elsewhere shows read-only in the same place."""
+
+    def setUp(self):
+        from .models import Breaktest, FactorOfSafety, Location, Wire, WireLocation, WireRopeData
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.fos = FactorOfSafety.objects.filter(factorofsafety__gte=1.5).first()
+        self.type = WireRopeData.objects.create(name='322 EM')
+        self.wire = Wire.objects.create(nsfid='0043', manufacturerid='R-1', wirerope=self.type,
+                                        dateacquired=date(2026, 1, 1), dryendtag=10, factorofsafety=self.fos)
+        WireLocation.objects.create(date=date(2026, 12, 1), wireid=self.wire,
+                                    location=Location.objects.create(location='Ship'))
+        Breaktest.objects.create(wire=self.wire, date=date(2026, 6, 1), testedbreakingload=12000)
+        self.url = reverse('wireedit', args=[self.wire.pk])
+
+    def test_same_fields_and_rules_as_add(self):
+        add = self.client.get(reverse('wireadd')).context['form']
+        edit = self.client.get(self.url).context['form']
+        recorded_elsewhere = {'location', 'winch', 'wetendtag', 'initial_testedbreakingload'}
+        self.assertEqual(set(edit.fields), set(add.fields) - recorded_elsewhere)
+        for name, field in edit.fields.items():
+            self.assertEqual(field.required, add.fields[name].required, name)
+
+    def test_read_only_values_in_place(self):
+        response = self.client.get(self.url)
+        self.assertContains(response, 'None (on a storage drum)')
+        self.assertContains(response, '<div class="form-control-plaintext">12000 lbf</div>', html=False)
+        self.assertContains(response, f'href="{reverse("breaktestadd")}?wire={self.wire.pk}"')
+        self.assertContains(response, 'Edit tension member')
+
+    def test_saving_returns_to_the_page_and_converts_feet(self):
+        response = self.client.post(self.url, {
+            'nsfid': '0043', 'manufacturerid': 'R-1', 'wirerope': self.type.pk, 'dateacquired': '2026-01-01',
+            'dryendtag': '32.8', 'tag_units': 'ft', 'factorofsafety': self.fos.factorofsafety,
+            'status': 'on', 'notes': ''})
+        self.assertRedirects(response, reverse('wiredetail', args=[self.wire.pk]))
+        self.wire.refresh_from_db()
+        self.assertEqual(self.wire.dryendtag, 10)

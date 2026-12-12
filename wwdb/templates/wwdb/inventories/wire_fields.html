@@ -1,0 +1,75 @@
+{% comment %}
+The fields of a tension member form, shared by Add (forms.WireAddForm) and
+Edit details (forms.WireEditForm). Edit shows what is recorded elsewhere
+read-only in the same place: where it is, the wet end tag and the tested
+breaking load.
+{% endcomment %}
+{% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+{% url 'wireropedatalist' as wiretypes_url %}
+
+<div class="form-row">
+    {% include "wwdb/inventories/wire_field.html" with field=form.nsfid %}
+    {% include "wwdb/inventories/wire_field.html" with field=form.dateacquired %}
+</div>
+
+<div class="form-row">
+    {% with help='More types can be added under <a href="'|add:wiretypes_url|add:'">Wire types</a>.' %}
+    {% include "wwdb/inventories/wire_field.html" with field=form.wirerope %}
+    {% endwith %}
+    {% include "wwdb/inventories/wire_field.html" with field=form.manufacturerid help=form.manufacturerid.help_text %}
+</div>
+
+<div class="form-row">
+    {% if 'location' in form.fields %}
+    {% include "wwdb/inventories/wire_field.html" with field=form.location %}
+    {% include "wwdb/inventories/wire_field.html" with field=form.winch help='Choose "None (on a storage drum)" if it is not on a winch.' %}
+    {% else %}
+    {% include "wwdb/inventories/wire_readonly.html" with label="Location" value=move.location %}
+    {% if move and not move.winch %}{% include "wwdb/inventories/wire_readonly.html" with label="Winch" value="None (on a storage drum)" help='Changed by <a href="'|add:move_url|add:'">moving it</a>.' %}
+    {% else %}{% include "wwdb/inventories/wire_readonly.html" with label="Winch" value=move.winch help='Changed by <a href="'|add:move_url|add:'">moving it</a>.' %}{% endif %}
+    {% endif %}
+</div>
+
+<div class="form-row">
+    {% include "wwdb/inventories/wire_field.html" with field=form.dryendtag cols="col-md-4" tip="The inner tag of a wire may not start at 0. Enter the tag value at the dry end so tension events are placed accurately along the wire." %}
+    {% if 'wetendtag' in form.fields %}
+    {% include "wwdb/inventories/wire_field.html" with field=form.wetendtag cols="col-md-4" %}
+    {% include "wwdb/inventories/wire_field.html" with field=form.tag_units cols="col-md-4" help="For both tags." %}
+    {% else %}
+    {% if cutback and cutback.wetendtag is not None %}
+    {% with cut_on=cutback.date|date:"Y-m-d"|default:"no date" %}
+    {% include "wwdb/inventories/wire_readonly.html" with label="Wet end tag" cols="col-md-4" value=cutback.wetendtag|stringformat:"s"|add:" m" help='From the latest cutback ('|add:cut_on|add:'); changed by <a href="'|add:cutback_url|add:'">recording one</a>.' %}
+    {% endwith %}
+    {% else %}
+    {% include "wwdb/inventories/wire_readonly.html" with label="Wet end tag" cols="col-md-4" value="" help='Changed by <a href="'|add:cutback_url|add:'">recording a cutback</a>.' %}
+    {% endif %}
+    {% include "wwdb/inventories/wire_field.html" with field=form.tag_units cols="col-md-4" help="For the dry end tag." %}
+    {% endif %}
+</div>
+
+<div class="form-row">
+    {% if 'initial_testedbreakingload' in form.fields %}
+    {% include "wwdb/inventories/wire_field.html" with field=form.initial_testedbreakingload %}
+    {% else %}
+    {% if break_test and break_test.testedbreakingload is not None %}
+    {% with tested_on=break_test.date|date:"Y-m-d"|default:"no date" %}
+    {% include "wwdb/inventories/wire_readonly.html" with label="Tested breaking load" value=break_test.testedbreakingload|stringformat:"s"|add:" lbf" help='From the latest break test ('|add:tested_on|add:'); changed by <a href="'|add:breaktest_url|add:'">recording one</a>.' %}
+    {% endwith %}
+    {% else %}
+    {% include "wwdb/inventories/wire_readonly.html" with label="Tested breaking load" value="" help='Changed by <a href="'|add:breaktest_url|add:'">recording a break test</a>.' %}
+    {% endif %}
+    {% endif %}
+    {% include "wwdb/inventories/wire_field.html" with field=form.factorofsafety tip="Used to calculate safe working tensions for a wire. May be changed from cruise to cruise as overboarding conditions change." %}
+</div>
+
+<div class="form-check mb-3">
+    {{ form.status }}
+    <label class="form-check-label" for="{{ form.status.id_for_label }}">{{ form.status.label }}</label>
+    <small class="form-text text-muted">{{ form.status.help_text }}</small>
+</div>
+
+<div class="form-group mb-3">
+    {{ form.notes.label_tag }}
+    {{ form.notes }}
+    {% if form.notes.errors %}<div class="text-danger small">{{ form.notes.errors }}</div>{% endif %}
+</div>

@@ -1,0 +1,9 @@
+{# One field of a tension member form, in a column of a form-row (wire_fields.html). #}
+{% load static %}
+<div class="form-group {{ cols|default:'col-md-6' }} mb-3">
+    {{ field.label_tag }}{% if tip %}
+    <img src="{% static 'img/info_icon.png' %}" alt="Help" data-toggle="tooltip" data-placement="right" title="{{ tip }}">{% endif %}
+    {{ field }}
+    {% if help %}<small class="form-text text-muted">{{ help|safe }}</small>{% endif %}
+    {% if field.errors %}<div class="text-danger small">{{ field.errors }}</div>{% endif %}
+</div>

@@ -1332,21 +1332,23 @@ def wiredetail(request, pk):
 
 
 def wireedit(request, id):
-    context ={}
-    obj = Wire.objects.get(id=id)
-    if request.method == 'POST':
-        form = WireEditForm(request.POST, instance = obj)
-        if form.is_valid():
-            form.save()
-            obj.save()
-            return redirect('wirelist')
-    else:
-        form = WireEditForm(instance = obj)
-
-    context["form"] = form
-    # The wet end tag belongs to cutbacks, not the wire: shown, not edited.
-    context["cutback"] = obj.active_wire_cutback
-    return render(request, "wwdb/inventories/wireedit.html", context)
+    """Edit details (the tension member page's dialog)."""
+    wire = get_object_or_404(Wire, id=id)
+    form = WireEditForm(request.POST or None, instance=wire)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        return redirect('wiredetail', wire.pk)
+    return render(request, "wwdb/inventories/wireedit.html", {
+        'form': form,
+        'wire': wire,
+        # Recorded elsewhere, so shown, not edited.
+        'move': wire.active_wire_location,
+        'cutback': wire.active_wire_cutback,
+        'break_test': wire.active_break_test,
+        'move_url': reverse('wirelocationadd') + f'?wire={wire.pk}',
+        'cutback_url': reverse('cutbackreterminationadd') + f'?wire={wire.pk}',
+        'breaktest_url': reverse('breaktestadd') + f'?wire={wire.pk}',
+    })
 
 def wireadd(request):
     if request.method == "POST":
