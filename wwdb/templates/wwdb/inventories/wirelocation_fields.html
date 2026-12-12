@@ -17,6 +17,13 @@ cutback form.
     </div>
 </div>
 
+{% if form.instance.pk %}
+<p class="mb-3"><span class="text-muted">Moved from:</span> {{ form.moved_from }}</p>
+{% else %}
+{# Updated by static/js/current-place.js when another tension member is chosen. #}
+<p class="mb-3"><span class="text-muted">Currently:</span> <span id="current-place">{{ form.current_place|default:"Choose a tension member" }}</span></p>
+{% endif %}
+
 <div class="form-group mb-3">
     {{ form.winch.label_tag }}
     {{ form.winch }}

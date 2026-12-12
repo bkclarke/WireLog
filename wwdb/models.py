@@ -1060,6 +1060,30 @@ class WireLocation(models.Model):
         return str(self.location)
 
     @property
+    def place(self):
+        """Where this move put the tension member: its winch, or a storage
+        drum when there is none, and the location."""
+        holder = str(self.winch) if self.winch_id else 'Storage drum'
+        return f'{holder}, {self.location}' if self.location_id else holder
+
+    @staticmethod
+    def with_previous(moves):
+        """The moves as a list, each with .previous: the same tension
+        member's move before it (by date, then order entered), or None.
+        That is where the move took it from."""
+        moves = list(moves)
+        wire_ids = {move.wireid_id for move in moves if move.wireid_id}
+        before, last = {}, {}
+        history = (WireLocation.objects.filter(wireid__in=wire_ids)
+                   .select_related('winch', 'location').order_by('date', 'id'))
+        for move in history:
+            before[move.pk] = last.get(move.wireid_id)
+            last[move.wireid_id] = move
+        for move in moves:
+            move.previous = before.get(move.pk)
+        return moves
+
+    @property
     def active_wire(self):
         wire=self.wireid
         if not wire:

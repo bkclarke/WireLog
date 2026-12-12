@@ -906,6 +906,19 @@ class CastFilterForm(forms.Form):
             choices.append((wire.id, choice_label))
         self.fields['wire'].widget.choices = choices
 
+class PlaceSelect(forms.Select):
+    """A tension member dropdown whose options carry where each one is now
+    (data-place), for the move form's "Currently" line (static/js/current-place.js)."""
+    places = {}
+
+    def create_option(self, name, value, label, selected, index, subindex=None, attrs=None):
+        option = super().create_option(name, value, label, selected, index, subindex, attrs)
+        place = self.places.get(getattr(value, 'value', value))
+        if place:
+            option['attrs']['data-place'] = place
+        return option
+
+
 class WireLocationForm(ModelForm):
     """A wire move (inventories/wirelocation_fields.html): the tension
     member goes onto a winch, or onto no winch, which means a storage
@@ -932,6 +945,21 @@ class WireLocationForm(ModelForm):
         self.fields['winch'].queryset = Winch.objects.filter(choices)
         self.fields['winch'].empty_label = 'None (on a storage drum)'
         self.fields['wireid'].queryset = active_wires(self.instance, 'wireid')
+        if self.instance.pk:
+            # Editing: where this move took it from.
+            previous = WireLocation.with_previous([self.instance])[0].previous
+            self.moved_from = previous.place if previous else 'Nowhere (its first move)'
+        else:
+            # Adding: where each tension member is now.
+            places = {}
+            for move in WireLocation.objects.select_related('winch', 'location').order_by('date', 'id'):
+                places[move.wireid_id] = move.place
+            widget = PlaceSelect(attrs={'class': 'form-control', 'data-shows-place': 'current-place'})
+            widget.places = places
+            widget.choices = self.fields['wireid'].widget.choices
+            self.fields['wireid'].widget = widget
+            wire = self.initial.get('wireid')
+            self.current_place = places.get(int(wire)) if str(wire or '').isdigit() else None
         if not self.instance.pk and not self.initial.get('date'):
             self.initial['date'] = datetime.today().date()
 

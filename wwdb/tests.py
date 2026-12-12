@@ -780,7 +780,7 @@ class WireMovesListTests(TestCase):
         WireLocation.objects.create(date=date(2026, 12, 11), wireid=wire, winch=winch, notes='Spooled on')
         response = self.client.get(reverse('wirelocationlist'))
         headers = re.findall(r'<th[^>]*>([^<]+)</th>', response.content.decode())
-        self.assertEqual(headers, ['Date', 'Wire', 'Winch', 'Location', 'Actions'])
+        self.assertEqual(headers, ['Date', 'Wire', 'From', 'Winch', 'Location', 'Actions'])
         for text in ('<td>2026-12-11</td>', '<td>NSF-1</td>', '<td>Winch 1</td>'):
             self.assertContains(response, text, html=False)
         self.assertNotContains(response, 'Spooled on')
@@ -1493,3 +1493,40 @@ class SetupSectionTests(TestCase):
         self.client.force_login(User.objects.create_superuser('admin2', password='x'))
         sections = self.client.get(reverse('wirelocationlist')).context['sections']
         self.assertEqual([s['key'] for s in sections if s['active']], ['maintenance'])
+
+
+class WireMoveFromTests(TestCase):
+    """Where a move took a tension member from, worked out from the move
+    before it; and where it is now, on the move form."""
+
+    def setUp(self):
+        from .models import Location, Wire, WireLocation
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.winch = Winch.objects.create(name='CTD Winch')
+        self.ship = Location.objects.create(location='Ship')
+        self.wire = Wire.objects.create(nsfid='0043')
+        self.first = WireLocation.objects.create(date=date(2026, 12, 1), wireid=self.wire, winch=self.winch, location=self.ship)
+        self.second = WireLocation.objects.create(date=date(2026, 12, 5), wireid=self.wire, location=self.ship)
+
+    def test_from_column(self):
+        from .models import WireLocation
+        moves = {m.pk: m for m in WireLocation.with_previous(WireLocation.objects.all())}
+        self.assertIsNone(moves[self.first.pk].previous)
+        self.assertEqual(moves[self.second.pk].previous.place, 'CTD Winch, Ship')
+        for url in (reverse('wirelocationlist'), reverse('wiredetail', args=[self.wire.pk])):
+            with self.subTest(url):
+                response = self.client.get(url)
+                self.assertContains(response, '<td>CTD Winch, Ship</td>', html=False)
+                self.assertContains(response, 'First move')
+
+    def test_add_form_shows_current_place(self):
+        response = self.client.get(reverse('wirelocationadd') + f'?wire={self.wire.pk}')
+        self.assertContains(response, '<span id="current-place">Storage drum, Ship</span>', html=False)
+        self.assertRegex(response.content.decode(), rf'<option value="{self.wire.pk}"[^>]*data-place="Storage drum, Ship"')
+        self.assertContains(self.client.get(reverse('wirelocationadd')), 'Choose a tension member')
+
+    def test_edit_form_shows_moved_from(self):
+        response = self.client.get(reverse('wirelocationedit', args=[self.second.pk]))
+        self.assertContains(response, 'Moved from:</span> CTD Winch, Ship', html=False)
+        response = self.client.get(reverse('wirelocationedit', args=[self.first.pk]))
+        self.assertContains(response, 'Nowhere (its first move)')

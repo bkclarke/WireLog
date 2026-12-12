@@ -1096,8 +1096,8 @@ Maintenance
 
 def wirelocationlist(request):
     # Newest first; moves on the same day in the order they were entered.
-    wirelocations = WireLocation.objects.select_related(
-        'wireid', 'winch', 'location').order_by('-date', '-id')
+    wirelocations = WireLocation.with_previous(WireLocation.objects.select_related(
+        'wireid', 'winch', 'location').order_by('-date', '-id'))
 
     context = {
         'wirelocations': wirelocations,
@@ -1317,8 +1317,8 @@ def wiredetail(request, pk):
         'casts_since_cutback': casts_since_cutback,
         'count_reset': count_reset,
         'recent_casts': casts.order_by('-startdate')[:10],
-        'moves': wire.wirelocation_set.select_related('winch', 'location', 'enteredby')
-                     .order_by('-date', '-id'),
+        'moves': WireLocation.with_previous(wire.wirelocation_set.select_related('winch', 'location', 'enteredby')
+                     .order_by('-date', '-id')),
         'cutbacks': wire.wire_cutback_retermination.select_related('terminationtype')
                         .order_by('-date', '-id'),
         'break_tests': wire.wire_break_test.order_by('-date', '-id'),
