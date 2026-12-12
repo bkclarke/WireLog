@@ -844,8 +844,9 @@ class WetEndTagTests(TestCase):
         self.assertEqual(form.initial['wire'], self.wire.pk)
 
 
-class CutbackEndTests(TestCase):
-    """Cutbacks at either end, and whether they reset the cast count."""
+class CutbackSetup:
+    """A wire (dry end tag 10) with one cutback (wet end tag 8000), and a
+    helper to post the cutback form."""
 
     def setUp(self):
         from .models import CutbackRetermination
@@ -855,16 +856,23 @@ class CutbackEndTests(TestCase):
         self.first = self.C.objects.create(wire=self.wire, date=date(2026, 11, 1), wetendtag=8000,
                                            dryendtag=10, lengthaftercutback=7990)
         self.add = reverse('cutbackreterminationadd')
+        from .models import TerminationType
+        self.socket = TerminationType.objects.get_or_create(name='Poured socket')[0]
 
     def post(self, url=None, **fields):
         data = {'date': '2026-12-01', 'wire': self.wire.pk, 'end': 'wet', 'wetendtag': '',
-                'dryendtag': '', 'tag_units': 'm',
+                'dryendtag': '', 'tag_units': 'm', 'terminationtype': self.socket.pk,
                 'resets_cast_count': 'on', 'notes': ''}
         data.update(fields)
         return self.client.post(url or self.add, data)
 
     def latest(self):
         return self.C.objects.order_by('-id').first()
+
+
+
+class CutbackEndTests(CutbackSetup, TestCase):
+    """Cutbacks at either end, and whether they reset the cast count."""
 
     def test_wet_end_cutback_keeps_the_dry_end_tag(self):
         self.post(end='wet', wetendtag='7900')
@@ -883,6 +891,9 @@ class CutbackEndTests(TestCase):
         self.assertEqual(self.wire.active_length, 7940)
 
     def test_a_dry_end_tag_of_zero_counts(self):
+        # Marks starting at 0: a retermination at the dry end that cuts nothing.
+        self.C.objects.filter(pk=self.first.pk).update(dryendtag=0)
+        Wire.objects.filter(pk=self.wire.pk).update(dryendtag=0)
         self.post(end='dry', dryendtag='0')
         self.wire.refresh_from_db()
         self.assertEqual(self.wire.dryendtag, 0)
@@ -930,11 +941,11 @@ class CutbackEndTests(TestCase):
     def test_termination_types(self):
         from .models import TerminationType
         self.assertEqual(self.client.get(reverse('terminationtypelist')).status_code, 200)
-        self.client.post(reverse('terminationtypeadd'), {'name': 'Poured socket'})
-        socket = TerminationType.objects.get(name='Poured socket')
+        self.client.post(reverse('terminationtypeadd'), {'name': 'Mechanical termination'})
+        socket = TerminationType.objects.get(name='Mechanical termination')
         self.post(end='wet', wetendtag='7900', terminationtype=socket.pk)
         self.assertEqual(self.latest().terminationtype, socket)
-        self.assertContains(self.client.get(reverse('wiredetail', args=[self.wire.pk])), 'Poured socket')
+        self.assertContains(self.client.get(reverse('wiredetail', args=[self.wire.pk])), 'Mechanical termination')
 
 
 class CutbackFormLayoutTests(TestCase):
@@ -1707,3 +1718,52 @@ class WireMoveMustChangeSomethingTests(TestCase):
         self.assertEqual(self.edit(first, winch=self.winch, location=self.shore).status_code, 302)
         # The same-day move entered later compares with the first.
         self.assertContains(self.edit(later, winch=self.winch, location=self.shore), 'already at CTD Winch, Shore')
+
+
+class CutbackTagRuleTests(CutbackSetup, TestCase):
+    """The cut end's new tag must shorten the wire, and a termination type
+    is required."""
+
+    def errors(self, response):
+        return response.context['form'].errors if response.context else {}
+
+    def test_wet_end_tag_must_be_between_the_ends(self):
+        for bad in ('8100', '5', '10'):
+            with self.subTest(bad):
+                response = self.post(end='wet', wetendtag=bad)
+                self.assertIn('wetendtag', self.errors(response))
+        self.assertContains(self.post(end='wet', wetendtag='8100'),
+                            'must be between 8000 m (the wet end tag before it) and 10 m (the dry end tag)')
+        self.assertContains(self.post(end='wet', wetendtag='10'), 'That is the dry end tag (10 m)')
+        self.assertEqual(self.C.objects.count(), 1)
+        self.assertEqual(self.post(end='wet', wetendtag='8000').status_code, 302)  # Retermination, no cut.
+        self.assertEqual(self.post(end='wet', wetendtag='7900', date='2026-12-02').status_code, 302)
+
+    def test_dry_end_tag_must_be_between_the_ends(self):
+        for bad in ('5', '8000', '9000'):
+            with self.subTest(bad):
+                self.assertIn('dryendtag', self.errors(self.post(end='dry', dryendtag=bad)))
+        self.assertEqual(self.post(end='dry', dryendtag='60').status_code, 302)
+
+    def test_feet_are_checked_after_converting(self):
+        # 26,300 ft = 8016 m: past the wet end.
+        self.assertContains(self.post(end='wet', wetendtag='26300', tag_units='ft'), 'In meters, this is 8016 m.')
+
+    def test_compared_with_the_cutback_before_it(self):
+        self.post(end='wet', wetendtag='7000', date='2026-12-10')
+        # Dated before the 7000 cut: compared with the 8000 one.
+        self.assertEqual(self.post(end='wet', wetendtag='7500', date='2026-12-05').status_code, 302)
+        # Dated after: 7500 would lengthen the wire again.
+        self.assertIn('wetendtag', self.errors(self.post(end='wet', wetendtag='7500', date='2026-12-11')))
+
+    def test_editing_checks_against_the_one_before(self):
+        self.post(end='wet', wetendtag='7900', date='2026-12-02')
+        second = self.latest()
+        url = reverse('cutbackreterminationedit', args=[second.pk])
+        self.assertIn('wetendtag', self.errors(self.post(url, end='wet', wetendtag='8500', date='2026-12-02')))
+        self.assertEqual(self.post(url, end='wet', wetendtag='7800', date='2026-12-02').status_code, 302)
+
+    def test_termination_type_is_required(self):
+        response = self.post(end='wet', wetendtag='7900', terminationtype='')
+        self.assertIn('terminationtype', self.errors(response))
+        self.assertEqual(self.C.objects.count(), 1)

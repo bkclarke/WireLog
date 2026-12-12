@@ -283,6 +283,8 @@ class AddCutbackReterminationForm(TensionMemberRecordForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields['terminationtype'].required = True
+        self.fields['terminationtype'].empty_label = 'Select a termination type'
         # Tags may be entered in feet and are stored in whole meters.
         for name in ('wetendtag', 'dryendtag'):
             self.fields[name] = forms.FloatField(
@@ -303,7 +305,34 @@ class AddCutbackReterminationForm(TensionMemberRecordForm):
         # The other end's tag isn't entered here: keep what the record has
         # (views.save_cutback fills it in).
         cleaned_data[other] = getattr(self.instance, other)
+        if value is not None:
+            self.check_cut(cleaned_data, end, cleaned_data[cut])
         return cleaned_data
+
+    def check_cut(self, cleaned_data, end, new_tag):
+        """A cut shortens the wire from the end that was cut: the new tag
+        lies between that end's previous tag (a retermination may cut
+        nothing) and the other end's tag (exclusive: no wire would be left).
+        Either direction of meter marks works."""
+        wire, when = cleaned_data.get('wire'), cleaned_data.get('date')
+        if wire is None:
+            return
+        probe = CutbackRetermination(wire=wire)
+        previous = CutbackRetermination.previous_for(wire, when, self.instance)
+        prev_wet, prev_dry = probe.tags_before(previous)
+        if end == CutbackRetermination.WET:
+            cut, field, was, other, other_name = 'wet', 'wetendtag', prev_wet, prev_dry, 'dry'
+        else:
+            cut, field, was, other, other_name = 'dry', 'dryendtag', prev_dry, prev_wet, 'wet'
+        if other is not None and new_tag == other:
+            self.add_error(field, f'That is the {other_name} end tag ({other} m): no wire would be left.')
+        elif was is not None and other is not None:
+            low, high = sorted((was, other))
+            if not low <= new_tag <= high:
+                self.add_error(field, (
+                    f'A {cut}-end cut shortens the wire from the {cut} end, so the new {cut} end tag '
+                    f'must be between {was} m (the {cut} end tag before it) and {other} m '
+                    f'(the {other_name} end tag). In meters, this is {new_tag} m.'))
 
 
 class TerminationTypeForm(ModelForm):

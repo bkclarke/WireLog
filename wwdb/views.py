@@ -1820,14 +1820,7 @@ def save_cutback(form):
         cutback = form.save(commit=False)
         wire = cutback.wire
         if cutback.end == CutbackRetermination.DRY:
-            before = CutbackRetermination.objects.none()
-            if wire:
-                before = wire.wire_cutback_retermination.exclude(pk=cutback.pk)
-                if cutback.date:
-                    before = before.filter(
-                        Q(date__lt=cutback.date)
-                        | Q(date=cutback.date, id__lt=cutback.pk or 0))
-            previous = before.order_by('date', 'id').last()
+            previous = CutbackRetermination.previous_for(wire, cutback.date, cutback)
             cutback.wetendtag = previous.wetendtag if previous else None
         elif cutback.dryendtag is None:
             cutback.submit_dry_end_tag()

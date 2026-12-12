@@ -50,7 +50,8 @@ static/js/show-when.js hides the other), with one Units choice.
 <div class="form-group mb-3">
     {{ form.terminationtype.label_tag }}
     {{ form.terminationtype }}
-    <small class="form-text text-muted">Optional. The choices are under <a href="{% url 'terminationtypelist' %}">Setup › Termination types</a>.</small>
+    {% if form.terminationtype.errors %}<div class="text-danger small">{{ form.terminationtype.errors }}</div>{% endif %}
+    <small class="form-text text-muted">The choices are under <a href="{% url 'terminationtypelist' %}">Setup › Termination types</a>.</small>
 </div>
 
 <div class="form-check mb-3">

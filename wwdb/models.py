@@ -546,6 +546,31 @@ class CutbackRetermination(models.Model):
             return None
         return self.wire.dryendtag
 
+    @staticmethod
+    def previous_for(wire, when, cutback=None):
+        """The wire's cutback before one dated `when`: its latest other
+        cutback on or before that date. Cutbacks on the same day count in
+        the order entered: all of them come before a new one, only those
+        entered earlier before an existing one (`cutback`, being edited)."""
+        if wire is None:
+            return None
+        before = wire.wire_cutback_retermination.all()
+        pk = cutback.pk if cutback is not None else None
+        if pk:
+            before = before.exclude(pk=pk)
+        if when is not None:
+            same_day = Q(date=when, id__lt=pk) if pk else Q(date=when)
+            before = before.filter(Q(date__lt=when) | same_day)
+        return before.order_by('date', 'id').last()
+
+    def tags_before(self, previous):
+        """(wet, dry) tags in effect before this cutback, from `previous`;
+        its dry end tag falls back to the wire's."""
+        if previous is None:
+            return None, self.wire_dry_end_tag
+        dry = previous.dryendtag if previous.dryendtag is not None else self.wire_dry_end_tag
+        return previous.wetendtag, dry
+
     @property
     def length(self):
         return self._length_from_tags()
