@@ -1039,4 +1039,4 @@ class CutbackListTests(TestCase):
         self.client.force_login(User.objects.create_user('operator', password='x'))
         response = self.client.get(reverse('cutbackreterminationlist'))
         headers = re.findall(r'<th[^>]*>([^<]+)</th>', response.content.decode())
-        self.assertEqual(headers, ['Date', 'Wire', 'End', 'Length after cutback (m)', 'Notes', 'Actions'])
+        self.assertEqual(headers, ['Date', 'Wire', 'Cut end', 'Length after cutback (m)', 'Notes', 'Actions'])
