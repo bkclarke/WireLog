@@ -1488,3 +1488,8 @@ class SetupSectionTests(TestCase):
                 self.assertEqual([s['key'] for s in sections if s['active']], ['setup'])
                 equipment = next(s for s in sections if s['key'] == 'equipment')
                 self.assertNotIn(reverse(name), [tab['url'] for tab in equipment['tabs']])
+
+    def test_wire_moves_are_under_maintenance(self):
+        self.client.force_login(User.objects.create_superuser('admin2', password='x'))
+        sections = self.client.get(reverse('wirelocationlist')).context['sections']
+        self.assertEqual([s['key'] for s in sections if s['active']], ['maintenance'])

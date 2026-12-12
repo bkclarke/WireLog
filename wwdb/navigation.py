@@ -24,13 +24,13 @@ SECTIONS = [
     ('equipment', 'Equipment', False, [
         ('winchlist', 'Winches'),
         ('wirelist', 'Tension members'),
-        ('wirelocationlist', 'Wire moves'),
     ]),
     ('maintenance', 'Maintenance', False, [
         ('cutbackreterminationlist', 'Cutbacks/reterminations'),
         ('calibrationlist', 'Calibrations'),
         ('breaktestlist', 'Break tests'),
         ('lubricationlist', 'Lubrications'),
+        ('wirelocationlist', 'Wire moves'),
     ]),
     ('reports', 'Reports', False, [
         ('safeworkingtensions', 'Safe working tensions'),
