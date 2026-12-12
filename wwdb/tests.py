@@ -2511,7 +2511,9 @@ class PlotsPageTests(TestCase):
     def test_view_plot_shows_the_cast(self):
         cast = Cast.objects.create(winch=self.winch, startdate=datetime(2026, 12, 1, 10, 0, 5),
                                    enddate=datetime(2026, 12, 1, 11, 30))
-        html = self.client.get(reverse('castreport')).content.decode()
+        # The link is on the cast's page (#17).
+        with patch('wwdb.views.get_chart_data', return_value=[]):
+            html = self.client.get(reverse('castdetail', args=[cast.pk])).content.decode()
         link = re.search(r'href="(/wwdb/reports/charts/\?[^"]+)"', html).group(1).replace('&amp;', '&')
         with patch('wwdb.views.get_chart_data', return_value=[]) as fetch:
             response = self.client.get(link)
@@ -3033,3 +3035,80 @@ class ReportsModuleTests(TestCase):
         self.assertEqual((posting.winch, posting.wire, posting.length, posting.swt), ('Winch 1', 'NSF-1', 8000, 2000))
         pdf = self.client.get(reverse('safeworkingtensions_file'))
         self.assertTrue(pdf.content.startswith(b'%PDF'))
+
+
+class CastPagesTests(TestCase):
+    """The Casts list and each cast's page (#17)."""
+
+    def setUp(self):
+        from .models import FactorOfSafety, Calibration
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.winch = Winch.objects.create(name='Winch 1')
+        self.wire = Wire.objects.create(nsfid='NSF-1', factorofsafety=FactorOfSafety.objects.create(factorofsafety=5.0))
+        Breaktest.objects.create(wire=self.wire, date=date(2026, 1, 1), testedbreakingload=10000)
+        Calibration.objects.create(winch=self.winch, date=date(2026, 6, 1), alarmsetpoint=1800)
+        self.cast = Cast.objects.create(
+            winch=self.winch, wire=self.wire, startdate=datetime(2026, 12, 1, 10), enddate=datetime(2026, 12, 1, 11),
+            maxtension=2500, maxpayout=3000, safeworkingtension=2000, factorofsafety=5.0,
+            timemaxtension=datetime(2026, 12, 1, 10, 30), payoutmaxtension=2900, duration=60)
+        self.points = [(datetime(2026, 12, 1, 10, m), {'max_tension': 1000.0 + m, 'min_tension': 1000.0,
+                        'max_payout': 10.0 * m, 'speed': 1.0, 'count': 60}) for m in range(60)]
+
+    def test_cast_figures(self):
+        self.assertEqual(self.cast.percent_of_swt, 125)
+        self.assertEqual(self.cast.breaking_load, 10000)
+        self.assertEqual(self.cast.min_factor_of_safety, 4.0)
+
+    def test_cast_page(self):
+        with patch('wwdb.views.get_chart_data', return_value=self.points) as fetch:
+            response = self.client.get(reverse('castdetail', args=[self.cast.pk]))
+        self.assertEqual(fetch.call_args.args[:3], (self.cast.startdate, self.cast.enddate, self.winch.pk))
+        data = response.context['chart_data']
+        self.assertEqual((data['swt'], data['alarm']), (2000, 1800))
+        self.assertEqual(data['peak'], {'date': '2026-12-01 10:30:00', 'value': 2500})
+        self.assertEqual(len(data['tension']), 60)
+        self.assertEqual(response.context['chart']['samples'], 3600)
+        self.assertEqual(response.context['chart']['rate'], '1.0 per second')
+        self.assertContains(response, '125% of safe working tension')
+        self.assertContains(response, 'Recalculate from logged data')
+
+    def test_old_end_page_redirects(self):
+        self.assertRedirects(self.client.get(f'/wwdb/casts/{self.cast.pk}/castenddetail/'),
+                             reverse('castdetail', args=[self.cast.pk]), fetch_redirect_response=False)
+
+    def test_recalculate_shows_then_saves(self):
+        def fake_endcastcal(cast):
+            cast.maxtension = 2600
+            return True
+        url = reverse('castrecalculate', args=[self.cast.pk])
+        with patch.object(Cast, 'endcastcal', fake_endcastcal):
+            page = self.client.get(url)
+            self.cast.refresh_from_db()
+            self.assertEqual(self.cast.maxtension, 2500)  # Shown, not saved.
+            row = next(r for r in page.context['rows'] if r['label'] == 'Max tension (lbs)')
+            self.assertEqual((row['old'], row['new'], row['changed']), (2500, 2600, True))
+            self.client.post(url)
+        self.cast.refresh_from_db()
+        self.assertEqual(self.cast.maxtension, 2600)
+
+    def test_recalculate_without_logged_data_saves_nothing(self):
+        url = reverse('castrecalculate', args=[self.cast.pk])
+        with patch.object(Cast, 'endcastcal', lambda cast: False):
+            self.assertContains(self.client.get(url), "Couldn't read the logged data")
+            self.assertEqual(self.client.post(url).status_code, 200)
+
+    def test_recalculate_is_admin_only(self):
+        self.client.force_login(User.objects.create_user('user', password='x'))
+        self.assertNotEqual(self.client.get(reverse('castrecalculate', args=[self.cast.pk])).status_code, 200)
+
+    def test_list_columns_and_open_cast_banner(self):
+        open_cast = Cast.objects.create(winch=self.winch, startdate=datetime.now() - timedelta(minutes=20))
+        with patch('wwdb.views.cast_peak', return_value=(1750.0, None)):
+            response = self.client.get(reverse('castreport'))
+        html = response.content.decode()
+        self.assertIn('Cast in progress', html)
+        self.assertIn('max tension so far <strong>1750 lbs</strong>', html)
+        self.assertIn(reverse('castend', args=[open_cast.pk]), html)
+        self.assertEqual(len(re.findall(r'<th[ >]', html)), 10)
+        self.assertIn('125%', html)
+        self.assertIn('class="form-control"', html)

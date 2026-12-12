@@ -64,15 +64,8 @@
 {{ overlays|json_script:"chart-overlays" }}
 
 <style>
-    .date-filter-form { display: flex; align-items: flex-end; gap: 20px; flex-wrap: wrap; }
-    .date-filter-group { display: flex; flex-direction: column; gap: 5px; }
-    .date-filter-group label { font-weight: 600; margin-bottom: 0; }
     .date-filter-group .form-control { width: 250px; }
     .chart-controls { display: flex; align-items: center; gap: 12px; }
-    @media (max-width: 700px) {
-        .date-filter-form { flex-direction: column; align-items: stretch; gap: 12px; }
-        .date-filter-group .form-control { width: 100%; }
-    }
 </style>
 
 <script>

@@ -11,6 +11,7 @@ urlpatterns = [
 
     #URLS related to cast reporting
     path('casts/<int:pk>/', views.castdetail, name='castdetail'),
+    path('casts/<int:pk>/recalculate/', views.castrecalculate, name='castrecalculate'),
     path('casts/<id>/castenddetail/', views.castenddetail, name='castenddetail'),
     path('casts/', views.caststart, name='caststart'),
     path('casts/manualenter/', views.castmanualenter, name='castmanualenter'),

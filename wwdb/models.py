@@ -323,6 +323,36 @@ class Cast(models.Model):
         return formatdate
 
     @property
+    def percent_of_swt(self):
+        """The max tension as a whole percentage of the safe working
+        tension stored with the cast, or None."""
+        if self.maxtension is None or not self.safeworkingtension:
+            return None
+        return round(100 * self.maxtension / self.safeworkingtension)
+
+    @property
+    def breaking_load(self):
+        """The tension member's breaking load when the cast started: from
+        the break test in effect then (Wire.break_test_on)."""
+        if self.wire is None:
+            return None
+        test = self.wire.break_test_on(self.startdate.date()) if self.startdate else self.wire.active_break_test
+        return self.wire._breaking_load(test.testedbreakingload if test else None)
+
+    @property
+    def min_factor_of_safety(self):
+        """The breaking load over the max tension: the lowest factor of
+        safety the tension member was worked at during the cast."""
+        load = self.breaking_load
+        if not load or not self.maxtension:
+            return None
+        return round(load / self.maxtension, 2)
+
+    @property
+    def is_open(self):
+        return self.startdate is not None and self.enddate is None
+
+    @property
     def wire_in(self):
         if self.wirelength and self.payoutmaxtension:
             wirein=self.wirelength-self.payoutmaxtension
@@ -364,6 +394,9 @@ class Cast(models.Model):
         return CutbackRetermination(wire=self.wire).tags_before(previous)
 
     def endcastcal(self):
+        """Work out the max tension, payout and the rest from the logged
+        data between the cast's start and end. Returns whether the logged
+        data could be read (False leaves those figures as they were)."""
         logging.debug("endcastcal() called for cast %s", self.pk)
 
         # Stored whether or not the logged data can be read.
@@ -476,6 +509,7 @@ class Cast(models.Model):
                 self.metermaxtension = None
 
             conn.close()
+            return True
 
         except Exception as e:
             logging.error(
@@ -484,7 +518,8 @@ class Cast(models.Model):
                 exc_info=True
             )
 
-            return
+            # The logged data couldn't be read; the figures are unchanged.
+            return False
 
     def startcast_get_datetime(self):
         if self.startdate is None:

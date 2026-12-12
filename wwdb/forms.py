@@ -732,12 +732,20 @@ class WireRopeDataForm(ModelForm):
 
 
 class CastFilterForm(forms.Form):
-    winch = forms.ModelChoiceField(queryset=Winch.objects.all(), empty_label='All winches', required=False)
-    deploymenttype = forms.ModelChoiceField(queryset=DeploymentType.objects.all(), empty_label='All deployments', required=False)
-    operator = forms.ModelChoiceField(queryset=WinchOperator.objects.all(), empty_label='All operators', required=False)
-    wire = forms.ModelChoiceField(queryset=Wire.objects.all(), empty_label='All tension members', required=False, label='Tension member')
-    startdate = forms.DateTimeField(required=False, widget=forms.DateInput(attrs={'type': 'date'}))
-    enddate = forms.DateTimeField(required=False, widget=forms.DateInput(attrs={'type': 'date'}))
+    """The Casts page's filter bar. The end date includes the whole day."""
+    winch = forms.ModelChoiceField(queryset=Winch.objects.all(), empty_label='All winches', required=False,
+                                   widget=forms.Select(attrs={'class': 'form-control'}))
+    wire = forms.ModelChoiceField(queryset=Wire.objects.all(), empty_label='All tension members', required=False,
+                                  label='Tension member', widget=forms.Select(attrs={'class': 'form-control'}))
+    deploymenttype = forms.ModelChoiceField(queryset=DeploymentType.objects.all(), empty_label='All deployments',
+                                            required=False, label='Deployment',
+                                            widget=forms.Select(attrs={'class': 'form-control'}))
+    operator = forms.ModelChoiceField(queryset=WinchOperator.objects.all(), empty_label='All operators', required=False,
+                                      widget=forms.Select(attrs={'class': 'form-control'}))
+    startdate = forms.DateTimeField(required=False, label='From',
+                                    widget=forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}))
+    enddate = forms.DateTimeField(required=False, label='Through',
+                                  widget=forms.DateInput(attrs={'type': 'date', 'class': 'form-control'}))
 
 
     def __init__(self, *args, **kwargs):

@@ -548,7 +548,7 @@ def castend(request, id):
         cast.get_active_safeworkingtension()
         cast.get_active_factorofsafety()
         cast.save()
-        return redirect('castenddetail', cast.pk)
+        return redirect('castdetail', pk=cast.pk)
     return render(request, "wwdb/casts/castend.html", {'form': form, 'cast': cast})
 
 
@@ -572,7 +572,7 @@ def castmanualenter(request):
     form = ManualCastForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         cast = form.save()
-        return redirect('castenddetail', cast.pk)
+        return redirect('castdetail', pk=cast.pk)
     return render(request, "wwdb/casts/castmanualenter.html", {'form': form})
 
 
@@ -586,10 +586,129 @@ def castmanualedit(request, id):
     return render(request, "wwdb/casts/castmanualedit.html", {"form": form, "cast": cast})
 
 
+# Points drawn on a cast's chart.
+CAST_CHART_POINTS = 1500
+
+
+def cast_alarm_setpoint(cast):
+    """The alarm setpoint of the winch's latest calibration on or before
+    the cast's start (or its latest, for a cast without one), or None."""
+    if cast.winch is None:
+        return None
+    calibrations = Calibration.objects.filter(winch=cast.winch, alarmsetpoint__isnull=False)
+    if cast.startdate:
+        calibrations = calibrations.filter(Q(date__lte=cast.startdate.date()) | Q(date__isnull=True))
+    latest = calibrations.order_by('date', 'id').last()
+    return latest.alarmsetpoint if latest else None
+
+
+def logging_rate(samples, seconds):
+    """How often readings were stored, in words: '1.0 per second' or
+    'every 5 s'."""
+    if not samples or not seconds:
+        return None
+    per_second = samples / seconds
+    if per_second >= 0.95:
+        return f'{per_second:.1f} per second'
+    return f'every {seconds / samples:.0f} s'
+
+
+def cast_chart(cast):
+    """The cast's readings from start to end (now, while it is open) for
+    its chart, with the sample count and logging rate, or an error."""
+    result = {'series': chart_series([]), 'samples': None, 'rate': None, 'error': None}
+    if cast.startdate is None or cast.winch is None:
+        result['error'] = 'This cast has no start time or winch, so there is no logged data to show.'
+        return result
+    end = cast.enddate or datetime.now()
+    if end <= cast.startdate:
+        result['error'] = "The cast's end isn't after its start."
+        return result
+    points = get_chart_data(cast.startdate, end, cast.winch.id, max_points=CAST_CHART_POINTS)
+    if points == 'timeout':
+        result['error'] = 'The logged data took too long to load.'
+    elif points is None:
+        result['error'] = "Can't reach the winch database, so there is no logged data to show."
+    else:
+        result['series'] = chart_series(points)
+        result['samples'] = sum(values['count'] for _, values in points)
+        result['rate'] = logging_rate(result['samples'], (end - cast.startdate).total_seconds())
+        if not points:
+            result['error'] = 'No readings were logged for this winch during the cast.'
+    return result
+
+
 def castdetail(request, pk):
-    context ={}
-    context["cast"] = get_object_or_404(Cast, pk=pk)
-    return render(request, "wwdb/casts/castdetail.html", context)
+    """A cast's page: its chart from start to end, its figures, and
+    (for admins) edit and recalculate."""
+    cast = get_object_or_404(
+        Cast.objects.select_related('winch', 'wire', 'deploymenttype', 'startoperator', 'endoperator'), pk=pk)
+    chart = cast_chart(cast)
+    alarm = cast_alarm_setpoint(cast)
+    peak = None
+    if cast.timemaxtension and cast.maxtension is not None:
+        peak = {'date': cast.timemaxtension.strftime('%Y-%m-%d %H:%M:%S'), 'value': cast.maxtension}
+    return render(request, "wwdb/casts/castdetail.html", {
+        'cast': cast,
+        'chart': chart,
+        'chart_data': {
+            'tension': chart['series']['tension'], 'payout': chart['series']['payout'],
+            'swt': cast.safeworkingtension, 'alarm': alarm, 'peak': peak,
+            'start': cast.startdate.strftime('%Y-%m-%d %H:%M:%S') if cast.startdate else None,
+            'end': (cast.enddate or datetime.now()).strftime('%Y-%m-%d %H:%M:%S'),
+        },
+        'alarm': alarm,
+    })
+
+
+# What Recalculate from logged data works out again: (field, label).
+RECALCULATED_FIELDS = [
+    ('wire', 'Tension member'),
+    ('maxtension', 'Max tension (lbs)'),
+    ('timemaxtension', 'Time of max tension'),
+    ('maxpayout', 'Max payout (m)'),
+    ('payoutmaxtension', 'Payout at max tension (m)'),
+    ('metermaxtension', 'Meter mark at max tension'),
+    ('wetendtag', 'Wet end tag'),
+    ('dryendtag', 'Dry end tag'),
+    ('wirelength', 'Wire length (m)'),
+    ('factorofsafety', 'Factor of safety'),
+    ('safeworkingtension', 'Safe working tension (lbs)'),
+    ('duration', 'Duration (min)'),
+]
+
+
+def recalculated(cast):
+    """(the cast with its figures worked out again from the logged data,
+    whether the logged data could be read). Nothing is saved."""
+    fresh = Cast.objects.get(pk=cast.pk)
+    fresh.get_active_wire()
+    read = fresh.endcastcal()
+    fresh.get_cast_duration()
+    fresh.get_active_length()
+    fresh.get_active_safeworkingtension()
+    fresh.get_active_factorofsafety()
+    return fresh, read
+
+
+@admin_required
+def castrecalculate(request, pk):
+    """Recalculate a cast from the logged data: shows the old and new
+    figures, and saves the new ones when confirmed."""
+    cast = get_object_or_404(Cast, pk=pk)
+    fresh, read = recalculated(cast)
+    if request.method == 'POST' and read:
+        fresh.save()
+        messages.success(request, 'The cast was recalculated from the logged data.')
+        return redirect('castdetail', pk=cast.pk)
+    rows = []
+    for name, label in RECALCULATED_FIELDS:
+        old, new = getattr(cast, name), getattr(fresh, name)
+        rows.append({'label': label, 'old': old, 'new': new, 'changed': old != new})
+    return render(request, 'wwdb/casts/castrecalculate.html', {
+        'cast': cast, 'rows': rows, 'read': read,
+        'changed': any(row['changed'] for row in rows),
+    })
 
 class CastDelete(AdminRequiredMixin, DeleteView):
     model = Cast
@@ -597,9 +716,8 @@ class CastDelete(AdminRequiredMixin, DeleteView):
     success_url= reverse_lazy('castreport')
 
 def castenddetail(request, id):
-    context ={}
-    context["cast"] = Cast.objects.get(id = id)
-    return render(request, "wwdb/casts/castenddetail.html", context)
+    """The old page shown after End cast: now the cast's own page."""
+    return redirect('castdetail', pk=id)
 
 """
 PRECRUISE CONFIGURATION
@@ -625,9 +743,15 @@ def castreport(request):
     """Casts: the filtered table, with UNOLS report and table downloads
     for the same filters (reports.filter_casts)."""
     form, casts = reports.filter_casts(request.GET)
+    open_casts = list(Cast.objects.filter(startdate__isnull=False, enddate__isnull=True)
+                      .select_related('winch', 'deploymenttype').order_by('startdate'))
+    for cast in open_casts:
+        cast.peak_so_far = cast_peak(cast.winch, cast.startdate, datetime.now())[0] if cast.winch else None
     return render(request, 'wwdb/reports/castreport.html', {
         'casts': casts,
         'form': form,
+        'open_casts': open_casts,
+        'filtered': any(request.GET.get(name) for name in form.fields),
         'filter_query': request.GET.urlencode(),
     })
 

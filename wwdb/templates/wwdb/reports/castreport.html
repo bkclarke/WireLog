@@ -1,103 +1,78 @@
-<!doctype html>
 {% extends "wwdb/base.html" %}
+{% comment %}
+Casts (views.castreport): open casts at the top, the filter bar, and a
+table of the casts it chooses (reports.filter_casts). Each cast's figures
+are on its own page (views.castdetail); the downloads have every column.
+{% endcomment %}
 {% load static %}
 {% block content %}
 
-
-<style>
-    .js-hide {
-        visibility: hidden;
-        height: 0;
-    }
-</style>
-<style>
-    #cast-table-container {
-        opacity: 0;
-        transition: opacity .15s;
-    }
-</style>
 {% for message in messages %}
 <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %}" role="alert">{{ message }}</div>
 {% endfor %}
+
+{% for cast in open_casts %}
+<div class="alert alert-warning d-flex flex-wrap align-items-center" role="alert" style="gap: 12px">
+    <span class="mr-auto">
+        <strong>Cast in progress</strong> on {{ cast.winch|default:"no winch" }}
+        since {{ cast.startdate|date:"Y-m-d H:i" }}{% if cast.deploymenttype %} · {{ cast.deploymenttype }}{% endif %}
+        · max tension so far <strong>{% if cast.peak_so_far is not None %}{{ cast.peak_so_far|floatformat:0 }} lbs{% else %}–{% endif %}</strong>
+    </span>
+    <a class="btn btn-outline-secondary btn-sm" href="{% url 'castdetail' cast.pk %}">View</a>
+    <a class="btn btn-danger btn-sm" href="{% url 'castend' cast.pk %}">End cast</a>
+</div>
+{% endfor %}
+
 <div class="table-actions">
 {% url 'caststartend' as add_url %}
 {% include "wwdb/includes/add_button.html" with label="Add past cast" title="Add past cast (calculates max payout and tension)" %}
-<img src="{% static 'img/info_icon.png' %}" alt="Example Image" data-toggle="tooltip" data-placement="left" title="Use to retroactively enter a cast and calculate payout and tension from the database">
+<img src="{% static 'img/info_icon.png' %}" alt="" data-toggle="tooltip" data-placement="left" title="Use to retroactively enter a cast and calculate payout and tension from the database">
 {% url 'castmanualenter' as add_url %}
 {% include "wwdb/includes/add_button.html" with label="Add cast without calculation" title="Add cast without calculation (enter payout and tension yourself)" follow_redirect=True %}
-<img src="{% static 'img/info_icon.png' %}" alt="Example Image" data-toggle="tooltip" data-placement="left" title="Use only if payout and tension need to be manually entered">
+<img src="{% static 'img/info_icon.png' %}" alt="" data-toggle="tooltip" data-placement="left" title="Use only if payout and tension need to be manually entered">
 </div>
-<form method="get">
-    {{ form.winch }}
-    {{ form.wire }}
-    {{ form.deploymenttype }}
-    {{ form.operator }}
-    {{ form.startdate }}
-    {{ form.enddate }}
-    <br>
-    <br>
-    <button type="submit">Filter</button>
-    <br>
-    <br>
-</form>
-<div id="cast-table-container"
-    data-superuser="{{ user.is_superuser|yesno:'true,false' }}">
 
-    <table id="table" class="display nowrap">
+<form method="get" class="date-filter-form compact mt-3 mb-3">
+    {% for field in form %}
+    <div class="date-filter-group">
+        <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+        {{ field }}
+    </div>
+    {% endfor %}
+    <div class="d-flex" style="gap: 8px">
+        <button type="submit" class="btn btn-primary">Apply</button>
+        {% if filtered %}<a class="btn btn-outline-secondary" href="{% url 'castreport' %}">Clear</a>{% endif %}
+    </div>
+</form>
+
+<div id="cast-table-container" data-superuser="{{ user.is_superuser|yesno:'true,false' }}">
+    <table id="table" class="display nowrap compact cast-table" style="width:100%">
         <thead>
             <tr>
-                <th>View Plot</th>
-                <th>Start time</th>
-                <th>Duration (min)</th>
+                <th>Start</th>
+                <th title="Duration in minutes">Min</th>
                 <th>Winch</th>
                 <th>Tension member</th>
-                <th>Deployment type</th>
-                <th>Start operator</th>
-                <th>End operator</th>
-                <th>Max tension</th>
-                <th>Max payout</th>
-                <th>Wire out at max tension<img src="{% static 'img/info_icon.png' %}" alt="Example Image" data-toggle="tooltip" data-placement="left" title="Payout at which max tension occured."></th>
-                <th>Meter mark at max tension<img src="{% static 'img/info_icon.png' %}" alt="Example Image" data-toggle="tooltip" data-placement="left" title="Marks where along the wire the max tension occured"></th>
-                <th>Time of max tension<img src="{% static 'img/info_icon.png' %}" alt="Example Image" data-toggle="tooltip" data-placement="left" title="Time at which the max tension occured"></th>
-                <th>Wet end<img src="{% static 'img/info_icon.png' %}" alt="Example Image" data-toggle="tooltip" data-placement="left" title="Value of meter mark at the wet end"></th>
-                <th>Dry end<img src="{% static 'img/info_icon.png' %}" alt="Example Image" data-toggle="tooltip" data-placement="left" title="Value of meter mark at the dry end"></th>
-                <th>Wire rinse</th>
-                <th>Winch manufacturer</th>
-                <th>Wire type</th>
-                <th>Wire length (m)</th>
-                <th>factor of Safety</th>
-                <th>Safe working tension (lbs)</th>
-                <th>Wire in at max tension</th>
+                <th>Deployment</th>
+                <th title="Max tension in lbs">Max tension</th>
+                <th title="Max tension as a percentage of the safe working tension">% of SWT</th>
+                <th title="Max payout in metres">Max payout</th>
+                <th>Review</th>
                 <th class="actions-col all" data-orderable="false">Actions</th>
             </tr>
         </thead>
         <tbody>
             {% for cast in casts %}
-            <tr class="{% if cast.flagforreview or not cast.maxtension or not cast.maxpayout %}table-danger{% endif %}">
-                <td>
-                    <a href="{% url 'charts' %}?start_date={{ cast.format_startdate_url|default_if_none:'' }}&end_date={{ cast.format_enddate_url|default_if_none:'' }}&winch={{ cast.winch.id|default_if_none:'' }}" class="btn btn-info btn-sm">View Plot</a>
-                </td>
-                <td>{{cast.format_startdate_csv}}</td>
-                <td>{{cast.duration}}</td>
-                <td>{{cast.winch}}</td>
-                <td>{{cast.wire}}</td>
-                <td>{{cast.deploymenttype}}</td>
-                <td>{{cast.startoperator}}</td>
-                <td>{{cast.endoperator}}</td>
-                <td>{{cast.maxtension}}</td>
-                <td>{{cast.maxpayout}}</td>
-                <td>{{cast.payoutmaxtension}}</td>
-                <td>{{cast.metermaxtension}}</td>
-                <td>{{cast.format_timemaxtension}}</td>
-                <td>{{cast.wetendtag}}</td>
-                <td>{{cast.dryendtag}}</td>
-                <td>{{cast.wirerinse}}</td>
-                <td>{{cast.winch.manufacturer}}</td>
-                <td>{{cast.wire.wirerope.name}}</td>
-                <td>{{cast.wirelength}}</td>
-                <td>{{cast.factorofsafety}}</td>
-                <td>{{cast.safeworkingtension}}</td>
-                <td>{{cast.wire_in}}</td>
+            <tr class="{% if cast.flagforreview %}table-danger{% elif not cast.is_open and cast.maxtension is None or not cast.is_open and cast.maxpayout is None %}table-warning{% endif %}">
+                <td data-order="{{ cast.startdate|date:'Y-m-d H:i:s' }}"><a href="{% url 'castdetail' cast.pk %}">{{ cast.startdate|date:"Y-m-d H:i:s"|default:"No start time" }}</a></td>
+                <td>{{ cast.duration|default_if_none:"" }}</td>
+                <td>{{ cast.winch|default_if_none:"" }}</td>
+                <td>{{ cast.wire|default_if_none:"" }}</td>
+                <td>{{ cast.deploymenttype|default_if_none:"" }}</td>
+                <td>{{ cast.maxtension|default_if_none:"" }}</td>
+                <td data-order="{{ cast.percent_of_swt|default_if_none:'-1' }}">{% if cast.percent_of_swt is not None %}<span class="{% if cast.percent_of_swt > 100 %}text-danger font-weight-bold{% endif %}">{{ cast.percent_of_swt }}%</span>{% endif %}</td>
+                <td>{{ cast.maxpayout|default_if_none:"" }}</td>
+                <td>{% if cast.is_open %}<span class="badge badge-warning">In progress</span> {% endif %}{% if cast.flagforreview %}<span class="badge badge-danger">Flagged</span>{% elif not cast.is_open and cast.maxtension is None or not cast.is_open and cast.maxpayout is None %}<span class="badge badge-secondary" title="No max tension or payout">Missing data</span>{% endif %}</td>
                 <td class="actions-col">
                     {% url 'castedit' cast.pk as edit_url %}
                     {% url 'castmanualedit' cast.pk as alt_edit_url %}
@@ -115,35 +90,14 @@
     <a class="btn btn-outline-secondary btn-sm" href="{% url 'unols_report_file' %}?{{ filter_query }}{% if filter_query %}&amp;{% endif %}format=csv">Download UNOLS report (CSV)</a>
     <a class="btn btn-outline-secondary btn-sm" href="{% url 'unols_report_file' %}?{{ filter_query }}{% if filter_query %}&amp;{% endif %}format=pdf">Download UNOLS report (PDF)</a>
     <a class="btn btn-outline-secondary btn-sm" href="{% url 'cast_table_file' %}?{{ filter_query }}">Download table (CSV)</a>
-    <p class="small text-muted mt-1">Downloads cover the casts the filters above choose, not the table's search box. A UNOLS report covers one tension member: choose it in the filters.</p>
+    <p class="small text-muted mt-1">Downloads cover the casts the filters above choose, not the table's Filter box, and have every column. A UNOLS report covers one tension member: choose it in the filters.</p>
 </div>
+
 <script>
-    $(document).ready(function () {
-        // Initialize tooltips (assuming you're using Bootstrap tooltips)
-        $('[data-toggle="tooltip"]').tooltip();
-    });
-    $(document).ready(function () {
-
-        const navbarHeight = $('.navbar').outerHeight() || 0;
-
-        const table = $('#table').DataTable({
-            responsive: true,
-            scrollX: true,
-            order: [[1, 'desc']],
-            fixedHeader: {
-                header: true,
-                headerOffset: navbarHeight
-            },            
-            initComplete: function () {
-                $('#cast-table-container').css('opacity', 1);
-            }
-        });
-
-        $(window).on('resize', function () {
-            const newNavbarHeight = $('.navbar').outerHeight() || 0;
-            table.fixedHeader.headerOffset(newNavbarHeight);
-        });
-
-    });
+$(function () {
+    $('[data-toggle="tooltip"]').tooltip();
+    window.initFixedHeaderTable('#table', { order: [[0, 'desc']] });
+});
 </script>
-    {% endblock content %}
+<style>.cast-table { font-size: .92rem; }</style>
+{% endblock content %}

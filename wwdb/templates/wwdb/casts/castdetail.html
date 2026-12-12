@@ -1,22 +1,117 @@
-<!--templates/castdetail.html-->
 {% extends "wwdb/base.html" %}
+{% comment %}
+A cast's page (views.castdetail): its chart from start to end, with the
+safe working tension and alarm setpoint and the peak marked, its figures,
+and edit and recalculate for admins.
+{% endcomment %}
+{% load static %}
+
+{% block extra_head %}
+<script type="text/javascript" src="{% static 'js/echarts.wirelog.min.js' %}"></script>
+{% endblock extra_head %}
 
 {% block content %}
-<div class="cast-entry">
-    <p>Tension member: {{cast.wire}}</p>
-    <p>Start operator: {{cast.startoperator}}</p>
-    <p>End operator: {{cast.endoperator}}</p>
-    <p>Start date: {{cast.startdate}}</p>
-    <p>End date: {{cast.enddate}}</p>
-    <p>Deployment type: {{cast.deploymenttype}}</p>
-    <p>Winch: {{cast.winch}}</p>
-    <p>Notes: {{cast.notes}}</p>
-    <p>Max tension: {{cast.maxtension}}</p>
-    <p>Max payout: {{cast.maxpayout}}</p>
+{% for message in messages %}
+<div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %}" role="alert">{{ message }}</div>
+{% endfor %}
+
+<div class="d-flex flex-wrap align-items-center mb-3" style="gap: 12px">
+    <h1 class="h3 mb-0">Cast {{ cast.startdate|date:"Y-m-d H:i"|default:"without a start time" }}</h1>
+    {% if cast.deploymenttype %}<span class="badge badge-secondary">{{ cast.deploymenttype }}</span>{% endif %}
+    {% if cast.flagforreview %}<span class="badge badge-danger">Flagged for review</span>{% endif %}
+    <div class="ml-auto d-flex flex-wrap" style="gap: 8px">
+        {% if cast.startdate %}
+        <a class="btn btn-outline-secondary btn-sm" href="{% url 'charts' %}?start_date={{ cast.format_startdate_url }}&amp;end_date={{ cast.format_enddate_url|default_if_none:'' }}&amp;winch={{ cast.winch.id|default_if_none:'' }}">Open in Winch plots</a>
+        {% endif %}
+        {% if user.is_superuser %}
+        <a class="btn btn-outline-primary btn-sm" href="{% url 'castedit' cast.pk %}">Edit</a>
+        {% if not cast.is_open %}<a class="btn btn-outline-primary btn-sm" href="{% url 'castrecalculate' cast.pk %}">Recalculate from logged data</a>{% endif %}
+        {% endif %}
+    </div>
 </div>
-{% if user.is_superuser %}
-<ul>
-    <a href="{% url 'castedit' cast.pk %}"> Edit Cast</a>
-</ul>
+
+{% if cast.is_open %}
+<div class="alert alert-warning d-flex flex-wrap align-items-center" role="alert" style="gap: 12px">
+    <span class="mr-auto"><strong>Cast in progress</strong> since {{ cast.startdate|date:"Y-m-d H:i:s" }}. The chart shows the readings up to now.</span>
+    <a class="btn btn-danger btn-sm" href="{% url 'castend' cast.pk %}">End cast</a>
+</div>
 {% endif %}
+
+{% if chart.error %}
+<div class="alert alert-secondary" role="status">{{ chart.error }}</div>
+{% endif %}
+<div id="cast-chart" style="width:100%; height:420px;"></div>
+{{ chart_data|json_script:"cast-chart-data" }}
+
+<div class="row mt-3">
+    <div class="col-lg-6">
+        <h2 class="h5">Tension</h2>
+        <table class="table table-sm">
+            <tr><th scope="row">Max tension</th><td>{% if cast.maxtension is not None %}{{ cast.maxtension }} lbs{% if cast.percent_of_swt is not None %} <span class="{% if cast.percent_of_swt > 100 %}text-danger font-weight-bold{% else %}text-muted{% endif %}">({{ cast.percent_of_swt }}% of safe working tension)</span>{% endif %}{% endif %}</td></tr>
+            <tr><th scope="row">Time of max tension</th><td>{{ cast.timemaxtension|date:"Y-m-d H:i:s" }}</td></tr>
+            <tr><th scope="row">Payout at max tension</th><td>{% if cast.payoutmaxtension is not None %}{{ cast.payoutmaxtension }} m{% endif %}</td></tr>
+            <tr><th scope="row">Meter mark at max tension</th><td>{{ cast.metermaxtension|default_if_none:"" }}</td></tr>
+            <tr><th scope="row">Lowest factor of safety</th><td>{{ cast.min_factor_of_safety|default_if_none:"" }}{% if cast.min_factor_of_safety and cast.factorofsafety %} <span class="text-muted">(breaking load {{ cast.breaking_load|floatformat:0 }} lbs over max tension; required {{ cast.factorofsafety }})</span>{% endif %}</td></tr>
+            <tr><th scope="row">Safe working tension</th><td>{% if cast.safeworkingtension %}{{ cast.safeworkingtension|floatformat:0 }} lbs{% endif %}</td></tr>
+            <tr><th scope="row">Alarm setpoint</th><td>{% if alarm %}{{ alarm }} lbs{% endif %}</td></tr>
+            <tr><th scope="row">Max payout</th><td>{% if cast.maxpayout is not None %}{{ cast.maxpayout }} m{% endif %}</td></tr>
+            <tr><th scope="row">Readings logged</th><td>{% if chart.samples is not None %}{{ chart.samples }}{% if chart.rate %} <span class="text-muted">({{ chart.rate }})</span>{% endif %}{% endif %}</td></tr>
+        </table>
+    </div>
+    <div class="col-lg-6">
+        <h2 class="h5">Cast</h2>
+        <table class="table table-sm">
+            <tr><th scope="row">Start</th><td>{{ cast.startdate|date:"Y-m-d H:i:s" }}{% if cast.startoperator %} <span class="text-muted">by {{ cast.startoperator }}</span>{% endif %}</td></tr>
+            <tr><th scope="row">End</th><td>{{ cast.enddate|date:"Y-m-d H:i:s" }}{% if cast.endoperator %} <span class="text-muted">by {{ cast.endoperator }}</span>{% endif %}</td></tr>
+            <tr><th scope="row">Duration</th><td>{% if cast.duration is not None %}{{ cast.duration }} min{% endif %}</td></tr>
+            <tr><th scope="row">Winch</th><td>{% if cast.winch %}<a href="{% url 'winchdetail' cast.winch.pk %}">{{ cast.winch }}</a>{% endif %}</td></tr>
+            <tr><th scope="row">Tension member</th><td>{% if cast.wire %}<a href="{% url 'wiredetail' cast.wire.pk %}">{{ cast.wire }}</a>{% endif %}</td></tr>
+            <tr><th scope="row">Wet and dry end tags</th><td>{{ cast.wetendtag|default_if_none:"–" }} / {{ cast.dryendtag|default_if_none:"–" }}</td></tr>
+            <tr><th scope="row">Wire length</th><td>{% if cast.wirelength is not None %}{{ cast.wirelength }} m{% endif %}</td></tr>
+            <tr><th scope="row">Wire rinse</th><td>{{ cast.wirerinse|yesno:"Yes,No,–" }}</td></tr>
+            <tr><th scope="row">Notes</th><td>{{ cast.notes|default_if_none:""|linebreaksbr }}</td></tr>
+        </table>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const data = JSON.parse(document.getElementById('cast-chart-data').textContent);
+    const toMs = function (t) { return Date.parse(t.replace(' ', 'T') + 'Z'); };
+    const pts = function (list) { return list.map(function (p) { return [toMs(p.date), p.value]; }); };
+    const lines = [];
+    if (data.swt) {
+        lines.push({ yAxis: data.swt, lineStyle: { color: '#dc3545', type: 'dashed' },
+                     label: { formatter: 'SWT ' + Math.round(data.swt), color: '#dc3545', position: 'insideEndTop' } });
+    }
+    if (data.alarm) {
+        lines.push({ yAxis: data.alarm, lineStyle: { color: '#e0a800', type: 'dashed' },
+                     label: { formatter: 'Alarm ' + data.alarm, color: '#b38600', position: 'insideStartTop' } });
+    }
+    const tension = { name: 'Tension', type: 'line', data: pts(data.tension), symbol: 'none', color: '#007bff',
+                      lineStyle: { width: 1.5 }, markLine: { symbol: 'none', silent: true, data: lines } };
+    if (data.peak) {
+        tension.markPoint = { symbol: 'pin', symbolSize: 42, itemStyle: { color: '#dc3545' },
+                              label: { formatter: function () { return Math.round(data.peak.value); }, fontSize: 9 },
+                              data: [{ name: 'Max tension', coord: [toMs(data.peak.date), data.peak.value] }] };
+    }
+    const chart = echarts.init(document.getElementById('cast-chart'));
+    chart.setOption({
+        useUTC: true, animation: false,
+        grid: { left: 70, right: 70, top: 40, bottom: 40 },
+        legend: { top: 5 },
+        tooltip: { trigger: 'axis' },
+        xAxis: { type: 'time', min: data.start ? toMs(data.start) : null, max: toMs(data.end) },
+        yAxis: [
+            { type: 'value', name: 'Tension (lbs)', nameGap: 12,
+              max: function (v) { return Math.ceil(Math.max(v.max, (data.swt || 0) * 1.05, (data.alarm || 0) * 1.05)); } },
+            { type: 'value', name: 'Payout (m)', splitLine: { show: false }, nameGap: 12 },
+        ],
+        series: [tension,
+                 { name: 'Payout', type: 'line', yAxisIndex: 1, data: pts(data.payout), symbol: 'none',
+                   color: '#28a745', lineStyle: { width: 1.5 } }],
+    });
+    window.addEventListener('resize', function () { chart.resize(); });
+});
+</script>
 {% endblock content %}
