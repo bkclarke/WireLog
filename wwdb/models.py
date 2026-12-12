@@ -911,7 +911,8 @@ class Wire(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)  
     wirerope = models.ForeignKey(WireRopeData, models.DO_NOTHING, db_column='WireRopeId', blank=True, null=True, verbose_name='Wire type')    
     manufacturerid = models.TextField(db_column='ManufacturerId', blank=True, null=True, verbose_name='Manufacturer id', validators=[validate_commas])  
-    nsfid = models.TextField(db_column='NsfId', blank=True, null=True, verbose_name='NSF id', validators=[validate_commas])  
+    nsfid = models.TextField(db_column='NsfId', blank=True, null=True, verbose_name='Tension member ID', validators=[validate_commas],
+                             help_text='The NSF Wire Pool ID for pool wires, or your own ID otherwise.')  
     dateacquired = models.DateField(db_column='DateAcquired', blank=True, null=True, verbose_name='Date acquired', validators=[MaxValueValidator(limit_value=date.today)])  
     notes = models.TextField(db_column='Notes', blank=True, null=True, verbose_name='notes', validators=[validate_commas])  
     status = models.BooleanField(db_column='Status', blank=True, null=True, verbose_name='Active status')

@@ -779,3 +779,12 @@ class WireMovesListTests(TestCase):
         for text in ('<td>2026-12-11</td>', '<td>NSF-1</td>', '<td>Winch 1</td>'):
             self.assertContains(response, text, html=False)
         self.assertNotContains(response, 'Spooled on')
+
+
+class TensionMemberIdLabelTests(TestCase):
+    def test_labelled_tension_member_id(self):
+        from .forms import WireAddForm, WireEditForm
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        for form in (WireAddForm(), WireEditForm()):
+            self.assertEqual(form.fields['nsfid'].label, 'Tension member ID')
+        self.assertNotContains(self.client.get(reverse('safeworkingtensions')), 'NSF-ID')
