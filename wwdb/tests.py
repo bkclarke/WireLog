@@ -824,3 +824,96 @@ class WetEndTagTests(TestCase):
     def test_cutback_dialog_fills_in_the_wire(self):
         form = self.client.get(self.cutback_url).context['form']
         self.assertEqual(form.initial['wire'], self.wire.pk)
+
+
+class CutbackEndTests(TestCase):
+    """Cutbacks at either end, and whether they reset the cast count."""
+
+    def setUp(self):
+        from .models import CutbackRetermination
+        self.C = CutbackRetermination
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.wire = Wire.objects.create(nsfid='NSF-1', dryendtag=10)
+        self.first = self.C.objects.create(wire=self.wire, date=date(2026, 11, 1), wetendtag=8000,
+                                           dryendtag=10, lengthaftercutback=7990)
+        self.add = reverse('cutbackreterminationadd')
+
+    def post(self, url=None, **fields):
+        data = {'date': '2026-12-01', 'wire': self.wire.pk, 'end': 'wet', 'wetendtag': '',
+                'wetendtag_units': 'm', 'dryendtag': '', 'dryendtag_units': 'm',
+                'resets_cast_count': 'on', 'notes': ''}
+        data.update(fields)
+        return self.client.post(url or self.add, data)
+
+    def latest(self):
+        return self.C.objects.order_by('-id').first()
+
+    def test_wet_end_cutback_keeps_the_dry_end_tag(self):
+        self.post(end='wet', wetendtag='7900')
+        cut = self.latest()
+        self.assertEqual((cut.end, cut.wetendtag, cut.dryendtag, cut.lengthaftercutback), ('wet', 7900, 10, 7890))
+        self.wire.refresh_from_db()
+        self.assertEqual(self.wire.active_length, 7890)
+
+    def test_dry_end_cutback_moves_the_dry_end_and_keeps_the_wet_end(self):
+        self.post(end='dry', dryendtag='60')
+        cut = self.latest()
+        self.assertEqual((cut.end, cut.wetendtag, cut.dryendtag, cut.lengthaftercutback), ('dry', 8000, 60, 7940))
+        self.wire.refresh_from_db()
+        self.assertEqual(self.wire.dryendtag, 60)
+        self.assertEqual(self.wire.active_wetendtag, 8000)
+        self.assertEqual(self.wire.active_length, 7940)
+
+    def test_a_dry_end_tag_of_zero_counts(self):
+        self.post(end='dry', dryendtag='0')
+        self.wire.refresh_from_db()
+        self.assertEqual(self.wire.dryendtag, 0)
+        self.assertEqual(self.latest().lengthaftercutback, 8000)
+        self.post(end='wet', wetendtag='7000', date='2026-12-02')
+        self.assertEqual((self.latest().dryendtag, self.latest().lengthaftercutback), (0, 7000))
+
+    def test_the_cut_end_needs_its_tag(self):
+        response = self.post(end='dry', dryendtag='', wetendtag='7000')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('dryendtag', response.context['form'].errors)
+        self.assertEqual(self.C.objects.count(), 1)
+
+    def test_feet_are_converted(self):
+        self.post(end='dry', dryendtag='100', dryendtag_units='ft')
+        self.wire.refresh_from_db()
+        self.assertEqual(self.wire.dryendtag, 30)  # 100 ft = 30.48 m
+
+    def test_unticked_reset_keeps_counting_from_the_earlier_cutback(self):
+        from datetime import datetime
+        Cast.objects.create(wire=self.wire, startdate=datetime(2026, 11, 15))
+        Cast.objects.create(wire=self.wire, startdate=datetime(2026, 12, 5))
+        self.post(end='dry', dryendtag='60', resets_cast_count='')  # Field left out = unticked.
+        self.assertFalse(self.latest().resets_cast_count)
+        response = self.client.get(reverse('wiredetail', args=[self.wire.pk]))
+        self.assertEqual(response.context['casts_since_cutback'], 2)
+        self.assertContains(response, 'counted from 2026-11-01')
+        self.post(end='wet', wetendtag='7900', date='2026-12-02')  # Resets by default.
+        response = self.client.get(reverse('wiredetail', args=[self.wire.pk]))
+        self.assertEqual(response.context['casts_since_cutback'], 1)
+
+    def test_editing_an_old_cutback_keeps_its_own_dry_end_tag(self):
+        self.post(end='dry', dryendtag='60')
+        self.post(reverse('cutbackreterminationedit', args=[self.first.pk]),
+                  date='2026-11-01', end='wet', wetendtag='8000', notes='checked')
+        self.first.refresh_from_db()
+        self.assertEqual((self.first.dryendtag, self.first.lengthaftercutback, self.first.notes), (10, 7990, 'checked'))
+
+    def test_an_older_dry_end_cutback_does_not_override_a_newer_one(self):
+        self.post(end='dry', dryendtag='60', date='2026-12-01')
+        self.post(end='dry', dryendtag='40', date='2026-11-15')  # Entered late, dated earlier.
+        self.wire.refresh_from_db()
+        self.assertEqual(self.wire.dryendtag, 60)
+
+    def test_termination_types(self):
+        from .models import TerminationType
+        self.assertEqual(self.client.get(reverse('terminationtypelist')).status_code, 200)
+        self.client.post(reverse('terminationtypeadd'), {'name': 'Poured socket'})
+        socket = TerminationType.objects.get(name='Poured socket')
+        self.post(end='wet', wetendtag='7900', terminationtype=socket.pk)
+        self.assertEqual(self.latest().terminationtype, socket)
+        self.assertContains(self.client.get(reverse('wiredetail', args=[self.wire.pk])), 'Poured socket')

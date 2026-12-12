@@ -284,12 +284,24 @@ class EditCruiseForm(ModelForm):
                     )}
 
 class AddCutbackReterminationForm(ModelForm):
+    """Adds and edits a cutback or retermination at either end of a wire.
+
+    Only the cut end's tag is entered: the wet end tag for a wet-end cutback,
+    the dry end tag for a dry-end one (views.save_cutback fills in the other).
+    """
     UNIT_CHOICES = [
         ('m', 'Meters'),
         ('ft', 'Feet'),
     ]
+    FEET_TO_METERS = 0.3048
 
     wetendtag_units = forms.ChoiceField(
+        choices=UNIT_CHOICES,
+        label="Units",
+        initial='m',
+        widget=forms.Select(attrs={"class": "form-control", "style": "max-width: 150px;"})
+    )
+    dryendtag_units = forms.ChoiceField(
         choices=UNIT_CHOICES,
         label="Units",
         initial='m',
@@ -312,10 +324,17 @@ class AddCutbackReterminationForm(ModelForm):
         fields = [
             'date',
             'wire',
+            'end',
             'wetendtag',
-            'wetendtag_units',
+            'dryendtag',
+            'terminationtype',
+            'resets_cast_count',
             'notes',
         ]
+        labels = {
+            'wetendtag': 'New wet end tag',
+            'dryendtag': 'New dry end tag',
+        }
 
         widgets = {
             "notes": forms.TextInput(
@@ -329,10 +348,20 @@ class AddCutbackReterminationForm(ModelForm):
                 options={"format": "YYYY-MM-DD"},
                 attrs={"class": "form-control", "style": "max-width: 100%;"}
             ),
+            'end': forms.RadioSelect(attrs={'class': 'form-check-input'}),
+            'resets_cast_count': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
             'wetendtag': forms.NumberInput(
                 attrs={
                     "class": "form-control",
                     "placeholder": "Enter wet-end tag",
+                    "step": "any",
+                    "style": "max-width: 100%;",
+                }
+            ),
+            'dryendtag': forms.NumberInput(
+                attrs={
+                    "class": "form-control",
+                    "placeholder": "Enter dry-end tag",
                     "step": "any",
                     "style": "max-width: 100%;",
                 }
@@ -342,6 +371,9 @@ class AddCutbackReterminationForm(ModelForm):
                     "class": "form-control",
                     "style": "max-width: 100%;",
                 }
+            ),
+            'terminationtype': forms.Select(
+                attrs={"class": "form-control", "style": "max-width: 100%;"}
             ),
         }
 
@@ -357,19 +389,37 @@ class AddCutbackReterminationForm(ModelForm):
                 choice_label = f"{wire}"
             choices.append((wire.id, choice_label))
         self.fields['wire'].widget.choices = choices
-
-        self.fields['wetendtag'].required = True
+        # Tags may be entered in feet and are stored in whole meters.
+        for name in ('wetendtag', 'dryendtag'):
+            self.fields[name] = forms.FloatField(
+                required=False, label=self.fields[name].label,
+                widget=self.fields[name].widget)
 
     def clean(self):
         cleaned_data = super().clean()
-        wetendtag = cleaned_data.get('wetendtag')
-        unit = cleaned_data.get('wetendtag_units')
+        end = cleaned_data.get('end') or CutbackRetermination.WET
+        cut, other = ('wetendtag', 'dryendtag') if end == CutbackRetermination.WET else ('dryendtag', 'wetendtag')
 
-        if wetendtag is not None and unit == 'ft':
-            # Convert feet to meters
-            cleaned_data['wetendtag'] = round(wetendtag * 0.3048, 3)
+        value = cleaned_data.get(cut)
+        if value is None:
+            self.add_error(cut, 'Enter the new tag for the end that was cut.')
+        else:
+            if cleaned_data.get(f'{cut}_units') == 'ft':
+                value *= self.FEET_TO_METERS
+            cleaned_data[cut] = round(value)
 
+        # The other end's tag isn't entered here: keep what the record has
+        # (views.save_cutback fills it in).
+        cleaned_data[other] = getattr(self.instance, other)
         return cleaned_data
+
+
+class TerminationTypeForm(ModelForm):
+    class Meta:
+        model = TerminationType
+        fields = ['name']
+        widgets = {'name': forms.TextInput(attrs={'class': 'form-control'})}
+
 
 class EditCutbackReterminationForm(ModelForm):
   

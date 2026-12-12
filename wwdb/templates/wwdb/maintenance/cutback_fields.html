@@ -1,0 +1,74 @@
+{% comment %}
+The fields of a cutback or retermination (AddCutbackReterminationForm), for
+the add and edit pages. Only the cut end's tag shows: data-show-when
+(static/js/show-when.js) hides the other.
+{% endcomment %}
+{% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+
+<div class="form-group mb-3">
+    {{ form.date.label_tag }}
+    {{ form.date }}
+    {% if form.date.errors %}<div class="text-danger small">{{ form.date.errors }}</div>{% endif %}
+</div>
+
+<div class="form-group mb-3">
+    {{ form.wire.label_tag }}
+    {{ form.wire }}
+    {% if form.wire.errors %}<div class="text-danger small">{{ form.wire.errors }}</div>{% endif %}
+</div>
+
+<fieldset class="form-group mb-3">
+    <legend class="col-form-label pt-0">{{ form.end.label }}</legend>
+    {% for radio in form.end %}
+    <div class="form-check form-check-inline">
+        {{ radio.tag }}
+        <label class="form-check-label" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
+    </div>
+    {% endfor %}
+    {% if form.end.errors %}<div class="text-danger small">{{ form.end.errors }}</div>{% endif %}
+</fieldset>
+
+<div class="form-group row align-items-end mb-3" data-show-when="end=wet">
+    <div class="col-md-6">
+        {{ form.wetendtag.label_tag }}
+        {{ form.wetendtag }}
+        {% if form.wetendtag.errors %}<div class="text-danger small">{{ form.wetendtag.errors }}</div>{% endif %}
+    </div>
+    <div class="col-md-3">
+        {{ form.wetendtag_units.label_tag }}
+        {{ form.wetendtag_units }}
+    </div>
+</div>
+
+<div class="form-group mb-3" data-show-when="end=dry">
+    <div class="row align-items-end">
+        <div class="col-md-6">
+            {{ form.dryendtag.label_tag }}
+            {{ form.dryendtag }}
+            {% if form.dryendtag.errors %}<div class="text-danger small">{{ form.dryendtag.errors }}</div>{% endif %}
+        </div>
+        <div class="col-md-3">
+            {{ form.dryendtag_units.label_tag }}
+            {{ form.dryendtag_units }}
+        </div>
+    </div>
+    <small class="form-text text-muted">Becomes the wire's dry end tag. The wet end tag carries over from the previous cutback.</small>
+</div>
+
+<div class="form-group mb-3">
+    {{ form.terminationtype.label_tag }}
+    {{ form.terminationtype }}
+    <small class="form-text text-muted">Optional. The choices are under <a href="{% url 'terminationtypelist' %}">Setup › Termination types</a>.</small>
+</div>
+
+<div class="form-check mb-3">
+    {{ form.resets_cast_count }}
+    <label class="form-check-label" for="{{ form.resets_cast_count.id_for_label }}">{{ form.resets_cast_count.label }}</label>
+    <small class="form-text text-muted">{{ form.resets_cast_count.help_text }}</small>
+</div>
+
+<div class="form-group mb-4">
+    {{ form.notes.label_tag }}
+    {{ form.notes }}
+    {% if form.notes.errors %}<div class="text-danger small">{{ form.notes.errors }}</div>{% endif %}
+</div>

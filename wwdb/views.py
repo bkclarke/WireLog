@@ -1372,10 +1372,12 @@ def wiredetail(request, pk):
         'wirerope', 'factorofsafety', 'ownershipstatus'), pk=pk)
     cutback = wire.active_wire_cutback
     casts = Cast.objects.filter(wire=wire).select_related('winch', 'deploymenttype')
+    # Casts are counted from the latest cutback that resets the count.
+    count_reset = wire.last_cast_count_reset
     casts_since_cutback = None
-    if cutback and cutback.date:
+    if count_reset and count_reset.date:
         casts_since_cutback = casts.filter(
-            startdate__gte=datetime.combine(cutback.date, dt_time.min)).count()
+            startdate__gte=datetime.combine(count_reset.date, dt_time.min)).count()
     location = wire.active_wire_location
     return render(request, 'wwdb/inventories/wiredetail.html', {
         'wire': wire,
@@ -1384,6 +1386,7 @@ def wiredetail(request, pk):
         'break_test': wire.active_break_test,
         'cast_count': casts.count(),
         'casts_since_cutback': casts_since_cutback,
+        'count_reset': count_reset,
         'recent_casts': casts.order_by('-startdate')[:10],
         'moves': wire.wirelocation_set.select_related('winch', 'location', 'enteredby')
                      .order_by('-date', '-id'),
@@ -1643,6 +1646,21 @@ def winchadd(request):
 WINCH OPERATORS
 Classes related to create, update, view WinchOperators model
 """
+
+def terminationtypelist(request):
+    return render(request, 'wwdb/configuration/terminationtypelist.html',
+                  {'terminationtypes': TerminationType.objects.order_by('name')})
+
+def terminationtypeadd(request):
+    return add_object(request, TerminationTypeForm, 'Add termination type', 'terminationtypelist')
+
+def terminationtypeedit(request, pk):
+    return edit_object(request, TerminationType, pk, TerminationTypeForm, 'Edit termination type',
+                       'terminationtypelist')
+
+@require_http_methods(['POST', 'DELETE'])
+def terminationtypedelete(request, pk):
+    return admin_table_delete(request, TerminationType, pk, 'termination type')
 
 def operatorlist(request):
     return render(request, 'wwdb/configuration/operatorlist.html', {'winchoperator': WinchOperator.objects.all()})
@@ -2063,6 +2081,42 @@ def cutbackreterminationlist(request):
     return render(request, 'wwdb/maintenance/cutbackreterminationlist.html', context=context)
 
 
+def save_cutback(form):
+    """Save a cutback or retermination from AddCutbackReterminationForm.
+
+    Wet end: the record keeps the dry end tag the wire has (or already had,
+    when editing). Dry end: the wet end tag carries over from the cutback
+    before this one, and if this is the wire's latest dry-end cutback its
+    dry end tag becomes the wire's. The length is worked out from the two.
+    """
+    with transaction.atomic():
+        cutback = form.save(commit=False)
+        wire = cutback.wire
+        if cutback.end == CutbackRetermination.DRY:
+            before = CutbackRetermination.objects.none()
+            if wire:
+                before = wire.wire_cutback_retermination.exclude(pk=cutback.pk)
+                if cutback.date:
+                    before = before.filter(
+                        Q(date__lt=cutback.date)
+                        | Q(date=cutback.date, id__lt=cutback.pk or 0))
+            previous = before.order_by('date', 'id').last()
+            cutback.wetendtag = previous.wetendtag if previous else None
+        elif cutback.dryendtag is None:
+            cutback.submit_dry_end_tag()
+        cutback.submit_length()
+        cutback.save()
+
+        if wire and cutback.end == CutbackRetermination.DRY:
+            latest_dry = (wire.wire_cutback_retermination
+                          .filter(end=CutbackRetermination.DRY)
+                          .order_by('date', 'id').last())
+            if latest_dry and latest_dry.pk == cutback.pk:
+                wire.dryendtag = cutback.dryendtag
+                wire.save(update_fields=['dryendtag'])
+    return cutback
+
+
 def cutbackreterminationedit(request, id):
     context ={}
     obj = get_object_or_404(CutbackRetermination, id = id)
@@ -2070,15 +2124,10 @@ def cutbackreterminationedit(request, id):
     if request.method == 'POST':
         form = AddCutbackReterminationForm(request.POST, instance = obj)
         if form.is_valid():
-            form.save()
-            obj.edit_length()
-            obj.save()
+            save_cutback(form)
             return HttpResponseRedirect('/wwdb/maintenance/cutbackreterminationlist')
     else:
         form =AddCutbackReterminationForm(instance = obj)
-        if form.is_valid():
-            form.save()
-            return HttpResponseRedirect("/wwdb/maintenance/cutbackretermination/%i/edit" % cutbackreterminationid.pk)
 
     context["form"] = form
     return render(request, "wwdb/maintenance/cutbackreterminationedit.html", context)
@@ -2099,12 +2148,7 @@ def cutbackreterminationadd(request):
     if request.method == "POST":
         form = AddCutbackReterminationForm(request.POST, request.FILES)
         if form.is_valid():
-            # One transaction, so a failure cannot leave a half-saved record.
-            with transaction.atomic():
-                obj = form.save()
-                obj.submit_dry_end_tag()
-                obj.submit_length()
-                obj.save()
+            save_cutback(form)
             if wire:
                 return redirect('wiredetail', wire.pk)
             return redirect("/wwdb/maintenance/cutbackreterminationlist")

@@ -13,6 +13,7 @@
         <tr>
             <th>Date</th>
             <th>Wire</th>
+            <th>End</th>
             <th>Wet end tag</th>
             <th>Dry end tag</th>
             <th>Length after cutback</th>
@@ -23,11 +24,12 @@
     {% for cutbackretermination in cutbacks_reterminations %}
     <tr>
         <td>{{ cutbackretermination.format_date }}</td>
-        <td>{{ cutbackretermination.wire }}</td>
-        <td>{{ cutbackretermination.wetendtag }}</td>
-        <td>{{ cutbackretermination.dryendtag }}</td>
-        <td>{{ cutbackretermination.lengthaftercutback }}</td>
-        <td>{{ cutbackretermination.notes }}</td>
+        <td>{{ cutbackretermination.wire|default:"" }}</td>
+        <td>{{ cutbackretermination.get_end_display }}</td>
+        <td>{{ cutbackretermination.wetendtag|default_if_none:"" }}</td>
+        <td>{{ cutbackretermination.dryendtag|default_if_none:"" }}</td>
+        <td>{{ cutbackretermination.lengthaftercutback|default_if_none:"" }}</td>
+        <td>{{ cutbackretermination.notes|default:"" }}</td>
         <td class="actions-col">
             {% url 'cutbackreterminationedit' cutbackretermination.pk as edit_url %}
             {% url 'cutbackreterminationdelete' cutbackretermination.pk as delete_url %}

@@ -508,7 +508,22 @@ class Cruise(models.Model):
         return formatdate
 
 class CutbackRetermination(models.Model):
+    """A cutback or retermination at one end of a tension member.
+
+    A wet-end cutback records the new wet end tag; the dry end tag the wire
+    had then is kept with it. A dry-end cutback records the new dry end tag
+    (which also becomes the wire's) and carries the wet end tag over from
+    the cutback before it. Either may reset the wire's cast count.
+    """
+    WET = 'wet'
+    DRY = 'dry'
+    ENDS = [(WET, 'Wet end'), (DRY, 'Dry end')]
+
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)  
+    end = models.CharField(max_length=3, choices=ENDS, default=WET, verbose_name='End cut')
+    resets_cast_count = models.BooleanField(
+        default=True, verbose_name='Reset the cast count',
+        help_text='Count "casts since last cutback" from this cutback.')
     wetendtag = models.IntegerField(db_column='WetEndTag', blank=True, null=True, verbose_name='Wet end tag value (m)')  
     dryendtag = models.IntegerField(db_column='DryEndTag', blank=True, null=True, verbose_name='Dry end tag value (m)')  
     wire = models.ForeignKey('Wire', models.DO_NOTHING, db_column='WireId', blank=True, null=True, related_name='wire_cutback_retermination', verbose_name='Wire')  
@@ -533,11 +548,7 @@ class CutbackRetermination(models.Model):
 
     @property
     def length(self):
-        if self.wire_dry_end_tag and self.wetendtag:
-            dryendlength=self.wire_dry_end_tag
-            wetendlength=self.wetendtag
-            length=wetendlength-dryendlength
-            return length
+        return self._length_from_tags()
 
     @property
     def format_date(self):
@@ -548,9 +559,10 @@ class CutbackRetermination(models.Model):
 
     def _length_from_tags(self):
         """Length between the wet and dry end tags, or None if either is
-        unknown. (The old checks only skipped the calculation when both
-        were missing, so one missing tag crashed the save.)"""
-        dry=self.wire_dry_end_tag
+        unknown. Uses the dry end tag kept with this cutback, so editing an
+        old cutback doesn't pick up a later dry end tag; a dry end tag of 0
+        counts."""
+        dry=self.dryendtag if self.dryendtag is not None else self.wire_dry_end_tag
         wet=self.wetendtag
         if dry is None or wet is None:
             return None
@@ -562,10 +574,8 @@ class CutbackRetermination(models.Model):
             self.lengthaftercutback=length
 
     def submit_dry_end_tag(self):
-        if self.wire_dry_end_tag:
-            dryendtag=self.wire_dry_end_tag
-            self.dryendtag=dryendtag
-            return
+        if self.wire_dry_end_tag is not None:
+            self.dryendtag=self.wire_dry_end_tag
 
     def edit_length(self):
         self.submit_length()
@@ -974,19 +984,20 @@ class Wire(models.Model):
             w=self.active_wire_cutback.dryendtag
             return w
 
+    @property
+    def last_cast_count_reset(self):
+        """The latest cutback that resets the cast count, if any."""
+        return (self.wire_cutback_retermination.filter(resets_cast_count=True)
+                .order_by('date', 'id').last())
+
     @property 
     def active_length(self):
         if not self.active_wire_cutback:
-           return None
-        else:
-            if self.dryendtag is not None:
-                dryend=self.dryendtag
-                wetend=self.active_wire_cutback.wetendtag
-                length=(wetend-dryend)
-                abslength=abs(length)
-                return abslength
-            else:
-                None
+            return None
+        wetend = self.active_wire_cutback.wetendtag
+        if self.dryendtag is None or wetend is None:
+            return None
+        return abs(wetend - self.dryendtag)
     @property
     def active_break_test(self):
         b=self.wire_break_test.order_by('date').last()

@@ -41,6 +41,7 @@ SECTIONS = [
         ('sitesettings', 'Vessel'),
         ('operatorlist', 'Operators'),
         ('deploymentlist', 'Deployment types'),
+        ('terminationtypelist', 'Termination types'),
     ]),
     ('system', 'System', True, [
         ('logging_status', 'Logging status'),

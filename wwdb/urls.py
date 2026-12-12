@@ -30,6 +30,10 @@ urlpatterns = [
     # The old single Configuration page; its tabs are now separate pages.
     path('configuration/cruiseconfiguration/', RedirectView.as_view(pattern_name='cruiseconfigurehome')),
     path('configuration/operators/', views.operatorlist, name='operatorlist'),
+    path('configuration/terminationtypes/', views.terminationtypelist, name='terminationtypelist'),
+    path('configuration/terminationtypes/add/', views.terminationtypeadd, name='terminationtypeadd'),
+    path('configuration/terminationtypes/<int:pk>/edit/', views.terminationtypeedit, name='terminationtypeedit'),
+    path('configuration/terminationtypes/<int:pk>/delete/', views.terminationtypedelete, name='terminationtypedelete'),
     path('configuration/deployments/', views.deploymentlist, name='deploymentlist'),
     path('configuration/vessel/', views.sitesettings, name='sitesettings'),
     path('configuration/winches/', views.winchlist, name='winchlist'),

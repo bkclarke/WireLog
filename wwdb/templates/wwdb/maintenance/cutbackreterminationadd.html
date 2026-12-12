@@ -7,56 +7,12 @@
 {% block content %}
 <div class="container p-4">
 
-    <h1 class="mb-4">Add a Cutback or Retermination</h1>
+    <h1 class="mb-4">Record a cutback or retermination</h1>
 
     <form action="" method="post" class="form" data-modal-form>
         {% csrf_token %}
 
-        <!-- Date -->
-        <div class="form-group mb-3">
-            {{ form.date.label_tag }}
-            {{ form.date }}
-            {% if form.date.errors %}
-            <div class="text-danger small">{{ form.date.errors }}</div>
-            {% endif %}
-        </div>
-
-        <!-- Wire -->
-        <div class="form-group mb-3">
-            {{ form.wire.label_tag }}
-            {{ form.wire }}
-            {% if form.wire.errors %}
-            <div class="text-danger small">{{ form.wire.errors }}</div>
-            {% endif %}
-        </div>
-
-        <!-- Wet-end tag and units side-by-side -->
-        <div class="form-group row align-items-end mb-3">
-            <div class="col-md-6">
-                {{ form.wetendtag.label_tag }}
-                {{ form.wetendtag }}
-                {% if form.wetendtag.errors %}
-                <div class="text-danger small">{{ form.wetendtag.errors }}</div>
-                {% endif %}
-            </div>
-
-            <div class="col-md-3">
-                {{ form.wetendtag_units.label_tag }}
-                {{ form.wetendtag_units }}
-                {% if form.wetendtag_units.errors %}
-                <div class="text-danger small">{{ form.wetendtag_units.errors }}</div>
-                {% endif %}
-            </div>
-        </div>
-
-        <!-- Notes -->
-        <div class="form-group mb-4">
-            {{ form.notes.label_tag }}
-            {{ form.notes }}
-            {% if form.notes.errors %}
-            <div class="text-danger small">{{ form.notes.errors }}</div>
-            {% endif %}
-        </div>
+        {% include "wwdb/maintenance/cutback_fields.html" %}
 
         <div class="form-group">
             <input type="submit" value="Save" class="btn btn-primary">

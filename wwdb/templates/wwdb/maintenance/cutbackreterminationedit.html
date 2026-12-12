@@ -4,12 +4,10 @@
 {{ form.media }}
 
 {% block content %}
-<h1>Edit Cutback or Retermination</h1>
-<br>
-<br>
+<h1>Edit cutback or retermination</h1>
 <form action="" method="post" data-modal-form>
     {% csrf_token %}
-    {% bootstrap_form form %}
-    <input type="submit" value="update">
+    {% include "wwdb/maintenance/cutback_fields.html" %}
+    <input type="submit" value="Save" class="btn btn-primary">
 </form>
 {% endblock content %}

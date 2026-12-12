@@ -74,9 +74,9 @@ been used, and its history (views.wiredetail).
             <h2 class="card-header h5">Use</h2>
             <dl class="card-body row mb-0">
                 <dt class="col-7 font-weight-normal text-muted">Casts since last cutback</dt>
-                <dd class="col-5">{% if casts_since_cutback is not None %}{{ casts_since_cutback }}{% else %}—{% endif %}</dd>
+                <dd class="col-5">{% if casts_since_cutback is not None %}{{ casts_since_cutback }}{% if count_reset and count_reset != cutback %} <span class="text-muted small d-block">counted from {{ count_reset.date|date:"Y-m-d" }}</span>{% endif %}{% else %}—{% endif %}</dd>
                 <dt class="col-7 font-weight-normal text-muted">Last cutback</dt>
-                <dd class="col-5">{{ cutback.date|date:"Y-m-d"|default:"None recorded" }}</dd>
+                <dd class="col-5">{% if cutback %}{{ cutback.date|date:"Y-m-d"|default:"No date" }} <span class="text-muted small">({{ cutback.get_end_display|lower }})</span>{% else %}None recorded{% endif %}</dd>
                 <dt class="col-7 font-weight-normal text-muted">Casts in all</dt>
                 <dd class="col-5 mb-0">{{ cast_count }}</dd>
             </dl>
@@ -222,16 +222,20 @@ been used, and its history (views.wiredetail).
     <div class="table-responsive">
         <table class="table table-sm mb-0">
             <thead><tr>
-                <th scope="col">Date</th><th scope="col">Wet end tag</th><th scope="col">Length after</th>
-                <th scope="col">Termination</th><th scope="col">Notes</th>
+                <th scope="col">Date</th><th scope="col">End</th><th scope="col">Wet end tag</th>
+                <th scope="col">Dry end tag</th><th scope="col">Length after</th>
+                <th scope="col">Termination</th><th scope="col">Resets count</th><th scope="col">Notes</th>
             </tr></thead>
             <tbody>
             {% for c in cutbacks %}
             <tr>
                 <td>{{ c.date|date:"Y-m-d" }}</td>
+                <td>{{ c.get_end_display }}</td>
                 <td>{% if c.wetendtag is not None %}{{ c.wetendtag }} m{% endif %}</td>
+                <td>{% if c.dryendtag is not None %}{{ c.dryendtag }} m{% endif %}</td>
                 <td>{% if c.lengthaftercutback is not None %}{{ c.lengthaftercutback }} m{% endif %}</td>
                 <td>{{ c.terminationtype|default:"" }}</td>
+                <td>{{ c.resets_cast_count|yesno:"Yes,No" }}</td>
                 <td>{{ c.notes|default:"" }}</td>
             </tr>
             {% endfor %}

@@ -1,0 +1,36 @@
+{% extends "wwdb/base.html" %}
+{% comment %}Setup › Termination types: the choices for a cutback or retermination's termination.{% endcomment %}
+{% block content %}
+<div class="table-actions">
+{% url 'terminationtypeadd' as add_url %}
+{% include "wwdb/includes/add_button.html" with label="Add termination type" %}
+</div>
+<table id="config-table" class="display" style="width:100%">
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th class="actions-col all" data-orderable="false">Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for terminationtype in terminationtypes %}
+    <tr>
+        <td>{{ terminationtype.name }}</td>
+        <td class="actions-col">
+            {% url 'terminationtypeedit' terminationtype.pk as edit_url %}
+            {% url 'terminationtypedelete' terminationtype.pk as delete_url %}
+            {% include "wwdb/includes/row_actions.html" with edit_title="Edit termination type" description=terminationtype.name delete_mode="htmx" %}
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+{% include "wwdb/includes/delete_modal.html" with mode="htmx" admin_message="You must be logged in as an admin to delete a termination type." %}
+
+<script>
+$(document).ready(function () {
+    $('#config-table').DataTable({responsive: true, scrollX: true, order: [[0, 'asc']]});
+});
+</script>
+{% endblock content %}
