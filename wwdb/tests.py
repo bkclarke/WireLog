@@ -1840,7 +1840,7 @@ class LubricationTypeTests(TestCase):
 
     def test_add_list_edit_and_use(self):
         self.client.post(reverse('lubricationtypeadd'), {'name': 'Corrosion inhibitor'})
-        kind = LubricationType.objects.get()
+        kind = LubricationType.objects.get(name='Corrosion inhibitor')
         listing = self.client.get(reverse('lubricationtypelist'))
         self.assertContains(listing, 'Corrosion inhibitor')
         self.assertContains(listing, 'Add lubrication type')
@@ -1923,3 +1923,12 @@ class LubricationDueTests(TestCase):
         self.assertEqual(add_months(date(2024, 2, 29), 12), date(2025, 2, 28))
         self.assertEqual(add_months(date(2026, 12, 12), 12), date(2027, 12, 12))
         self.assertEqual(add_months(date(2026, 1, 31), 1), date(2026, 2, 28))
+
+
+class SeededLubricationTypeTests(TestCase):
+    """Migration 0027 gives a new install its starting lubrication types."""
+
+    def test_new_installs_start_with_the_wire_pool_products(self):
+        self.assertEqual(
+            sorted(LubricationType.objects.values_list('name', flat=True)),
+            ['Grignard OLL-D-2', 'Grignard PreLube 19', 'Grignard PreLube 6', 'Grignard StranCore'])
