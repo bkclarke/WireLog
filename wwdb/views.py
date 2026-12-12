@@ -1159,8 +1159,10 @@ Maintenance
 """
 
 def wirelocationlist(request):
-    wirelocations = WireLocation.objects.all()
-    
+    # Newest first; moves on the same day in the order they were entered.
+    wirelocations = WireLocation.objects.select_related(
+        'wireid', 'winch', 'location').order_by('-date', '-id')
+
     context = {
         'wirelocations': wirelocations,
         }

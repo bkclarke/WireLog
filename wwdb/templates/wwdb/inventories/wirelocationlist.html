@@ -14,22 +14,20 @@
     <thead>
         <tr>
             <th>Date</th>
-            <th>NSF-id</th>
-            <th>location</th>
-            <th>winch</th>
-            <th>entered by</th>
-            <th>notes</th>
+            <th>Wire</th>
+            <th>Winch</th>
+            <th>Location</th>
             <th class="actions-col all" data-orderable="false">Actions</th>
         </tr>
     </thead>
+    <tbody>
     {% for wirelocation in wirelocations %}
     <tr>
-        <td>{{wirelocation.date}}</td>
-        <td>{{wirelocation.wireid}}</td>
-        <td>{{wirelocation.location}}</td>
-        <td>{{wirelocation.winch}}</td>
-        <td>{{wirelocation.enteredby}}</td>
-        <td>{{wirelocation.notes}}</td>
+        {# Y-m-d sorts correctly as text; the table sorts newest first. #}
+        <td>{{ wirelocation.date|date:"Y-m-d" }}</td>
+        <td>{{ wirelocation.wireid|default:"" }}</td>
+        <td>{{ wirelocation.winch|default:"" }}</td>
+        <td>{{ wirelocation.location|default:"" }}</td>
         <td class="actions-col">
             {% url 'wirelocationedit' wirelocation.pk as edit_url %}
             {% url 'wirelocationdelete' wirelocation.pk as delete_url %}
@@ -39,6 +37,7 @@
         </td>
     </tr>
     {% endfor %}
+    </tbody>
 </table>
 
 {% include "wwdb/includes/delete_modal.html" with mode="htmx" message="Are you sure you want to delete this movement record?" admin_message="You must be logged in as an admin to delete this movement." %}

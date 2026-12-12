@@ -765,3 +765,17 @@ class MinimumFactorOfSafetyTests(TestCase):
         Wire.objects.filter(pk=self.wire.pk).update(factorofsafety=self.low)
         response = self.client.get(reverse('wiredetail', args=[self.wire.pk]))
         self.assertContains(response, 'Below the minimum of 1.5')
+
+
+class WireMovesListTests(TestCase):
+    def test_columns_are_date_wire_winch_location(self):
+        self.client.force_login(User.objects.create_user('operator', password='x'))
+        winch = Winch.objects.create(name='Winch 1')
+        wire = Wire.objects.create(nsfid='NSF-1')
+        WireLocation.objects.create(date=date(2026, 12, 11), wireid=wire, winch=winch, notes='Spooled on')
+        response = self.client.get(reverse('wirelocationlist'))
+        headers = re.findall(r'<th[^>]*>([^<]+)</th>', response.content.decode())
+        self.assertEqual(headers, ['Date', 'Wire', 'Winch', 'Location', 'Actions'])
+        for text in ('<td>2026-12-11</td>', '<td>NSF-1</td>', '<td>Winch 1</td>'):
+            self.assertContains(response, text, html=False)
+        self.assertNotContains(response, 'Spooled on')
