@@ -607,3 +607,17 @@ class ChangeWireTests(TestCase):
         response = self.client.post(reverse('wirelocationadd'), {
             'date': date.today().isoformat(), 'wireid': self.new.pk})
         self.assertRedirects(response, reverse('wirelocationlist'))
+
+
+class WireListTests(TestCase):
+    def test_tension_member_table_columns(self):
+        self.client.force_login(User.objects.create_user('operator', password='x'))
+        winch = Winch.objects.create(name='Winch 1')
+        wire = Wire.objects.create(status=True, nsfid='NSF-123',
+                                   wirerope=WireRopeData.objects.create(name='0.322 EM', manufacturer='Rochester'))
+        WireLocation.objects.create(date=date.today(), wireid=wire, winch=winch)
+        response = self.client.get(reverse('wirelist'))
+        headers = re.findall(r'<th[^>]*>([^<]+)</th>', response.content.decode())
+        self.assertEqual(headers, ['ID', 'Type', 'Length', 'Location', 'Winch', 'Actions'])
+        for text in ('NSF-123', '0.322 EM - Rochester', 'Winch 1'):
+            self.assertContains(response, f'<td>{text}</td>', html=False)

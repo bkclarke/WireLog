@@ -1307,39 +1307,9 @@ def locationdelete(request, id):
     return redirect('locationlist')
 
 def wirelist(request):
-    wires_in_use = Wire.objects.filter(status=True)
-    wires_in_storage = Wire.objects.filter(status=False)
-    wires = Wire.objects.all()
-    
-    today_start = datetime.combine(datetime.today(), dt_time.min)
-    today_end = datetime.combine(datetime.today(), dt_time.max)
-
-    wire_data = []
-    for wire in wires:
-        last_cutback = wire.active_wire_cutback
-        if last_cutback:
-            last_cutback_dt = datetime.combine(last_cutback.date, dt_time.min)
-            
-            casts_count = Cast.objects.filter(
-                wire=wire,
-                startdate__gte=last_cutback_dt,
-                startdate__lte=today_end
-            ).count()
-        else:
-            casts_count = 0
-
-        wire_data.append({
-            'wire': wire,
-            'casts_count': casts_count
-        })
-
-    context = {
-        'wires_in_use': wires_in_use,
-        'wires_in_storage': wires_in_storage,
-        'wire_data': wire_data,
-    }
-
-    return render(request, 'wwdb/inventories/wirelist.html', context)
+    """Tension members: ID, type, length, and where each one is now."""
+    wires = Wire.objects.select_related('wirerope')
+    return render(request, 'wwdb/inventories/wirelist.html', {'wires': wires})
 
 def wireropedatalist(request):
     wireropes = WireRopeData.objects.all()
