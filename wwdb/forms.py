@@ -271,7 +271,7 @@ class EditCruiseForm(ModelForm):
                     attrs={
                     "class": "form-control",
                     "style": "max-width: 100%; align: center;",
-                    "placeholder": "Cruise number",
+                    "placeholder": "Cruise ID",
                         }
                     ),
                     'startdate': DatePickerInput(
@@ -425,7 +425,7 @@ class CruiseAddForm(ModelForm):
                     attrs={
                     "class": "form-control",
                     "style": "max-width: 100%; align: center;",
-                    "placeholder": "Cruise number",
+                    "placeholder": "Cruise ID",
                         }
                     ),
                     'startdate': DatePickerInput(
@@ -677,7 +677,7 @@ class CruiseTableForm(forms.ModelForm):
                 attrs={
                     "class": "form-control",
                     "style": "max-width: 450px; align: center;",
-                    "placeholder": "cruise number",
+                    "placeholder": "Cruise ID",
                 }),
         }
 

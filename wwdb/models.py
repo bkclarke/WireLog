@@ -477,7 +477,7 @@ class Cast(models.Model):
 
 class Cruise(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)   
-    number = models.TextField(db_column='Number', null=True, verbose_name='Cruise number', validators=[validate_commas])   
+    number = models.TextField(db_column='Number', null=True, verbose_name='Cruise ID', validators=[validate_commas])   
     startdate = models.DateField(db_column='StartDate', blank=True, null=True, verbose_name='Start date')   
     enddate = models.DateField(db_column='EndDate', blank=True, null=True, verbose_name='End date')   
     winchnotes = models.TextField(db_column='WinchNotes', blank=True, null=True, verbose_name='Winch Notes', validators=[validate_commas])   
