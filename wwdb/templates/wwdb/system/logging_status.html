@@ -13,6 +13,16 @@
         {% endif %}
     </p>
 
+    {% if clocks_off %}
+        <div class="alert alert-warning" role="alert">
+            <strong>Winch display clock off:</strong>
+            {% for item in clocks_off %}{{ item.stream.winch }} is {{ item.clock_offset_text }}{% if not forloop.last %}; {% endif %}{% endfor %}.
+            Readings are stored by the display's time, so they won't line up with casts,
+            which use the server's clock. Set the display's clock, or turn on
+            "Match casts by the logger's receive time" in the winch's logging settings.
+        </div>
+    {% endif %}
+
     {% if logger_status.error %}
         <p class="text-danger">
             <strong>Could not read logger status:</strong>
@@ -32,6 +42,7 @@
                     <th>Last Packet Received</th>
                     <th>Last Packet Age</th>
                     <th>Last Database Write</th>
+                    <th title="The winch display's clock against the server's, from the latest reading. More than {{ clock_warn_seconds }} s off is flagged.">Display Clock</th>
                     <th>Last Error</th>
                 </tr>
             </thead>
@@ -59,6 +70,15 @@
                         {{ item.runtime.last_written|default:"Never" }}
                     </td>
                     <td>
+                        {% if item.clock_off %}
+                            <span class="text-danger">{{ item.clock_offset_text }}</span>
+                        {% elif item.clock_offset is None %}
+                            <span class="text-muted">{{ item.clock_offset_text }}</span>
+                        {% else %}
+                            {{ item.clock_offset_text }}
+                        {% endif %}
+                    </td>
+                    <td>
                         {% if item.runtime.last_error %}
                             <span class="text-danger">
                                 {{ item.runtime.last_error }}
@@ -70,7 +90,7 @@
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="8">No UDP streams configured.</td>
+                    <td colspan="10">No UDP streams configured.</td>
                 </tr>
                 {% endfor %}
             </tbody>

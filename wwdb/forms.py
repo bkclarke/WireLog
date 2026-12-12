@@ -995,6 +995,7 @@ class WinchLoggingForm(ModelForm):
             'logging_interval_minutes',
             'logging_binning_enabled',
             'logging_bin_seconds',
+            'cast_times_by_receive_time',
         ]
 
         widgets = {
@@ -1015,6 +1016,9 @@ class WinchLoggingForm(ModelForm):
             ),
             'logging_bin_seconds': forms.NumberInput(
                 attrs={'class': 'form-control', 'min': '1'}
+            ),
+            'cast_times_by_receive_time': forms.CheckboxInput(
+                attrs={'class': 'form-check-input'}
             ),
         }
 

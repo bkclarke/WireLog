@@ -1954,6 +1954,40 @@ def format_age(seconds):
     return f"{seconds // 3600} hours ago"
 
 
+# A winch display clock further than this from the server's is flagged.
+CLOCK_OFFSET_WARN_SECONDS = 60
+
+
+def clock_offset(latest):
+    """How far a winch display's clock is from the server's, in seconds
+    (positive: ahead), from the latest reading the logger reported: its
+    display time minus when the logger received it. None without one.
+    Display times are whole seconds, so they're compared with the receive
+    time cut to the second: in step reads 0 (or -1 across a second)."""
+    try:
+        received = datetime.fromisoformat(latest['received_at']).replace(microsecond=0)
+        return round((datetime.fromisoformat(latest['time']) - received).total_seconds())
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def format_offset(seconds):
+    """A clock offset in words: 'In step', or '3 h 5 min ahead'."""
+    if seconds is None:
+        return 'No readings yet'
+    if abs(seconds) <= 2:
+        return 'In step'
+    size = abs(seconds)
+    parts = []
+    for unit, length in (('d', 86400), ('h', 3600), ('min', 60), ('s', 1)):
+        if size >= length:
+            parts.append(f'{size // length} {unit}')
+            size %= length
+        if len(parts) == 2:
+            break
+    return ' '.join(parts) + (' ahead' if seconds > 0 else ' behind')
+
+
 def stream_status(stream, logger_status):
     """A UDP stream with what the logger last reported about it."""
     runtime = next(
@@ -1975,8 +2009,11 @@ def stream_status(stream, logger_status):
             packet_age = "Timestamp unavailable"
     else:
         packet_age = "Never received"
+    offset = clock_offset(runtime.get('latest'))
     return {'stream': stream, 'runtime': runtime,
-            'packet_age': packet_age, 'age_seconds': age_seconds}
+            'packet_age': packet_age, 'age_seconds': age_seconds,
+            'clock_offset': offset, 'clock_offset_text': format_offset(offset),
+            'clock_off': offset is not None and abs(offset) > CLOCK_OFFSET_WARN_SECONDS}
 
 
 def latest_packet_age(statuses):
@@ -1991,12 +2028,15 @@ def latest_packet_age(statuses):
 def logging_status(request):
     logger_status, is_active = read_logger_status()
     streams = UDPStream.objects.select_related('winch').order_by('winch__name', 'port')
+    statuses = [stream_status(stream, logger_status) for stream in streams]
     return render(request, 'wwdb/system/logging_status.html', {
         'logger_service': 'docker logger',
         'is_active': is_active,
         'service_logs': 'Logger status is read from logging_status.json.',
         'streams': streams,
-        'stream_statuses': [stream_status(stream, logger_status) for stream in streams],
+        'stream_statuses': statuses,
+        'clocks_off': [s for s in statuses if s['clock_off']],
+        'clock_warn_seconds': CLOCK_OFFSET_WARN_SECONDS,
         'logger_status': logger_status,
     })
 
@@ -2067,17 +2107,19 @@ def meter_mark_at(wire, payout):
     return round(wet - payout if dry is None or wet > dry else wet + payout)
 
 
-def cast_peak(winch_id, start, end):
-    """(max tension, its time) in the stored readings from start to end, or
-    (None, None) when there are none or the database can't be read."""
+def cast_peak(winch, start, end):
+    """(max tension, its time) in the winch's stored readings from start to
+    end, matched as end of cast does (cast_readings_query), or (None, None)
+    when there are none or the database can't be read."""
+    query, params = cast_readings_query(winch.id, start, end, winch.cast_times_by_receive_time)
     try:
         conn = mysql.connector.connect(**settings.WINCH_DATA_DB, connection_timeout=5)
         try:
             cursor = conn.cursor()
             cursor.execute(
-                f'SELECT /*+ MAX_EXECUTION_TIME({MAX_QUERY_SECONDS * 1000}) */ tension, date_time '
-                'FROM winch_data WHERE winch_id = %s AND date_time BETWEEN %s AND %s '
-                'ORDER BY tension DESC LIMIT 1', (winch_id, start, end))
+                f'SELECT /*+ MAX_EXECUTION_TIME({MAX_QUERY_SECONDS * 1000}) */ '
+                f'tension, COALESCE(received_at, date_time) FROM ({query}) AS r '
+                'ORDER BY tension DESC LIMIT 1', params)
             row = cursor.fetchone()
         finally:
             conn.close()
@@ -2145,7 +2187,7 @@ def live_data(request):
                                     max_points=LIVE_TRACE_MINUTES * 60)
             entry['trace'] = chart_series(points if isinstance(points, list) else [])
             if cast:
-                peak, peak_time = cast_peak(winch.id, cast.startdate, now)
+                peak, peak_time = cast_peak(winch, cast.startdate, now)
                 entry['cast']['peak'] = peak
                 entry['cast']['peak_time'] = peak_time.strftime('%Y-%m-%d %H:%M:%S') if peak_time else None
         winches.append(entry)

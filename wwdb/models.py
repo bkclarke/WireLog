@@ -194,6 +194,24 @@ class CalibrationVerification(models.Model):
         db_table = 'CalibrationVerification'
         verbose_name_plural = 'CalibrationVerification'
 
+def cast_readings_query(winch_id, start, end, by_receive_time=False):
+    """(SQL, params) for a winch's readings from start to end, with
+    date_time, payout, speed, tension and received_at. By the display's
+    time, or by_receive_time by when the logger received them (on the
+    server's clock, like a cast's start and end), readings stored before
+    receive times were kept still matched by the display's time."""
+    columns = 'date_time, payout, speed, tension'
+    if not by_receive_time:
+        return (f'SELECT {columns}, NULL AS received_at FROM winch_data '
+                'WHERE winch_id = %s AND date_time BETWEEN %s AND %s',
+                (winch_id, start, end))
+    return (f'SELECT {columns}, received_at FROM winch_data '
+            'WHERE winch_id = %s AND received_at BETWEEN %s AND %s '
+            f'UNION ALL SELECT {columns}, received_at FROM winch_data '
+            'WHERE winch_id = %s AND received_at IS NULL AND date_time BETWEEN %s AND %s',
+            (winch_id, start, end, winch_id, start, end))
+
+
 class Cast(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)  
     startoperator = models.ForeignKey('WinchOperator', models.DO_NOTHING, db_column='StartOperatorId', null=True, related_name='startoperatorid', verbose_name="Start operator")  
@@ -363,18 +381,22 @@ class Cast(models.Model):
             endcal = self.enddate
             winch_id = self.winch_id
 
-            query = """
-                SELECT date_time, payout, speed, tension
-                FROM winch_data
-                WHERE winch_id = %s
-                AND date_time BETWEEN %s AND %s
-            """
-
-            df = pd.read_sql_query(
-                query,
-                conn,
-                params=(winch_id, startcal, endcal)
-            )
+            by_receive_time = bool(self.winch and self.winch.cast_times_by_receive_time)
+            query, params = cast_readings_query(winch_id, startcal, endcal, by_receive_time)
+            try:
+                df = pd.read_sql_query(query, conn, params=params)
+            except Exception:
+                if not by_receive_time:
+                    raise
+                # No received_at column yet: the logger adds it when it starts.
+                logging.warning("Could not match cast %s by receive time; using the display's time",
+                                self.pk, exc_info=True)
+                by_receive_time = False
+                query, params = cast_readings_query(winch_id, startcal, endcal, False)
+                df = pd.read_sql_query(query, conn, params=params)
+            if by_receive_time and not df.empty:
+                # The time of the peak on the server's clock, like the cast's.
+                df["date_time"] = df["received_at"].fillna(df["date_time"])
 
             if not df.empty:
                 logging.debug("DataFrame shape: %s", df.shape)
@@ -890,6 +912,15 @@ class Winch(models.Model):
     logging_bin_seconds = models.PositiveIntegerField(
         default=1,
         verbose_name='Data bin duration (seconds)'
+    )
+
+    cast_times_by_receive_time = models.BooleanField(
+        default=False,
+        verbose_name="Match casts by the logger's receive time",
+        help_text="For a winch whose display clock is wrong: end of cast finds the cast's readings "
+                  "by when the logger received them, on the server's clock like the cast's start "
+                  "and end, instead of by the display's time. Readings logged before WireLog "
+                  "stored receive times are still found by the display's time."
     )
 
     @property

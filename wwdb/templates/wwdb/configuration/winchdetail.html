@@ -155,6 +155,7 @@ One winch: its details, UDP streams and logging settings together
                 {% include "wwdb/includes/field.html" with field=form.logging_interval_minutes cols="col-md-6" label="Idle logging interval (minutes)" help="Used when idle data is logged periodically." %}
                 {% include "wwdb/includes/field.html" with field=form.logging_binning_enabled cols="col-md-6 pt-md-4" label="Bin readings before writing" %}
                 {% include "wwdb/includes/field.html" with field=form.logging_bin_seconds cols="col-md-6" label="Bin duration (seconds)" %}
+                {% include "wwdb/includes/field.html" with field=form.cast_times_by_receive_time cols="col-md-12" label="Match casts by the logger's receive time" %}
             </div>
             {% endwith %}
             {% if user.is_superuser %}

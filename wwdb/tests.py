@@ -7,6 +7,7 @@ Run them in the web container:
 They use a throwaway SQLite database, never persistent/winchdb.db, and do
 not touch the MySQL telemetry database.
 """
+import os
 import re
 from datetime import date, datetime, timedelta
 from unittest.mock import patch
@@ -2847,3 +2848,74 @@ class LiveDashboardTests(TestCase):
         source = open('/app/listen_write.py').read()
         self.assertIn('stream["latest"] = {', source)
         self.assertIn('"latest": stream.get("latest")', source)
+
+
+class ReceiveTimeTests(TestCase):
+    """The logger's receive time beside the display's (#15)."""
+
+    def test_clock_offset(self):
+        from .views import clock_offset, format_offset
+        self.assertEqual(clock_offset({'time': '2026-12-12T10:00:00', 'received_at': '2026-12-12T10:00:00.400'}), 0)
+        self.assertEqual(clock_offset({'time': '2026-12-12T13:05:00', 'received_at': '2026-12-12T10:00:00.000'}), 11100)
+        self.assertEqual(clock_offset({'time': '2026-12-12T12:00:00', 'received_at': '2026-12-12T10:00:00.730'}), 7200)
+        self.assertIsNone(clock_offset(None))
+        self.assertEqual(format_offset(0), 'In step')
+        self.assertEqual(format_offset(11100), '3 h 5 min ahead')
+        self.assertEqual(format_offset(-90), '1 min 30 s behind')
+        self.assertEqual(format_offset(-31 * 86400 - 7200 - 5), '31 d 2 h behind')
+        self.assertEqual(format_offset(None), 'No readings yet')
+
+    def test_logging_status_flags_an_off_clock(self):
+        from .models import UDPStream
+        admin = User.objects.create_superuser('admin', password='x')
+        self.client.force_login(admin)
+        winch = Winch.objects.create(name='Winch 1')
+        UDPStream.objects.create(winch=winch, port=50001, enabled=True)
+        status = {'updated_at': datetime.now().isoformat(), 'error': None, 'streams': [{
+            'winch_id': winch.id, 'port': 50001, 'listening': True,
+            'latest': {'time': '2026-12-12T12:00:00', 'received_at': '2026-12-12T10:00:00.000'}}]}
+        with patch('wwdb.views.read_logger_status', return_value=(status, True)):
+            response = self.client.get(reverse('logging_status'))
+        self.assertContains(response, 'Winch display clock off:')
+        self.assertContains(response, 'Winch 1 is 2 h ahead')
+        status['streams'][0]['latest']['time'] = '2026-12-12T10:00:00'
+        with patch('wwdb.views.read_logger_status', return_value=(status, True)):
+            response = self.client.get(reverse('logging_status'))
+        self.assertNotContains(response, 'Winch display clock off:')
+        self.assertContains(response, 'In step')
+
+    def test_cast_readings_query(self):
+        from .models import cast_readings_query
+        start, end = datetime(2026, 12, 1, 10), datetime(2026, 12, 1, 11)
+        sql, params = cast_readings_query(1, start, end)
+        self.assertIn('date_time BETWEEN', sql)
+        self.assertNotIn('UNION', sql)
+        self.assertEqual(params, (1, start, end))
+        sql, params = cast_readings_query(1, start, end, by_receive_time=True)
+        self.assertIn('received_at BETWEEN', sql)
+        self.assertIn('received_at IS NULL AND date_time BETWEEN', sql)
+        self.assertEqual(params, (1, start, end, 1, start, end))
+
+    def test_end_of_cast_uses_receive_time_when_set(self):
+        import pandas as pd
+        winch = Winch.objects.create(name='Winch 1', cast_times_by_receive_time=True)
+        cast = Cast.objects.create(winch=winch, startdate=datetime(2026, 12, 1, 10), enddate=datetime(2026, 12, 1, 11))
+        frame = pd.DataFrame({
+            'date_time': [datetime(2026, 12, 1, 13, 20), datetime(2026, 12, 1, 13, 30)],
+            'payout': [100.0, 200.0], 'speed': [1.0, 1.0], 'tension': [900.0, 1500.0],
+            'received_at': [datetime(2026, 12, 1, 10, 20), datetime(2026, 12, 1, 10, 30)]})
+        with patch('wwdb.models.mysql.connector.connect'), \
+             patch('wwdb.models.pd.read_sql_query', return_value=frame) as read:
+            cast.endcastcal()
+        self.assertIn('received_at BETWEEN', read.call_args.args[0])
+        self.assertEqual(cast.maxtension, 1500.0)
+        # The peak's time is on the server's clock, like the cast.
+        self.assertEqual(cast.timemaxtension, datetime(2026, 12, 1, 10, 30))
+
+    def test_logger_stores_the_receive_time(self):
+        source = open('/app/listen_write.py').read()
+        self.assertIn('(winch_id, date_time, payout, speed, tension, received_at)', source)
+        self.assertIn('ADD COLUMN received_at DATETIME(3) NULL', source)
+        schema = open('/app/mysql/init/01-schema.sql').read() if os.path.exists('/app/mysql/init/01-schema.sql') else ''
+        if schema:
+            self.assertIn('`received_at` datetime(3)', schema)

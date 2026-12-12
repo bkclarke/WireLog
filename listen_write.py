@@ -331,6 +331,8 @@ def write_status_file():
 
 db = None
 cursor = None
+# Whether winch_data has received_at (ensure_received_at_column).
+has_received_at = False
 
 
 def connect_to_mysql():
@@ -349,6 +351,8 @@ def connect_to_mysql():
 
             print("Connected to MySQL")
 
+            ensure_received_at_column()
+
             return
 
         except mysql.connector.Error as error:
@@ -365,17 +369,53 @@ def connect_to_mysql():
             time.sleep(5)
 
 
+def ensure_received_at_column():
+    """Add winch_data.received_at (when the logger received each reading,
+    on the server's clock) to a database made before it existed. Adding the
+    column is instant; the index is built online. Without it (no ALTER
+    rights, say) readings are stored without their receive time."""
+    global has_received_at
+    try:
+        cursor.execute(
+            "SELECT COUNT(*) FROM information_schema.COLUMNS "
+            "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'winch_data' "
+            "AND COLUMN_NAME = 'received_at'"
+        )
+        if cursor.fetchone()[0]:
+            has_received_at = True
+            return
+        print("Adding winch_data.received_at...")
+        cursor.execute(
+            "ALTER TABLE winch_data "
+            "ADD COLUMN received_at DATETIME(3) NULL AFTER date_time, "
+            "ADD KEY idx_winch_received (winch_id, received_at)"
+        )
+        db.commit()
+        has_received_at = True
+        print("Added winch_data.received_at")
+    except mysql.connector.Error as error:
+        print(f"Could not add winch_data.received_at: {error}")
+
+
 connect_to_mysql()
 
 def write_record_to_mysql(record):
     """Write one measurement to MySQL and report success or failure."""
     global db, cursor
 
-    sql = """
-        INSERT INTO winch_data
-        (winch_id, date_time, payout, speed, tension)
-        VALUES (%s, %s, %s, %s, %s)
-    """
+    if has_received_at:
+        sql = """
+            INSERT INTO winch_data
+            (winch_id, date_time, payout, speed, tension, received_at)
+            VALUES (%s, %s, %s, %s, %s, %s)
+        """
+    else:
+        sql = """
+            INSERT INTO winch_data
+            (winch_id, date_time, payout, speed, tension)
+            VALUES (%s, %s, %s, %s, %s)
+        """
+        record = record[:5]
 
     for attempt in range(2):
         try:
@@ -548,10 +588,14 @@ while True:
             # which is what readings are stored and looked up under.
             winch_id = stream["winch_id"]
 
+            # When the logger got it, on the server's clock: stored beside
+            # the display's time, whose clock may be off (see clock_offset).
+            received_at = datetime.now()
+
             # The live dashboard shows every reading, idle or not.
             stream["latest"] = {
                 "time": date_time.isoformat(timespec="seconds"),
-                "received_at": datetime.now().isoformat(timespec="milliseconds"),
+                "received_at": received_at.isoformat(timespec="milliseconds"),
                 "payout": payout,
                 "speed": speed,
                 "tension": tension,
@@ -582,12 +626,14 @@ while True:
 
                 periodic = True
 
+            # Tension stays at index 4: binning keeps each bin's highest.
             record = (
                 winch_id,
                 date_time,
                 payout,
                 speed,
                 tension,
+                received_at,
             )
 
             settings = winch_logging_settings.get(winch_id, {})
