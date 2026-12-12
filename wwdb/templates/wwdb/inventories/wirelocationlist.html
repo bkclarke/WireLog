@@ -3,12 +3,9 @@
 {% extends "wwdb/base.html" %}
 
 {% block content %}
-<small class="form-text text-muted mb-2">
-    *Change inventory location and/or the winch a wire is associated with.
-</small>
 <div class="table-actions">
 {% url 'wirelocationadd' as add_url %}
-{% include "wwdb/includes/add_button.html" with label="Add wire location change" %}
+{% include "wwdb/includes/add_button.html" with label="Move a tension member" %}
 </div>
 <table id="table" class="display nowrap" style="width:100%">
     <thead>
@@ -26,7 +23,7 @@
         {# Y-m-d sorts correctly as text; the table sorts newest first. #}
         <td>{{ wirelocation.date|date:"Y-m-d" }}</td>
         <td>{{ wirelocation.wireid|default:"" }}</td>
-        <td>{{ wirelocation.winch|default:"" }}</td>
+        <td>{% if wirelocation.winch %}{{ wirelocation.winch }}{% elif wirelocation %}<span class="text-muted">Storage drum</span>{% endif %}</td>
         <td>{{ wirelocation.location|default:"" }}</td>
         <td class="actions-col">
             {% url 'wirelocationedit' wirelocation.pk as edit_url %}

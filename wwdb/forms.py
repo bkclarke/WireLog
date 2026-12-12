@@ -844,7 +844,7 @@ class WireAddForm(ModelForm):
 
     winch = forms.ModelChoiceField(
         queryset=Winch.objects.filter(status=True),
-        empty_label="Not assigned to a winch",
+        empty_label="None (on a storage drum)",
         label="Initial Winch Assignment",
         required=False,
         widget=forms.Select(attrs={"class": "form-control"})
@@ -963,30 +963,33 @@ class CastFilterForm(forms.Form):
         self.fields['wire'].widget.choices = choices
 
 class WireLocationForm(ModelForm):
+    """A wire move (inventories/wirelocation_fields.html): the tension
+    member goes onto a winch, or onto no winch, which means a storage
+    drum. Who entered it is set by the view."""
 
     class Meta:
         model = WireLocation
-        fields = [
-            'date',
-            'wireid',
-            'winch',
-            'location',
-            'enteredby',
-            'notes',
-        ]
-
+        fields = ['date', 'wireid', 'winch', 'location', 'notes']
+        labels = {'wireid': 'Tension member'}
         widgets = {
-            'date': DatePickerInput(
-                    options={
-                    "format": "YYYY-MM-DD"}
-                    ),
-            "notes": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 100%; align: center;",
-                    "placeholder": "notes",
-                }),
+            'date': DatePickerInput(options={"format": "YYYY-MM-DD"}),
+            'wireid': forms.Select(attrs={'class': 'form-control'}),
+            'winch': forms.Select(attrs={'class': 'form-control'}),
+            'location': forms.Select(attrs={'class': 'form-control'}),
+            'notes': forms.Textarea(attrs={'class': 'form-control', 'rows': 3, 'placeholder': 'Notes'}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Active winches only, plus this move's own when editing.
+        choices = Q(status=True)
+        if self.instance.winch_id is not None:
+            choices |= Q(pk=self.instance.winch_id)
+        self.fields['winch'].queryset = Winch.objects.filter(choices)
+        self.fields['winch'].empty_label = 'None (on a storage drum)'
+        if not self.instance.pk and not self.initial.get('date'):
+            self.initial['date'] = datetime.today().date()
+
 
 class LocationForm(ModelForm):
 

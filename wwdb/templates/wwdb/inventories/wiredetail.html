@@ -60,7 +60,7 @@ been used, and its history (views.wiredetail).
             </div>
             <dl class="card-body row mb-0">
                 <dt class="col-6 font-weight-normal text-muted">Winch</dt>
-                <dd class="col-6">{% if location.winch %}<a href="{% url 'winchdetail' location.winch.pk %}">{{ location.winch }}</a>{% else %}—{% endif %}</dd>
+                <dd class="col-6">{% if location.winch %}<a href="{% url 'winchdetail' location.winch.pk %}">{{ location.winch }}</a>{% elif location %}None (on a storage drum){% else %}—{% endif %}</dd>
                 <dt class="col-6 font-weight-normal text-muted">Location</dt>
                 <dd class="col-6">{{ location.location|default:"—" }}</dd>
                 <dt class="col-6 font-weight-normal text-muted">Since</dt>
@@ -196,7 +196,7 @@ been used, and its history (views.wiredetail).
             {% for move in moves %}
             <tr>
                 <td>{{ move.date|date:"Y-m-d" }}</td>
-                <td>{{ move.winch|default:"" }}</td>
+                <td>{% if move.winch %}{{ move.winch }}{% elif move %}<span class="text-muted">Storage drum</span>{% endif %}</td>
                 <td>{{ move.location|default:"" }}</td>
                 <td>{{ move.enteredby|default:"" }}</td>
                 <td>{{ move.notes|default:"" }}</td>

@@ -590,10 +590,12 @@ class WireMoveTests(TestCase):
         response = self.client.get(reverse('winchdetail', args=[self.winch.pk]))
         self.assertNotContains(response, 'Change wire')
 
-    def test_dialog_fills_in_date_and_user(self):
-        initial = self.client.get(reverse('wirelocationadd')).context['form'].initial
-        self.assertEqual(initial['date'], date.today())
-        self.assertEqual(initial['enteredby'], self.user.pk)
+    def test_dialog_fills_in_date_and_saves_the_user(self):
+        form = self.client.get(reverse('wirelocationadd')).context['form']
+        self.assertEqual(form.initial['date'], date.today())
+        self.assertNotIn('enteredby', form.fields)  # Whoever saves the move.
+        self.client.post(reverse('wirelocationadd'), {'date': date.today().isoformat(), 'wireid': self.new.pk})
+        self.assertEqual(WireLocation.objects.latest('id').enteredby, self.user)
 
     def test_a_same_day_swap_puts_the_new_wire_on_the_winch(self):
         today = date.today()
@@ -1278,3 +1280,37 @@ class CastFormTests(TestCase):
         self.assertContains(response, 'Max tension (lbf)')
         self.assertContains(response, 'Max payout (m)')
         self.assertContains(response, 'data-modal-form')
+
+
+class StorageDrumTests(TestCase):
+    """A tension member on no winch has been spooled onto a storage drum."""
+
+    def setUp(self):
+        from .models import Location, Wire, WireLocation
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.winch = Winch.objects.create(name='CTD Winch')
+        self.ship = Location.objects.create(location='Ship')
+        self.wire = Wire.objects.create(nsfid='0043')
+        WireLocation.objects.create(date=date(2026, 12, 1), wireid=self.wire, winch=self.winch, location=self.ship)
+
+    def test_spooling_off_frees_the_winch_and_shows_a_storage_drum(self):
+        self.assertEqual(self.winch.active_wire, self.wire)
+        response = self.client.post(reverse('wirelocationadd'), {
+            'date': '2026-12-05', 'wireid': self.wire.pk, 'location': self.ship.pk, 'notes': ''})
+        self.assertRedirects(response, reverse('wirelocationlist'))
+        self.assertIsNone(self.wire.active_winch)
+        self.assertIsNone(self.winch.active_wire)
+        self.assertContains(self.client.get(reverse('wiredetail', args=[self.wire.pk])), 'None (on a storage drum)')
+        storage = '<span class="text-muted">Storage drum</span>'
+        self.assertContains(self.client.get(reverse('wirelist')), storage, html=False)
+        self.assertContains(self.client.get(reverse('wirelocationlist')), storage, html=False)
+
+    def test_move_form_says_blank_means_a_storage_drum(self):
+        form = self.client.get(reverse('wirelocationadd')).context['form']
+        self.assertEqual(form.fields['winch'].empty_label, 'None (on a storage drum)')
+
+    def test_a_wire_never_moved_is_not_called_on_a_drum(self):
+        from .models import Wire
+        Wire.objects.create(nsfid='0099')
+        html = self.client.get(reverse('wirelist')).content.decode()
+        self.assertEqual(html.count('Storage drum</span>'), 0)

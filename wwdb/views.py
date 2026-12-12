@@ -1110,31 +1110,26 @@ def wirelocationadd(request):
     the wire is filled in, and saving returns to its page."""
     wire_id = request.GET.get('wire', '')
     wire = Wire.objects.filter(pk=wire_id).first() if wire_id.isdigit() else None
-    initial = {'date': date.today(), 'enteredby': request.user.pk}
+    initial = {'date': date.today()}
     if wire:
         initial['wireid'] = wire.pk
     form = WireLocationForm(request.POST or None, initial=initial)
     if request.method == 'POST' and form.is_valid():
-        form.save()
+        move = form.save(commit=False)
+        move.enteredby = request.user
+        move.save()
         if wire:
             return redirect('wiredetail', wire.pk)
         return redirect('wirelocationlist')
     return render(request, 'wwdb/inventories/wirelocationadd.html', {'form': form})
 
 def wirelocationedit(request, id):
-    context ={}
-    obj = WireLocation.objects.get(id=id)
-    if request.method == 'POST':
-        form = WireLocationForm(request.POST, instance = obj)
-        if form.is_valid():
-            form.save()
-            obj.save()
-            return redirect('wirelocationlist')
-    else:
-        form = WireLocationForm(instance = obj)
-
-    context["form"] = form
-    return render(request, "wwdb/inventories/wirelocationedit.html", context)
+    move = get_object_or_404(WireLocation, id=id)
+    form = WireLocationForm(request.POST or None, instance=move)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        return redirect('wirelocationlist')
+    return render(request, "wwdb/inventories/wirelocationedit.html", {'form': form})
 
 @require_http_methods(['POST', 'DELETE'])
 def wirelocationdelete(request, id):

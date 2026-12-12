@@ -27,7 +27,7 @@
         <td>{{ wire.wirerope|default:"" }}</td>
         <td>{{ wire.active_length|default:"" }}</td>
         <td>{{ wire.active_location|default:"" }}</td>
-        <td>{{ wire.active_winch|default:"" }}</td>
+        <td>{% if wire.active_wire_location.winch %}{{ wire.active_wire_location.winch }}{% elif wire.active_wire_location %}<span class="text-muted">Storage drum</span>{% endif %}</td>
         <td class="actions-col">
             {# Edit opens the tension member's page; its Edit details button opens the dialog. #}
             {% url 'wiredetail' wire.pk as edit_link %}
