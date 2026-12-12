@@ -72,27 +72,25 @@
         </div>
     </div>
 
-    <!-- Initial Tested Breaking Load -->
-    <div class="form-group mb-3">
-        {{ form.initial_testedbreakingload.label_tag }}
-        {{ form.initial_testedbreakingload }}
-        {{ form.initial_testedbreakingload.errors }}
+    <div class="form-row">
+        <div class="form-group col-md-6 mb-3">
+            {{ form.initial_testedbreakingload.label_tag }}
+            {{ form.initial_testedbreakingload }}
+            {% if form.initial_testedbreakingload.errors %}<div class="text-danger small">{{ form.initial_testedbreakingload.errors }}</div>{% endif %}
+        </div>
+        <div class="form-group col-md-6 mb-3">
+            {{ form.factorofsafety.label_tag }}
+            <img src="{% static 'img/info_icon.png' %}" alt="Help" data-toggle="tooltip" data-placement="right"
+                 title="Used to calculate safe working tensions for a wire. May be changed from cruise to cruise as overboarding conditions change.">
+            {{ form.factorofsafety }}
+            {% if form.factorofsafety.errors %}<div class="text-danger small">{{ form.factorofsafety.errors }}</div>{% endif %}
+        </div>
     </div>
 
     <div class="form-check mb-3">
         {{ form.status }}
         <label class="form-check-label" for="{{ form.status.id_for_label }}">{{ form.status.label }}</label>
         <small class="form-text text-muted">{{ form.status.help_text }}</small>
-    </div>
-
-    <div class="form-group mb-3">
-        {{ form.factorofsafety.label_tag }}
-        <img src="{% static 'img/info_icon.png' %}"
-             alt="Help"
-             data-toggle="tooltip"
-             data-placement="right"
-             title="Used to calculate safe working tensions for a wire. May be changed from cruise to cruise as overboarding conditions change.">
-        {{ form.factorofsafety }}
     </div>
 
     <div class="form-group mb-3">
