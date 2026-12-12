@@ -120,6 +120,7 @@ urlpatterns = [
     path('reports/cruiselist/', RedirectView.as_view(pattern_name='cruiseconfigurehome')),
     path('<int:pk>/cruise_report_file/', views.cruise_report_file, name='cruise_report_file'),
     path('reports/<int:pk>/rvss/', views.cruise_rvss, name='cruise_rvss'),
+    path('reports/<int:pk>/positions/', views.cruise_positions, name='cruise_positions'),
     path('reports/<int:pk>/rvss/files/', views.cruise_rvss_file, name='cruise_rvss_zip'),
     path('reports/<int:pk>/rvss/file/', views.cruise_rvss_file, name='cruise_rvss_file'),
     path('reports/<int:pk>/wirereport/', views.wirereport, name='wirereport'),

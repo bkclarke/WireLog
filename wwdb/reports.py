@@ -142,6 +142,67 @@ CRUISE_COLUMNS = [
     ('Notes', lambda c: c.notes),
 ]
 
+# The UNOLS tension member wire log's columns.
+UNOLS_COLUMNS = [
+    ('Start time', lambda c: c.startdate),
+    ('Winch', lambda c: c.winch),
+    ('Winch manufacturer', lambda c: c.winch.manufacturer if c.winch else None),
+    ('Tension member', lambda c: c.wire),
+    ('Deployment type', lambda c: c.deploymenttype),
+    ('Max tension (lbs)', lambda c: c.maxtension),
+    ('Max payout (m)', lambda c: c.maxpayout),
+    ('Wire out at max tension (m)', lambda c: c.payoutmaxtension),
+    ('Wire in at max tension (m)', lambda c: c.wire_in),
+    ('Meter mark at max tension', lambda c: c.metermaxtension),
+    ('Wire rinse', lambda c: c.wirerinse),
+    ('Wire length (m)', lambda c: c.wirelength),
+    ('Factor of safety', lambda c: c.factorofsafety),
+    ('Safe working tension (lbs)', lambda c: c.safeworkingtension),
+]
+
+# The cruise report's cast columns.
+CRUISE_COLUMNS = [
+    ('Start time', lambda c: c.startdate),
+    ('End time', lambda c: c.enddate),
+    ('Winch', lambda c: c.active_winch),
+    ('Tension member', lambda c: c.wire),
+    ('Deployment type', lambda c: c.deploymenttype),
+    ('Start operator', lambda c: c.startoperator),
+    ('End operator', lambda c: c.endoperator),
+    ('Max tension (lbs)', lambda c: c.maxtension),
+    ('Max payout (m)', lambda c: c.maxpayout),
+    ('Payout at max tension (m)', lambda c: c.payoutmaxtension),
+    ('Meter mark at max tension', lambda c: c.metermaxtension),
+    ('Time of max tension', lambda c: c.timemaxtension),
+    ('Wet end tag', lambda c: c.wetendtag),
+    ('Dry end tag', lambda c: c.dryendtag),
+    ('Notes', lambda c: c.notes),
+]
+
+# The cruise PDF's table of positions, beside the track figure.
+CRUISE_POSITION_COLUMNS = [
+    ('Start time', lambda c: c.startdate),
+    ('Winch', lambda c: c.active_winch),
+    ('Start position', lambda c: c.start_position),
+    ('End position', lambda c: c.end_position),
+    ('Position at max tension', lambda c: c.peak_position),
+]
+
+
+def degrees(value):
+    return None if value is None else round(value, 6)  # about 0.1 m
+
+
+# The CSV has each position as decimal degrees, for other programs to read.
+CRUISE_CSV_COLUMNS = CRUISE_COLUMNS[:-1] + [
+    ('Start latitude', lambda c: degrees(c.start_latitude)),
+    ('Start longitude', lambda c: degrees(c.start_longitude)),
+    ('End latitude', lambda c: degrees(c.end_latitude)),
+    ('End longitude', lambda c: degrees(c.end_longitude)),
+    ('Latitude at max tension', lambda c: degrees(c.peak_latitude)),
+    ('Longitude at max tension', lambda c: degrees(c.peak_longitude)),
+] + CRUISE_COLUMNS[-1:]
+
 
 def rows(casts, columns):
     """Each cast as a list of report cells for `columns`."""
@@ -273,6 +334,26 @@ class CruiseReport:
     @property
     def rows(self):
         return rows(self.casts, CRUISE_COLUMNS)
+
+    @property
+    def csv_columns(self):
+        return headings(CRUISE_CSV_COLUMNS)
+
+    @property
+    def csv_rows(self):
+        return rows(self.casts, CRUISE_CSV_COLUMNS)
+
+    @property
+    def position_columns(self):
+        return headings(CRUISE_POSITION_COLUMNS)
+
+    @property
+    def position_rows(self):
+        return rows(self.casts, CRUISE_POSITION_COLUMNS)
+
+    @property
+    def positioned(self):
+        return sum(1 for c in self.casts if c.start_latitude is not None)
 
     @property
     def unols_reports(self):

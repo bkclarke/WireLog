@@ -272,7 +272,8 @@ def run_one(cruise, winch, wire, first, last, out_dir, db=None):
         note = f"WireLog's stored readings can't show this ({reason})"
         result.checks = [replace(c, status=checks.Status.NA, detail=note)
                          if c.name in THINNED_CHECKS else c for c in result.checks]
-    written = reports.write_reports(result, out_dir, theme=theme.resolve_theme(None, config),
+    from .report_files import report_theme
+    written = reports.write_reports(result, out_dir, theme=report_theme(),
                                     notebook=False)
     return {
         'winch': winch.name, 'winch_id': winch.pk, 'wire': str(wire), 'wire_id': wire.pk,

@@ -235,6 +235,14 @@ class Cast(models.Model):
     factorofsafety = models.FloatField(db_column='FactorofSafety', blank=False, null=True, verbose_name='Factor of safety')  
     safeworkingtension = models.FloatField(db_column='SafeWorkingTension', blank=False, null=True, verbose_name='Safe Working tension')  
     duration = models.IntegerField(db_column='Duration', blank=True, null=True, verbose_name='Duration')  
+    # The ship's position (decimal degrees, WGS-84) at the start, the end and
+    # the max tension, from nav-qa-processing's one-minute file (cast_positions.py).
+    start_latitude = models.FloatField(blank=True, null=True)
+    start_longitude = models.FloatField(blank=True, null=True)
+    end_latitude = models.FloatField(blank=True, null=True)
+    end_longitude = models.FloatField(blank=True, null=True)
+    peak_latitude = models.FloatField(blank=True, null=True, verbose_name='Latitude at max tension')
+    peak_longitude = models.FloatField(blank=True, null=True, verbose_name='Longitude at max tension')
 
 
     class Meta:
@@ -313,6 +321,21 @@ class Cast(models.Model):
         """The end time as the plots page reads it."""
         if self.enddate:
             return self.enddate.strftime("%Y-%m-%dT%H:%M:%S")
+
+    @property
+    def start_position(self):
+        from .cast_positions import format_position
+        return format_position(self.start_latitude, self.start_longitude)
+
+    @property
+    def end_position(self):
+        from .cast_positions import format_position
+        return format_position(self.end_latitude, self.end_longitude)
+
+    @property
+    def peak_position(self):
+        from .cast_positions import format_position
+        return format_position(self.peak_latitude, self.peak_longitude)
 
     @property
     def format_timemaxtension(self):
@@ -864,6 +887,17 @@ class SiteSettings(models.Model):
     contact_email = models.EmailField(
         blank=True, default='', verbose_name='Contact email',
         help_text='Who to contact about the wire logs and RVSS reports, e.g. the marine technicians.')
+    nav_one_minute_path = models.CharField(
+        max_length=500, blank=True, default='', verbose_name='Navigation one-minute file',
+        help_text="Where nav-qa-processing writes each cruise's <CRUISE>_1min.geoCSV, as WireLog's server "
+                  "sees it: a file or a directory, with {cruise} for the cruise ID, e.g. "
+                  "/mnt/cruisedata/{cruise}/OpenVDM/NAV_QA. Gives casts their positions. A file uploaded "
+                  "on a cruise's report is used instead.")
+    report_theme_path = models.CharField(
+        max_length=500, blank=True, default='', verbose_name='Report theme',
+        help_text="A theme TOML (page size, fonts, logo, colors, organization) for the PDF reports, "
+                  "as WireLog's server sees it: the same file nav-qa-processing and winch-data-processing "
+                  "read. Blank for the standard look.")
 
     class Meta:
         verbose_name = 'Site settings'

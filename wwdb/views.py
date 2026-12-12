@@ -28,7 +28,7 @@ import io
 import csv
 import zipfile
 from urllib.parse import urlencode
-from . import reports, report_files, rvss_checks
+from . import cast_positions, reports, report_files, rvss_checks
 from datetime import datetime, timedelta, time as dt_time, date
 from django.contrib.auth import logout
 import json
@@ -834,10 +834,38 @@ def cast_table_file(request):
 def cruisereport(request, pk):
     """A cruise's report: each winch's casts, figures and downloads."""
     report = reports.cruise_report(get_object_or_404(Cruise, pk=pk))
+    nav_path, nav_source = cast_positions.find_file(report.cruise)
     return render(request, "wwdb/reports/cruisereport.html", {
         "cruise": report.cruise,
         "report": report,
+        "nav_path": nav_path,
+        "nav_source": nav_source,
     })
+
+
+@admin_required
+def cruise_positions(request, pk):
+    """POST: give the cruise's casts their positions from its one-minute file;
+    with a file (one_minute), keep it as the cruise's file first."""
+    cruise = get_object_or_404(Cruise, pk=pk)
+    if request.method == 'POST':
+        report = reports.cruise_report(cruise)
+        try:
+            if request.FILES.get('one_minute'):
+                track = cast_positions.save_upload(cruise, request.FILES['one_minute'])
+                placed = cast_positions.set_positions(report.casts, track)
+            else:
+                placed, track = cast_positions.load_cruise_positions(cruise, report.casts)
+        except cast_positions.NavFileError as error:
+            messages.error(request, str(error))
+        else:
+            first, last = (track.times[0], track.times[-1]) if len(track) else (None, None)
+            messages.success(request, (
+                f'{placed} of {len(report.casts)} casts have positions, from {track.path.name} '
+                f'({len(track):,} fixes{f", {first:%Y-%m-%d %H:%M} to {last:%Y-%m-%d %H:%M}" if first else ""}).'
+                + ('' if placed == len(report.casts) else
+                   ' The rest started outside the track or in a gap of over 3 minutes.')))
+    return redirect('cruisereport', pk=cruise.pk)
 
 
 def cruise_report_file(request, pk):

@@ -3298,3 +3298,145 @@ class RvssChecksTests(TestCase):
         self.client.post(reverse('sheave_add') + f'?winch={self.winch.pk}',
                          {'winch': self.winch.pk, 'position': 2, 'name': 'A-frame', 'tread_diameter': '18'})
         self.assertEqual(list(self.winch.sheaves.values_list('name', flat=True)), ['Block', 'A-frame'])
+
+
+ONE_MINUTE_FILE = """#dataset: GeoCSV 2.0
+#title: Processed Trackline Navigation Data: One Minute Resolution
+#field_unit: ISO_8601,degree_east,degree_north,meter/second,degree
+#field_type: datetime,float,float,float,float
+#field_standard_name: iso_time,ship_longitude,ship_latitude,speed_made_good,course_made_good
+#delimiter: ,
+#field_missing: NAN
+#cruise_id: TEST2611
+iso_time,ship_longitude,ship_latitude,speed_made_good,course_made_good
+2026-11-20T00:00:00.00Z,-117.0000000000,32.0000000000,1.00,90.0
+2026-11-20T00:01:00.00Z,-116.9000000000,32.1000000000,1.00,90.0
+2026-11-20T00:02:00.00Z,NAN,NAN,NAN,NAN
+2026-11-20T00:10:00.00Z,-116.5000000000,32.5000000000,1.00,90.0
+2026-11-20T00:11:00.00Z,-116.4000000000,32.6000000000,1.00,90.0
+"""
+
+
+class CastPositionsTests(TestCase):
+    """Cast positions from nav-qa-processing's one-minute file (#19)."""
+
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        self.admin = User.objects.create_superuser('admin', password='x')
+        self.client.force_login(self.admin)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+        (self.dir / 'TEST2611_1min.geoCSV').write_text(ONE_MINUTE_FILE)
+        self.winch = Winch.objects.create(name='CTD')
+        self.cruise = Cruise.objects.create(number='TEST2611', startdate=date(2026, 11, 20), enddate=date(2026, 11, 20))
+        self.cast = Cast.objects.create(winch=self.winch, startdate=datetime(2026, 11, 20, 0, 0, 30),
+                                        enddate=datetime(2026, 11, 20, 0, 10, 30),
+                                        timemaxtension=datetime(2026, 11, 20, 0, 5), maxtension=1000)
+        upload_dir = patch('wwdb.cast_positions.UPLOAD_DIR', self.dir / 'uploads')
+        upload_dir.start()
+        self.addCleanup(upload_dir.stop)
+
+    def track(self):
+        from .cast_positions import read_track
+        return read_track(self.dir / 'TEST2611_1min.geoCSV')
+
+    def test_interpolates_between_fixes_and_not_across_gaps(self):
+        track = self.track()
+        self.assertEqual(len(track), 4)  # The NAN record is left out.
+        lat, lon = track.position_at(datetime(2026, 11, 20, 0, 0, 30))
+        self.assertAlmostEqual(lat, 32.05)
+        self.assertAlmostEqual(lon, -116.95)
+        self.assertIsNone(track.position_at(datetime(2026, 11, 20, 0, 5)))  # 9 minutes without a fix
+        self.assertIsNone(track.position_at(datetime(2026, 11, 19, 23, 59)))  # Before the track
+        self.assertEqual(track.position_at(datetime(2026, 11, 20, 0, 10)), (32.5, -116.5))
+
+    def test_antimeridian(self):
+        from .cast_positions import Track
+        track = Track([datetime(2026, 1, 1, 0, 0), datetime(2026, 1, 1, 0, 1)], [0.0, 0.0], [179.9, -179.9], None)
+        self.assertAlmostEqual(track.position_at(datetime(2026, 1, 1, 0, 0, 45))[1], -179.95)
+
+    def test_the_r2r_sample_reads(self):
+        from pathlib import Path
+        from .cast_positions import read_track
+        sample = self.dir / 'SP2613_1min.geoCSV'
+        sample.write_text('\n'.join([
+            '#dataset: GeoCSV 2.0', '#field_missing: NAN', '#delimiter: ,',
+            'iso_time,ship_longitude,ship_latitude,speed_made_good,course_made_good',
+            '2026-07-09T15:12:00.00Z,-117.2337376447,32.7027444420,3.29,155.905']))
+        self.assertEqual(read_track(sample).position_at(datetime(2026, 7, 9, 15, 12)), (32.7027444420, -117.2337376447))
+
+    def test_a_file_without_the_columns_says_so(self):
+        from .cast_positions import NavFileError, read_track
+        bad = self.dir / 'bad.geoCSV'
+        bad.write_text('time,x,y\n2026-01-01T00:00:00Z,1,2\n')
+        with self.assertRaisesRegex(NavFileError, 'needs iso_time, ship_latitude and ship_longitude'):
+            read_track(bad)
+
+    def test_setting_with_cruise_placeholder_finds_the_file(self):
+        from .cast_positions import find_file
+        site = SiteSettings.load()
+        site.nav_one_minute_path = str(self.dir).replace('TEST2611', '{cruise}')
+        site.save()
+        self.assertEqual(find_file(self.cruise), (self.dir / 'TEST2611_1min.geoCSV', 'setting'))
+        site.nav_one_minute_path = str(self.dir / 'missing')
+        site.save()
+        path, why = find_file(self.cruise)
+        self.assertIsNone(path)
+        self.assertIn("isn't there", why)
+
+    def test_load_positions_and_show_them(self):
+        site = SiteSettings.load()
+        site.nav_one_minute_path = str(self.dir)
+        site.save()
+        page = self.client.get(reverse('cruisereport', args=[self.cruise.pk]))
+        self.assertContains(page, 'TEST2611_1min.geoCSV')
+        response = self.client.post(reverse('cruise_positions', args=[self.cruise.pk]), follow=True)
+        self.assertContains(response, '1 of 1 casts have positions')
+        self.cast.refresh_from_db()
+        self.assertAlmostEqual(self.cast.end_latitude, 32.55)
+        self.assertIsNone(self.cast.peak_latitude)  # In the gap
+        self.assertEqual(self.cast.start_position, '32° 03.000′ N, 116° 57.000′ W')
+        self.assertContains(self.client.get(reverse('castdetail', args=[self.cast.pk])), '32° 03.000′ N')
+        csv_text = self.client.get(reverse('cruise_report_file', args=[self.cruise.pk]), {'format': 'csv'}).content.decode()
+        self.assertIn('Start latitude,Start longitude', csv_text)
+        self.assertIn('32.05,-116.95', csv_text)
+        pdf = self.client.get(reverse('cruise_report_file', args=[self.cruise.pk]), {'format': 'pdf'})
+        self.assertTrue(pdf.content.startswith(b'%PDF'))
+
+    def test_upload(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        upload = SimpleUploadedFile('TEST2611_1min.geoCSV', ONE_MINUTE_FILE.encode())
+        self.client.post(reverse('cruise_positions', args=[self.cruise.pk]), {'one_minute': upload})
+        self.cast.refresh_from_db()
+        self.assertAlmostEqual(self.cast.start_latitude, 32.05)
+        page = self.client.get(reverse('cruisereport', args=[self.cruise.pk]))
+        self.assertContains(page, 'uploaded')
+        junk = SimpleUploadedFile('junk.csv', b'nothing here')
+        response = self.client.post(reverse('cruise_positions', args=[self.cruise.pk]), {'one_minute': junk}, follow=True)
+        self.assertContains(response, 'needs iso_time')
+        self.assertContains(response, 'TEST2611_1min.geoCSV')  # The earlier upload is kept.
+
+    def test_report_theme_must_load(self):
+        theme = self.dir / 'theme.toml'
+        theme.write_text('organization = "R/V Test"\n[colors]\nprimary = "#123456"\n')
+        data = {'vessel_name': 'Test', 'institution': '', 'contact_email': '', 'nav_one_minute_path': '',
+                'report_theme_path': str(theme)}
+        self.assertEqual(self.client.post(reverse('sitesettings'), data).status_code, 302)
+        from .report_files import page_layout, report_theme
+        self.assertEqual(report_theme().colors.primary, '#123456')
+        lay = page_layout()
+        self.assertGreater(lay.page[0], lay.page[1])  # landscape
+        pdf = self.client.get(reverse('cruise_report_file', args=[self.cruise.pk]), {'format': 'pdf'})
+        self.assertTrue(pdf.content.startswith(b'%PDF'))
+        theme.write_text('colour = "red"\n')
+        response = self.client.post(reverse('sitesettings'), data)
+        self.assertContains(response, "The theme can&#x27;t be used", status_code=400)
+
+    def test_command(self):
+        from io import StringIO
+        from django.core.management import call_command
+        out = StringIO()
+        call_command('cast_positions', 'TEST2611', '--file', str(self.dir / 'TEST2611_1min.geoCSV'), stdout=out)
+        self.assertIn('1 of 1 casts have positions', out.getvalue())

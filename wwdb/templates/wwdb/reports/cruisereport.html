@@ -75,6 +75,9 @@
     }
 </style>
 
+{% for message in messages %}
+<div class="container px-4"><div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} mt-3 mb-0" role="alert">{{ message }}</div></div>
+{% endfor %}
 <div class="container p-4">
 
     <!-- Cruise Information Banner -->
@@ -133,6 +136,37 @@
 
 </div>
 
+<div class="container px-4">
+    <h4>Cast positions</h4>
+    <p class="mb-2">
+        {{ report.positioned }} of {{ report.casts|length }} casts have positions.
+        {% if nav_path %}
+        <span class="text-muted small">One-minute file: <code>{{ nav_path.name }}</code>
+            ({% if nav_source == 'uploaded' %}uploaded{% else %}from Setup › Vessel{% endif %})</span>
+        {% else %}
+        <span class="text-muted small">{{ nav_source }}</span>
+        {% endif %}
+    </p>
+    {% if user.is_superuser %}
+    <div class="d-flex flex-wrap align-items-center" style="gap: 12px">
+        {% if nav_path %}
+        <form method="post" action="{% url 'cruise_positions' cruise.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-primary btn-sm">Load positions</button>
+        </form>
+        {% endif %}
+        <form method="post" action="{% url 'cruise_positions' cruise.pk %}" enctype="multipart/form-data"
+              class="d-flex flex-wrap align-items-center" style="gap: 8px">
+            {% csrf_token %}
+            <label for="id_one_minute" class="small text-muted mb-0">Or upload nav-qa-processing's <code>_1min.geoCSV</code>:</label>
+            <input type="file" name="one_minute" id="id_one_minute" accept=".geoCSV,.geocsv,.csv" required class="form-control-file" style="max-width: 280px">
+            <button type="submit" class="btn btn-outline-primary btn-sm">Upload and load</button>
+        </form>
+    </div>
+    <p class="small text-muted mt-2 mb-0">Each cast gets the ship's position at its start, end and max tension, between the one-minute fixes either side.</p>
+    {% endif %}
+</div>
+
 <div class="container p-4">
 
     <h4>Cast summary</h4>
@@ -153,6 +187,7 @@
                 <th>time of max tension</th>
                 <th>Wet end tag</th>
                 <th>Dry end tag</th>
+                <th>Start position</th>
             </tr>
         </thead>
 
@@ -170,6 +205,7 @@
             <td>{{cast.format_timemaxtension}}</td>
             <td>{{cast.wetendtag}}</td>
             <td>{{cast.dryendtag}}</td>
+            <td class="text-nowrap">{{cast.start_position}}</td>
         </tr>
         {% endfor %}
     </table>

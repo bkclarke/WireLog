@@ -49,6 +49,7 @@ and edit and recalculate for admins.
         <table class="table table-sm">
             <tr><th scope="row">Max tension</th><td>{% if cast.maxtension is not None %}{{ cast.maxtension }} lbs{% if cast.percent_of_swt is not None %} <span class="{% if cast.percent_of_swt > 100 %}text-danger font-weight-bold{% else %}text-muted{% endif %}">({{ cast.percent_of_swt }}% of safe working tension)</span>{% endif %}{% endif %}</td></tr>
             <tr><th scope="row">Time of max tension</th><td>{{ cast.timemaxtension|date:"Y-m-d H:i:s" }}</td></tr>
+            <tr><th scope="row">Position at max tension</th><td>{{ cast.peak_position }}</td></tr>
             <tr><th scope="row">Payout at max tension</th><td>{% if cast.payoutmaxtension is not None %}{{ cast.payoutmaxtension }} m{% endif %}</td></tr>
             <tr><th scope="row">Meter mark at max tension</th><td>{{ cast.metermaxtension|default_if_none:"" }}</td></tr>
             <tr><th scope="row">Lowest factor of safety</th><td>{{ cast.min_factor_of_safety|default_if_none:"" }}{% if cast.min_factor_of_safety and cast.factorofsafety %} <span class="text-muted">(breaking load {{ cast.breaking_load|floatformat:0 }} lbs over max tension; required {{ cast.factorofsafety }})</span>{% endif %}</td></tr>
@@ -63,6 +64,7 @@ and edit and recalculate for admins.
         <table class="table table-sm">
             <tr><th scope="row">Start</th><td>{{ cast.startdate|date:"Y-m-d H:i:s" }}{% if cast.startoperator %} <span class="text-muted">by {{ cast.startoperator }}</span>{% endif %}</td></tr>
             <tr><th scope="row">End</th><td>{{ cast.enddate|date:"Y-m-d H:i:s" }}{% if cast.endoperator %} <span class="text-muted">by {{ cast.endoperator }}</span>{% endif %}</td></tr>
+            <tr><th scope="row">Positions</th><td>{% if cast.start_position or cast.end_position %}Start {{ cast.start_position|default:"–" }}<br>End {{ cast.end_position|default:"–" }}{% else %}<span class="text-muted small">None yet: load them from the cruise report</span>{% endif %}</td></tr>
             <tr><th scope="row">Duration</th><td>{% if cast.duration is not None %}{{ cast.duration }} min{% endif %}</td></tr>
             <tr><th scope="row">Winch</th><td>{% if cast.winch %}<a href="{% url 'winchdetail' cast.winch.pk %}">{{ cast.winch }}</a>{% endif %}</td></tr>
             <tr><th scope="row">Tension member</th><td>{% if cast.wire %}<a href="{% url 'wiredetail' cast.wire.pk %}">{{ cast.wire }}</a>{% endif %}</td></tr>

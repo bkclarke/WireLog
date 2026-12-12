@@ -1074,9 +1074,25 @@ class SiteSettingsForm(ModelForm):
 
     class Meta:
         model = SiteSettings
-        fields = ['vessel_name', 'institution', 'contact_email']
+        fields = ['vessel_name', 'institution', 'contact_email', 'nav_one_minute_path', 'report_theme_path']
         widgets = {
             'vessel_name': forms.TextInput(attrs={'class': 'form-control', 'style': 'max-width: 450px'}),
             'institution': forms.TextInput(attrs={'class': 'form-control', 'style': 'max-width: 450px'}),
             'contact_email': forms.EmailInput(attrs={'class': 'form-control', 'style': 'max-width: 450px'}),
+            'nav_one_minute_path': forms.TextInput(attrs={'class': 'form-control', 'style': 'max-width: 650px',
+                                                          'placeholder': '/mnt/cruisedata/{cruise}/OpenVDM/NAV_QA'}),
+            'report_theme_path': forms.TextInput(attrs={'class': 'form-control', 'style': 'max-width: 650px',
+                                                        'placeholder': '/mnt/config/report_theme.toml'}),
         }
+
+    def clean_report_theme_path(self):
+        """Only a theme file that loads: an error here, not a PDF in the standard look."""
+        from winch_data_processing.theme import ThemeError
+        from .report_files import load_report_theme
+        path = self.cleaned_data.get('report_theme_path', '').strip()
+        if path:
+            try:
+                load_report_theme(path)
+            except ThemeError as error:
+                raise ValidationError(f"The theme can't be used: {error}")
+        return path
