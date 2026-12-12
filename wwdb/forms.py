@@ -1,5 +1,4 @@
 from django import forms
-from django.forms import ModelForm
 from .models import *
 from bootstrap_datepicker_plus.widgets import DatePickerInput, DateTimePickerInput
 from django.forms.widgets import HiddenInput
@@ -7,7 +6,31 @@ from datetime import datetime
 from django.core.exceptions import ValidationError
 from django.forms import modelformset_factory
 from django.utils import timezone
+from django.db import models
 from django.db.models import Q
+
+
+def single_line_text(db_field, **kwargs):
+    """Long-text model fields (most names and numbers here are TextFields)
+    get a one-line box, not Django's default textarea; notes keep the
+    textarea. A widget a form names in its Meta wins."""
+    if isinstance(db_field, models.TextField) and db_field.name != 'notes' and 'widget' not in kwargs:
+        kwargs['widget'] = forms.TextInput
+    return db_field.formfield(**kwargs)
+
+
+class SingleLineTextMetaclass(type(forms.ModelForm)):
+    """Gives each model form's Meta the single_line_text callback (Django
+    reads it only from a form's own Meta) unless it names its own."""
+    def __new__(mcs, name, bases, attrs):
+        meta = attrs.get('Meta')
+        if meta is not None and not hasattr(meta, 'formfield_callback'):
+            meta.formfield_callback = single_line_text
+        return super().__new__(mcs, name, bases, attrs)
+
+
+class ModelForm(forms.ModelForm, metaclass=SingleLineTextMetaclass):
+    """The base of every model form here: long-text fields get one-line boxes."""
 
 
 # ---------------------------------------------------------------------------
@@ -487,7 +510,7 @@ class LubricationForm(TensionMemberRecordForm):
 LubricationAddForm = LubricationEditForm = LubricationForm
 
 
-class WinchOperatorTableForm(forms.ModelForm):
+class WinchOperatorTableForm(ModelForm):
     status = active_checkbox('Only active operators can be chosen for new casts.')
 
     class Meta:
@@ -499,7 +522,7 @@ class WinchOperatorTableForm(forms.ModelForm):
         }
 
 
-class DeploymentTableForm(forms.ModelForm):
+class DeploymentTableForm(ModelForm):
     status = active_checkbox('Only active deployment types can be chosen for new casts.')
 
     class Meta:
@@ -512,7 +535,7 @@ class DeploymentTableForm(forms.ModelForm):
             'notes': forms.Textarea(attrs={'rows': 3}),
         }
 
-class WinchTableForm(forms.ModelForm):
+class WinchTableForm(ModelForm):
     status = active_checkbox('Only active winches can be chosen for new casts and wire assignments.')
 
     class Meta:
@@ -864,21 +887,21 @@ READING_WIDGETS = {
 READING_FIELDS = ['appliedload', 'loadcelltension', 'loadcellrawmv']
 
 
-class TensionVerificationForm(forms.ModelForm):
+class TensionVerificationForm(ModelForm):
     class Meta:
         model = TensionVerification
         fields = READING_FIELDS
         widgets = READING_WIDGETS
 
 
-class TensionCalibrationForm(forms.ModelForm):
+class TensionCalibrationForm(ModelForm):
     class Meta:
         model = TensionCalibration
         fields = READING_FIELDS
         widgets = READING_WIDGETS
 
 
-class CalibrationVerificationForm(forms.ModelForm):
+class CalibrationVerificationForm(ModelForm):
     class Meta:
         model = CalibrationVerification
         fields = READING_FIELDS
@@ -940,7 +963,7 @@ class UDPStreamForm(ModelForm):
 
         return cleaned_data
 
-class WinchLoggingForm(forms.ModelForm):
+class WinchLoggingForm(ModelForm):
 
     class Meta:
         model = Winch
@@ -995,7 +1018,7 @@ class WinchLoggingForm(forms.ModelForm):
         return cleaned_data
 
 
-class SiteSettingsForm(forms.ModelForm):
+class SiteSettingsForm(ModelForm):
 
     class Meta:
         model = SiteSettings

@@ -2027,3 +2027,32 @@ class OneErrorStyleTests(TestCase):
         html = self.client.post(reverse('lubricationtypeadd'), {'name': ''}).content.decode()
         self.assertRegex(html, r'name="name"[^>]*class="form-control is-invalid"|class="form-control is-invalid"[^>]*name="name"')
         self.assertIn('invalid-feedback d-block', html)
+
+
+class SingleLineTextTests(TestCase):
+    """Names, numbers and the like are one-line boxes; only notes are textareas."""
+
+    def test_only_notes_are_textareas(self):
+        import inspect
+        from django import forms as django_forms
+        from . import forms
+        found = {}
+        for name, cls in inspect.getmembers(forms, inspect.isclass):
+            if issubclass(cls, django_forms.ModelForm) and cls.__module__ == forms.__name__:
+                self.assertTrue(issubclass(cls, forms.ModelForm), f'{name} should use the shared ModelForm')
+                try:
+                    form = cls()
+                except Exception:
+                    continue
+                textareas = [f for f, field in form.fields.items()
+                             if isinstance(field.widget, django_forms.Textarea) and f != 'notes']
+                if textareas:
+                    found[name] = textareas
+        self.assertEqual(found, {})
+
+    def test_winch_form_draws_inputs(self):
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        html = self.client.get(reverse('winchtableadd')).content.decode()
+        for name in ('name', 'manufacturer', 'model', 'serial_number'):
+            self.assertRegex(html, rf'<input type="text" name="{name}"')
+        self.assertNotIn('<textarea', html)
