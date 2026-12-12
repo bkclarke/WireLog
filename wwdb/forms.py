@@ -10,6 +10,16 @@ from django.utils import timezone
 from django.db.models import Q
 
 
+def active_wires(instance=None, field='wire'):
+    """Tension members to offer in a form: the active ones, plus the
+    record's own when editing one for a retired tension member."""
+    choices = Q(status=True)
+    current = getattr(instance, f'{field}_id', None) if instance is not None else None
+    if current is not None:
+        choices |= Q(pk=current)
+    return Wire.objects.filter(choices)
+
+
 CAST_WIDGETS = {
     'startdate': DateTimePickerInput(),
     'enddate': DateTimePickerInput(),
@@ -58,6 +68,8 @@ class CastForm(ModelForm):
             if current is not None:
                 choices |= Q(pk=current)
             self.fields[name].queryset = model.objects.filter(choices)
+        if 'wire' in self.fields:
+            self.fields['wire'].queryset = active_wires(self.instance)
         for name in ('wirerinse', 'flagforreview'):
             if name in self.fields:
                 self.fields[name].initial = bool(getattr(self.instance, name, False))
@@ -308,7 +320,7 @@ class AddCutbackReterminationForm(ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         # Customize wire dropdown labels
-        self.fields['wire'].queryset = Wire.objects.all()
+        self.fields['wire'].queryset = active_wires(self.instance)
         choices = []
         for wire in self.fields['wire'].queryset:
             if wire.active_winch:
@@ -380,7 +392,7 @@ class EditCutbackReterminationForm(ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         # Customize wire dropdown labels
-        self.fields['wire'].queryset = Wire.objects.all()
+        self.fields['wire'].queryset = active_wires(self.instance)
         choices = []
         for wire in self.fields['wire'].queryset:
             if wire.active_winch:
@@ -497,7 +509,7 @@ class BreaktestForm(ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         # Customize wire dropdown labels
-        self.fields['wire'].queryset = Wire.objects.all()
+        self.fields['wire'].queryset = active_wires(self.instance)
         choices = []
         for wire in self.fields['wire'].queryset:
             if wire.active_winch:
@@ -560,7 +572,7 @@ class LubricationForm(ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         # Customize wire dropdown labels
-        self.fields['wire'].queryset = Wire.objects.all()
+        self.fields['wire'].queryset = active_wires(self.instance)
         choices = []
         for wire in self.fields['wire'].queryset:
             if wire.active_winch:
@@ -740,7 +752,6 @@ class WireEditForm(ModelForm):
             'wirerope',
             'dateacquired',
             'status',
-            'ownershipstatus',
             'factorofsafety',
             'dryendtag',
             'notes',
@@ -768,9 +779,6 @@ class WireEditForm(ModelForm):
             ),
             "status": forms.CheckboxInput(
                 attrs={"class": "form-check-input"}
-            ),
-            "ownershipstatus": forms.Select(
-                attrs={"class": "form-control", "style": "max-width: 100%;"}
             ),
         }
 
@@ -857,7 +865,6 @@ class WireAddForm(ModelForm):
             'wirerope',
             'dateacquired',
             'status',
-            'ownershipstatus',
             'factorofsafety',
             'dryendtag',
             'notes',
@@ -882,9 +889,6 @@ class WireAddForm(ModelForm):
             ),
             "status": forms.CheckboxInput(
                 attrs={"class": "form-check-input"}
-            ),
-            "ownershipstatus": forms.Select(
-                attrs={"class": "form-control", "style": "max-width: 100%;"}
             ),
         }
 
@@ -973,6 +977,7 @@ class WireLocationForm(ModelForm):
             choices |= Q(pk=self.instance.winch_id)
         self.fields['winch'].queryset = Winch.objects.filter(choices)
         self.fields['winch'].empty_label = 'None (on a storage drum)'
+        self.fields['wireid'].queryset = active_wires(self.instance, 'wireid')
         if not self.instance.pk and not self.initial.get('date'):
             self.initial['date'] = datetime.today().date()
 
@@ -1041,7 +1046,7 @@ class CalibrationWorksheetForm(ModelForm):
         super().__init__(*args, **kwargs)
 
         # Customize wire dropdown labels
-        self.fields['wire'].queryset = Wire.objects.all()
+        self.fields['wire'].queryset = active_wires(self.instance)
         choices = []
         for wire in self.fields['wire'].queryset:
             if wire.active_winch:

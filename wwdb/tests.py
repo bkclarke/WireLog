@@ -1358,3 +1358,48 @@ class AddTensionMemberFormTests(TestCase):
         wire = Wire.objects.get(nsfid='NEW-1')
         self.assertEqual(wire.dryendtag, 10)  # 32.8 ft
         self.assertEqual(CutbackRetermination.objects.get(wire=wire).wetendtag, 10000)  # 32808.4 ft
+
+
+class RetiredTensionMemberTests(TestCase):
+    """One Active/Retired status: retired tension members drop out of the
+    forms and the tension members table, but keep their records."""
+
+    def setUp(self):
+        from .models import Wire
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.active = Wire.objects.create(nsfid='0043')
+        self.retired = Wire.objects.create(nsfid='0012', status=False)
+
+    def test_new_tension_members_are_active(self):
+        from .models import Wire
+        self.assertTrue(Wire.objects.create(nsfid='0099').status)
+
+    def test_forms_offer_only_active_ones(self):
+        from .forms import (AddCutbackReterminationForm, BreaktestForm, CalibrationWorksheetForm,
+                            LubricationForm, ManualCastForm, WireLocationForm)
+        for form_class, field in ((AddCutbackReterminationForm, 'wire'), (BreaktestForm, 'wire'),
+                                  (LubricationForm, 'wire'), (CalibrationWorksheetForm, 'wire'),
+                                  (ManualCastForm, 'wire'), (WireLocationForm, 'wireid')):
+            with self.subTest(form_class.__name__):
+                queryset = form_class().fields[field].queryset
+                self.assertIn(self.active, queryset)
+                self.assertNotIn(self.retired, queryset)
+
+    def test_editing_an_old_record_keeps_its_retired_wire(self):
+        from .forms import LubricationForm
+        from .models import Lubrication
+        old = Lubrication.objects.create(wire=self.retired, date=date(2020, 1, 1))
+        self.assertIn(self.retired, LubricationForm(instance=old).fields['wire'].queryset)
+
+    def test_table_hides_retired_unless_asked(self):
+        response = self.client.get(reverse('wirelist'))
+        self.assertNotContains(response, '<td>0012', html=False)
+        self.assertContains(response, 'Show retired (1)')
+        response = self.client.get(reverse('wirelist') + '?retired=1')
+        self.assertContains(response, '0012 <span class="badge badge-secondary">Retired</span>', html=False)
+
+    def test_page_says_retired_and_no_ownership(self):
+        response = self.client.get(reverse('wiredetail', args=[self.retired.pk]))
+        self.assertContains(response, '<span class="badge badge-secondary">Retired</span>', html=False)
+        self.assertNotContains(response, 'Ownership')
+        self.assertNotIn('ownershipstatus', self.client.get(reverse('wireadd')).context['form'].fields)

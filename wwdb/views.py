@@ -1221,9 +1221,16 @@ def locationdelete(request, id):
     return redirect('locationlist')
 
 def wirelist(request):
-    """Tension members: ID, type, length, and where each one is now."""
+    """Tension members: ID, type, length, and where each one is now.
+    Retired ones only with ?retired=1."""
+    show_retired = request.GET.get('retired') == '1'
     wires = Wire.objects.select_related('wirerope')
-    return render(request, 'wwdb/inventories/wirelist.html', {'wires': wires})
+    retired = wires.filter(status=False)
+    return render(request, 'wwdb/inventories/wirelist.html', {
+        'wires': wires if show_retired else wires.exclude(status=False),
+        'show_retired': show_retired,
+        'retired_count': retired.count(),
+    })
 
 def wireropedatalist(request):
     wireropes = WireRopeData.objects.all()
@@ -1291,7 +1298,7 @@ def wiredetail(request, pk):
     it has been used, and its move, cutback, break test and lubrication
     history."""
     wire = get_object_or_404(Wire.objects.select_related(
-        'wirerope', 'factorofsafety', 'ownershipstatus'), pk=pk)
+        'wirerope', 'factorofsafety'), pk=pk)
     cutback = wire.active_wire_cutback
     casts = Cast.objects.filter(wire=wire).select_related('winch', 'deploymenttype')
     # Casts are counted from the latest cutback that resets the count.

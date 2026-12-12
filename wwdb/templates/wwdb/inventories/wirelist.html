@@ -7,6 +7,11 @@
 <div class="table-actions">
 {% url 'wireadd' as add_url %}
 {% include "wwdb/includes/add_button.html" with label="Add tension member" %}
+{% if show_retired %}
+<a href="{% url 'wirelist' %}" class="btn btn-outline-secondary btn-sm ml-2">Hide retired</a>
+{% elif retired_count %}
+<a href="{% url 'wirelist' %}?retired=1" class="btn btn-outline-secondary btn-sm ml-2">Show retired ({{ retired_count }})</a>
+{% endif %}
 </div>
 
 <table id="table" class="display nowrap">
@@ -23,7 +28,7 @@
     <tbody>
     {% for wire in wires %}
     <tr>
-        <td>{{ wire.nsfid|default:"Unnamed" }}</td>
+        <td>{{ wire.nsfid|default:"Unnamed" }}{% if wire.status is False %} <span class="badge badge-secondary">Retired</span>{% endif %}</td>
         <td>{{ wire.wirerope|default:"" }}</td>
         <td>{{ wire.active_length|default:"" }}</td>
         <td>{{ wire.active_location|default:"" }}</td>

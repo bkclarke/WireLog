@@ -904,19 +904,6 @@ class WireRopeData(models.Model):
             return ''
         return format(Decimal(self.diameter).normalize(), 'f')
 
-class OwnershipStatus(models.Model):
-    id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)    
-    status = models.TextField(db_column='Status', blank=True, null=True, verbose_name='Status', validators=[validate_commas])  
-
-
-    class Meta:
-        managed = True
-        db_table = 'OwnershipStatus'
-        verbose_name_plural = "OwnershipStatus"
-
-    def __str__(self):
-        return str(self.status)
-
 class Wire(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)  
     wirerope = models.ForeignKey(WireRopeData, models.DO_NOTHING, db_column='WireRopeId', blank=True, null=True, verbose_name='Wire type')    
@@ -926,8 +913,8 @@ class Wire(models.Model):
                              help_text='The NSF Wire Pool ID for pool wires, or your own ID otherwise.')  
     dateacquired = models.DateField(db_column='DateAcquired', blank=True, null=True, verbose_name='Date acquired', validators=[MaxValueValidator(limit_value=date.today)])  
     notes = models.TextField(db_column='Notes', blank=True, null=True, verbose_name='notes', validators=[validate_commas])  
-    status = models.BooleanField(db_column='Status', blank=True, null=True, verbose_name='Active status')
-    ownershipstatus = models.ForeignKey(OwnershipStatus, models.DO_NOTHING, db_column='OwnershipStatusId', blank=True, null=True, verbose_name='Ownership status')  
+    status = models.BooleanField(db_column='Status', blank=True, null=True, default=True, verbose_name='Active',
+                                 help_text='Uncheck when the tension member is retired (returned to the pool, scrapped or sold). Retired ones are not offered in the forms; their records are kept.')
     factorofsafety = models.ForeignKey(FactorOfSafety, models.DO_NOTHING, db_column='FactorofSafety', blank=True, null=True, related_name='wirefactorofsafety', verbose_name='Factor of safety',
                                        limit_choices_to={'factorofsafety__gte': MIN_FACTOR_OF_SAFETY})
     dryendtag = models.IntegerField(db_column='DryEndTag', blank=True, null=True, verbose_name='Dry end tag value (m)')  

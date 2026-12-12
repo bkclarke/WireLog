@@ -18,7 +18,7 @@ been used, and its history (views.wiredetail).
     {% if wire.status %}
     <span class="badge badge-success">Active</span>
     {% else %}
-    <span class="badge badge-secondary">Inactive</span>
+    <span class="badge badge-secondary">Retired</span>
     {% endif %}
     {% if wire.wirerope %}<span class="text-muted">{{ wire.wirerope }}</span>{% endif %}
 </div>
@@ -41,8 +41,6 @@ been used, and its history (views.wiredetail).
                 <dd class="col-6">{{ wire.manufacturerid|default:"—" }}</dd>
                 <dt class="col-6 font-weight-normal text-muted">Date acquired</dt>
                 <dd class="col-6">{{ wire.dateacquired|date:"Y-m-d"|default:"—" }}</dd>
-                <dt class="col-6 font-weight-normal text-muted">Ownership</dt>
-                <dd class="col-6">{{ wire.ownershipstatus|default:"—" }}</dd>
                 <dt class="col-6 font-weight-normal text-muted">Notes</dt>
                 <dd class="col-6 mb-0">{{ wire.notes|default:"—"|linebreaksbr }}</dd>
             </dl>
