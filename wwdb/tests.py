@@ -831,7 +831,7 @@ class WetEndTagTests(TestCase):
 
     def test_edit_dialog_shows_the_latest_wet_end_tag_read_only(self):
         response = self.client.get(reverse('wireedit', args=[self.wire.pk]))
-        self.assertContains(response, '<div class="form-control-plaintext">8000 m</div>', html=False)
+        self.assertContains(response, 'value="8000 m" disabled', html=False)
         self.assertContains(response, 'From the latest cutback (2026-12-01)')
         self.assertContains(response, self.cutback_url)
         self.assertNotIn('wetendtag', response.context['form'].fields)
@@ -1476,7 +1476,7 @@ class TensionMemberEditMatchesAddTests(TestCase):
     def test_read_only_values_in_place(self):
         response = self.client.get(self.url)
         self.assertContains(response, 'None (on a storage drum)')
-        self.assertContains(response, '<div class="form-control-plaintext">12000 lbf</div>', html=False)
+        self.assertContains(response, 'value="12000 lbf" disabled', html=False)
         self.assertContains(response, f'href="{reverse("breaktestadd")}?wire={self.wire.pk}"')
         self.assertContains(response, 'Edit tension member')
 
@@ -1534,13 +1534,13 @@ class WireMoveFromTests(TestCase):
 
     def test_add_form_shows_current_place(self):
         response = self.client.get(reverse('wirelocationadd') + f'?wire={self.wire.pk}')
-        self.assertContains(response, '<span id="current-place">Storage drum, Ship</span>', html=False)
+        self.assertContains(response, 'value="Storage drum, Ship" disabled id="current-place"', html=False)
         self.assertRegex(response.content.decode(), rf'<option value="{self.wire.pk}"[^>]*data-place="Storage drum, Ship"')
         self.assertContains(self.client.get(reverse('wirelocationadd')), 'Choose a tension member')
 
     def test_edit_form_shows_moved_from(self):
         response = self.client.get(reverse('wirelocationedit', args=[self.second.pk]))
-        self.assertContains(response, 'Moved from:</span> CTD Winch, Ship', html=False)
+        self.assertContains(response, 'value="CTD Winch, Ship" disabled', html=False)
         response = self.client.get(reverse('wirelocationedit', args=[self.first.pk]))
         self.assertContains(response, 'Nowhere (its first move)')
 
@@ -1626,3 +1626,14 @@ class SharedFormRulesTests(TestCase):
                      'winchadd', 'wincheditstatus', 'wireeditfactorofsafety'):
             with self.subTest(name), self.assertRaises(NoReverseMatch):
                 reverse(name, args=[1]) if 'add' not in name else reverse(name)
+
+
+class ReadOnlyFieldTests(TestCase):
+    """Values an edit form shows but doesn't change are disabled inputs."""
+
+    def test_no_plain_text_values_in_forms(self):
+        import pathlib
+        templates = pathlib.Path(__file__).parent / 'templates'
+        offenders = [str(p.relative_to(templates)) for p in templates.rglob('*.html')
+                     if 'form-control-plaintext' in p.read_text(encoding='utf-8')]
+        self.assertEqual(offenders, [])

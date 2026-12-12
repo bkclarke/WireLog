@@ -1,5 +1,5 @@
 /*
- * The wire move form's "Currently" line: a <select data-shows-place="ID">
+ * The wire move form's "Currently at" field: a <select data-shows-place="ID">
  * whose options carry data-place (forms.PlaceSelect) shows the chosen
  * option's place in the element with that ID. Listens on the document, so
  * it also works on forms loaded into the edit dialog. The form's location
@@ -15,8 +15,14 @@ document.addEventListener('change', function (e) {
         return;
     }
     const option = select.selectedOptions[0];
-    target.textContent = !option || !option.value ? 'Choose a tension member'
+    const text = !option || !option.value ? 'Choose a tension member'
         : option.dataset.place || 'Nowhere yet (no moves recorded)';
+    // A disabled input (includes/readonly_field.html), or plain text.
+    if ('value' in target) {
+        target.value = text;
+    } else {
+        target.textContent = text;
+    }
     // Start the location at the tension member's current one.
     const location = select.form && select.form.elements.location;
     if (location && option && option.dataset.location) {

@@ -17,12 +17,14 @@ cutback form.
     </div>
 </div>
 
+<div class="form-row">
 {% if form.instance.pk %}
-<p class="mb-3"><span class="text-muted">Moved from:</span> {{ form.moved_from }}</p>
+{% include "wwdb/includes/readonly_field.html" with label="Moved from" value=form.moved_from cols="col-md-12" %}
 {% else %}
 {# Updated by static/js/current-place.js when another tension member is chosen. #}
-<p class="mb-3"><span class="text-muted">Currently:</span> <span id="current-place">{{ form.current_place|default:"Choose a tension member" }}</span></p>
+{% include "wwdb/includes/readonly_field.html" with label="Currently at" id="current-place" value=form.current_place empty="Choose a tension member" cols="col-md-12" %}
 {% endif %}
+</div>
 
 <div class="form-group mb-3">
     {{ form.winch.label_tag }}

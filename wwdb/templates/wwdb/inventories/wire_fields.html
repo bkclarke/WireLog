@@ -24,9 +24,9 @@ breaking load.
     {% include "wwdb/inventories/wire_field.html" with field=form.location %}
     {% include "wwdb/inventories/wire_field.html" with field=form.winch help='Choose "None (on a storage drum)" if it is not on a winch.' %}
     {% else %}
-    {% include "wwdb/inventories/wire_readonly.html" with label="Location" value=move.location %}
-    {% if move and not move.winch %}{% include "wwdb/inventories/wire_readonly.html" with label="Winch" value="None (on a storage drum)" help='Changed by <a href="'|add:move_url|add:'">moving it</a>.' %}
-    {% else %}{% include "wwdb/inventories/wire_readonly.html" with label="Winch" value=move.winch help='Changed by <a href="'|add:move_url|add:'">moving it</a>.' %}{% endif %}
+    {% include "wwdb/includes/readonly_field.html" with label="Location" value=move.location %}
+    {% if move and not move.winch %}{% include "wwdb/includes/readonly_field.html" with label="Winch" value="None (on a storage drum)" help='Changed by <a href="'|add:move_url|add:'">moving it</a>.' %}
+    {% else %}{% include "wwdb/includes/readonly_field.html" with label="Winch" value=move.winch help='Changed by <a href="'|add:move_url|add:'">moving it</a>.' %}{% endif %}
     {% endif %}
 </div>
 
@@ -38,10 +38,10 @@ breaking load.
     {% else %}
     {% if cutback and cutback.wetendtag is not None %}
     {% with cut_on=cutback.date|date:"Y-m-d"|default:"no date" %}
-    {% include "wwdb/inventories/wire_readonly.html" with label="Wet end tag" cols="col-md-4" value=cutback.wetendtag|stringformat:"s"|add:" m" help='From the latest cutback ('|add:cut_on|add:'); changed by <a href="'|add:cutback_url|add:'">recording one</a>.' %}
+    {% include "wwdb/includes/readonly_field.html" with label="Wet end tag" cols="col-md-4" value=cutback.wetendtag|stringformat:"s"|add:" m" help='From the latest cutback ('|add:cut_on|add:'); changed by <a href="'|add:cutback_url|add:'">recording one</a>.' %}
     {% endwith %}
     {% else %}
-    {% include "wwdb/inventories/wire_readonly.html" with label="Wet end tag" cols="col-md-4" value="" help='Changed by <a href="'|add:cutback_url|add:'">recording a cutback</a>.' %}
+    {% include "wwdb/includes/readonly_field.html" with label="Wet end tag" cols="col-md-4" value="" help='Changed by <a href="'|add:cutback_url|add:'">recording a cutback</a>.' %}
     {% endif %}
     {% include "wwdb/inventories/wire_field.html" with field=form.tag_units cols="col-md-4" help="For the dry end tag." %}
     {% endif %}
@@ -53,10 +53,10 @@ breaking load.
     {% else %}
     {% if break_test and break_test.testedbreakingload is not None %}
     {% with tested_on=break_test.date|date:"Y-m-d"|default:"no date" %}
-    {% include "wwdb/inventories/wire_readonly.html" with label="Tested breaking load" value=break_test.testedbreakingload|stringformat:"s"|add:" lbf" help='From the latest break test ('|add:tested_on|add:'); changed by <a href="'|add:breaktest_url|add:'">recording one</a>.' %}
+    {% include "wwdb/includes/readonly_field.html" with label="Tested breaking load" value=break_test.testedbreakingload|stringformat:"s"|add:" lbf" help='From the latest break test ('|add:tested_on|add:'); changed by <a href="'|add:breaktest_url|add:'">recording one</a>.' %}
     {% endwith %}
     {% else %}
-    {% include "wwdb/inventories/wire_readonly.html" with label="Tested breaking load" value="" help='Changed by <a href="'|add:breaktest_url|add:'">recording a break test</a>.' %}
+    {% include "wwdb/includes/readonly_field.html" with label="Tested breaking load" value="" help='Changed by <a href="'|add:breaktest_url|add:'">recording a break test</a>.' %}
     {% endif %}
     {% endif %}
     {% include "wwdb/inventories/wire_field.html" with field=form.factorofsafety tip="Used to calculate safe working tensions for a wire. May be changed from cruise to cruise as overboarding conditions change." %}

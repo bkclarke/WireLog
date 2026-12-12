@@ -1,6 +1,0 @@
-{# A value recorded elsewhere, shown read-only in the edit form's place for it (wire_fields.html). #}
-<div class="form-group {{ cols|default:'col-md-6' }} mb-3">
-    <label>{{ label }}</label>
-    <div class="form-control-plaintext">{{ value|default:"None recorded" }}</div>
-    {% if help %}<small class="form-text text-muted">{{ help|safe }}</small>{% endif %}
-</div>

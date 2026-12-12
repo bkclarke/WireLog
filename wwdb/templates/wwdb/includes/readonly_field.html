@@ -1,0 +1,12 @@
+{% comment %}
+A value a form shows but does not change (recorded elsewhere, or worked
+out), drawn as a disabled input so it lines up with the fields around it.
+With: label, value, and optionally id, cols (a form-row column class),
+help (may hold a link), empty (shown when there is no value).
+It has no name, so it is never sent with the form.
+{% endcomment %}
+<div class="form-group {{ cols|default:'col-md-6' }} mb-3">
+    <label{% if id %} for="{{ id }}"{% endif %}>{{ label }}</label>
+    <input type="text" class="form-control" value="{% firstof value empty 'None recorded' %}" disabled{% if id %} id="{{ id }}"{% endif %}>
+    {% if help %}<small class="form-text text-muted">{{ help|safe }}</small>{% endif %}
+</div>
