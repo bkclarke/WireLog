@@ -1168,22 +1168,16 @@ def wirelocationlist(request):
     return render(request, 'wwdb/inventories/wirelocationlist.html', context=context)
 
 def wirelocationadd(request):
-    """Record a wire move. With ?winch=<id> (the winch page's Change wire
-    button) or ?wire=<id> (the wire page's Move wire button) that winch or
-    wire is filled in, and saving returns to its page."""
-    winch_id, wire_id = request.GET.get('winch', ''), request.GET.get('wire', '')
-    winch = Winch.objects.filter(pk=winch_id).first() if winch_id.isdigit() else None
+    """Record a wire move. With ?wire=<id> (the wire page's Move button)
+    the wire is filled in, and saving returns to its page."""
+    wire_id = request.GET.get('wire', '')
     wire = Wire.objects.filter(pk=wire_id).first() if wire_id.isdigit() else None
     initial = {'date': date.today(), 'enteredby': request.user.pk}
-    if winch:
-        initial['winch'] = winch.pk
     if wire:
         initial['wireid'] = wire.pk
     form = WireLocationForm(request.POST or None, initial=initial)
     if request.method == 'POST' and form.is_valid():
         form.save()
-        if winch:
-            return redirect('winchdetail', winch.pk)
         if wire:
             return redirect('wiredetail', wire.pk)
         return redirect('wirelocationlist')
@@ -1589,7 +1583,6 @@ def render_winch_page(request, winch, logging_form=None):
         'logger_active': logger_active,
         'logging_form': logging_form,
         'stream_add_url': reverse('udpstream_add') + f'?winch={winch.pk}',
-        'change_wire_url': reverse('wirelocationadd') + f'?winch={winch.pk}',
     }, status=400 if logging_form.errors else 200)
 
 def winchtableadd(request):
