@@ -474,6 +474,15 @@ class NavigationTests(TestCase):
         self.assertContains(response, logout_link, html=True)
         self.assertNotContains(response, 'fixed-bottom')
 
+    def test_footer_credits_the_author_and_links_to_the_source(self):
+        for logged_in in (False, True):
+            if logged_in:
+                self.client.force_login(self.user)
+            with self.subTest(logged_in=logged_in):
+                response = self.client.get(reverse('home'))
+                self.assertContains(response, 'WireLog was created by Bonny Clarke')
+                self.assertContains(response, 'href="https://github.com/bkclarke/WireLog"')
+
     def test_users_see_the_sections_without_system(self):
         self.client.force_login(self.user)
         self.assertEqual(self.header_titles(self.client.get(reverse('wirelist'))), self.USER_SECTIONS)
