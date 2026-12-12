@@ -2,7 +2,7 @@
 <tr>
     <td><a href="{% url 'winchdetail' winch.pk %}">{{ winch.name }}</a></td>
     <td>{{ winch.status|yesno:"Active,Inactive,Inactive" }}</td>
-    <td>{{ winch.ship|default:"" }}</td>
+    <td>{{ winch.manufacturer|default:"" }}</td>
     <td>
         {% for item in row.stream_statuses %}
         <div>

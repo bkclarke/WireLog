@@ -31,6 +31,7 @@ urlpatterns = [
     path('configuration/cruiseconfiguration/', RedirectView.as_view(pattern_name='cruiseconfigurehome')),
     path('configuration/operators/', views.operatorlist, name='operatorlist'),
     path('configuration/deployments/', views.deploymentlist, name='deploymentlist'),
+    path('configuration/vessel/', views.sitesettings, name='sitesettings'),
     path('configuration/winches/', views.winchlist, name='winchlist'),
     path('configuration/winches/<int:pk>/', views.winchdetail, name='winchdetail'),
     path('configuration/factorsofsafety/', views.swtlist, name='swtlist'),

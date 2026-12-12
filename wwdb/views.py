@@ -1566,6 +1566,27 @@ def swttableedit(request, wire_pk):
     return edit_object(request, Wire, wire_pk, SWTTableForm, 'Edit safe working tension',
                        'swtlist')
 
+def sitesettings(request):
+    """Configuration > Vessel: the vessel name and operating institution.
+    Admins edit them; everyone else sees them read-only."""
+    settings_obj = SiteSettings.load()
+    if request.method == 'POST':
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        form = SiteSettingsForm(request.POST, instance=settings_obj)
+        if form.is_valid():
+            form.save()
+            messages.success(request, 'Vessel settings were saved.')
+            return redirect('sitesettings')
+    else:
+        form = SiteSettingsForm(instance=settings_obj)
+    if not request.user.is_superuser:
+        for field in form.fields.values():
+            field.disabled = True
+    return render(request, 'wwdb/configuration/sitesettings.html', {'form': form},
+                  status=400 if form.errors else 200)
+
+
 def winchlist(request):
     """Winches, with each one's UDP streams, logging summary and last packet."""
     logger_status, _ = read_logger_status()

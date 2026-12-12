@@ -109,13 +109,16 @@ sudo ufw allow 5000/udp    # one rule per winch UDP port
 
 Open `http://<server>:8001/`, log in, and:
 
-1. Add each winch under **Configuration** (Winches tab).
-2. Open each winch's page (click its name) and, under **UDP streams**,
+1. Under **Configuration → Vessel**, enter the vessel name and operating
+   institution. They appear in the header and on reports such as the
+   UNOLS tension member report.
+2. Add each winch under **Configuration** (Winches tab).
+3. Open each winch's page (click its name) and, under **UDP streams**,
    add a stream: the listen address (`0.0.0.0` for all interfaces) and
    the port it sends to. The logger picks up changes within a few
    seconds; no restart is needed. The same page holds the winch's
    **Logging settings**. Only administrators can change either.
-3. Check the **Logging status** and **Service status** tabs under **System**.
+4. Check the **Logging status** and **Service status** tabs under **System**.
 
 Each winch must send one UDP message per reading, in this format:
 

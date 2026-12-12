@@ -468,8 +468,6 @@ class WinchAddForm(ModelForm):
         model = Winch
         fields = [
             'name',
-            'ship',
-            'institution',
             'status',
         ]
 
@@ -718,7 +716,7 @@ class WinchTableForm(forms.ModelForm):
 
     class Meta:
         model = Winch
-        fields = ['name', 'status', 'ship', 'institution']
+        fields = ['name', 'status', 'manufacturer']
 
         widgets = {
             "name": forms.TextInput(
@@ -727,17 +725,11 @@ class WinchTableForm(forms.ModelForm):
                     "style": "max-width: 450px; align: center;",
                     "placeholder": "name",
                 }),
-            "ship": forms.TextInput(
+            "manufacturer": forms.TextInput(
                 attrs={
                     "class": "form-control",
                     "style": "max-width: 450px; align: center;",
-                    "placeholder": "ship",
-                }),
-            "institution": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 450px; align: center;",
-                    "placeholder": "institution",
+                    "placeholder": "manufacturer",
                 }),
         }
 
@@ -1333,3 +1325,14 @@ class WinchLoggingForm(forms.ModelForm):
             )
 
         return cleaned_data
+
+
+class SiteSettingsForm(forms.ModelForm):
+
+    class Meta:
+        model = SiteSettings
+        fields = ['vessel_name', 'institution']
+        widgets = {
+            'vessel_name': forms.TextInput(attrs={'class': 'form-control', 'style': 'max-width: 450px'}),
+            'institution': forms.TextInput(attrs={'class': 'form-control', 'style': 'max-width: 450px'}),
+        }

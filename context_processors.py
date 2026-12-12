@@ -3,6 +3,11 @@ from datetime import datetime
 from pathlib import Path
 
 
+def site_context(request):
+    from wwdb.models import SiteSettings
+    return {'site': SiteSettings.objects.filter(pk=1).first()}
+
+
 def cast_context(request):
     from wwdb.models import Cast
     return {'last': Cast.objects.last()}

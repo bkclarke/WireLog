@@ -96,6 +96,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'context_processors.site_context',
                 'context_processors.cast_context',
                 'context_processors.service_health_context',
                 'wwdb.navigation.section_nav',

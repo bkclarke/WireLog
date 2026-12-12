@@ -9,6 +9,7 @@ from django.urls import NoReverseMatch, reverse
 SECTIONS = [
     ('configuration', 'Configuration', [
         ('cruiseconfigurehome', 'Cruises'),
+        ('sitesettings', 'Vessel'),
         ('operatorlist', 'Operators'),
         ('deploymentlist', 'Deployments'),
         ('winchlist', 'Winches'),

@@ -680,11 +680,40 @@ class FactorOfSafety(models.Model):
     def __str__(self):
         return str(self.factorofsafety)
 
+class SiteSettings(models.Model):
+    """Settings for the whole installation: one WireLog runs on one vessel.
+
+    There is only ever one row; use SiteSettings.load() to get it.
+    """
+    vessel_name = models.TextField(
+        blank=True, default='', verbose_name='Vessel name',
+        validators=[validate_commas],
+        help_text='Shown in the header and on reports, e.g. the UNOLS tension member report.')
+    institution = models.TextField(
+        blank=True, default='', verbose_name='Operating institution',
+        validators=[validate_commas],
+        help_text='The institution that operates the vessel.')
+
+    class Meta:
+        verbose_name = 'Site settings'
+        verbose_name_plural = 'Site settings'
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def load(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+    def __str__(self):
+        return self.vessel_name or 'Site settings'
+
+
 class Winch(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)  
     name = models.TextField(db_column='Name', null=True, verbose_name='Name', validators=[validate_commas])
-    ship = models.TextField(db_column='Ship', blank=True, null=True, verbose_name='Ship', validators=[validate_commas])  
-    institution = models.TextField(db_column='Institution', blank=True, null=True, verbose_name='Institution', validators=[validate_commas])  
     manufacturer = models.TextField(db_column='Manufacturer', blank=True, null=True, verbose_name='Manufacturer', validators=[validate_commas])  
     status = models.BooleanField(db_column='Status', blank=True, null=True, default=True, verbose_name='Active',
                                  help_text='Only active winches can be chosen for new casts and wire assignments.')

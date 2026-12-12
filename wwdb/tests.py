@@ -21,8 +21,8 @@ from django.utils import timezone
 
 from .forms import StartCastForm
 from .models import (
-    Breaktest, Cast, DeploymentType, Location, Lubrication, UDPStream, Winch,
-    Wire, WireLocation, WireRopeData,
+    Breaktest, Cast, DeploymentType, Location, Lubrication, SiteSettings,
+    UDPStream, Winch, Wire, WireLocation, WireRopeData,
 )
 
 
@@ -62,7 +62,7 @@ class EveryPageLoadsTests(TestCase):
     def setUpTestData(cls):
         cls.winch = Winch.objects.create(name='Winch 1')
         for model in apps.get_app_config('wwdb').get_models():
-            if model is Winch:
+            if model is Winch or model.objects.exists():  # SiteSettings: made by its migration
                 continue
             extra = {'winch': cls.winch, 'port': 5000} if model.__name__ == 'UDPStream' else {}
             with transaction.atomic():
@@ -276,7 +276,7 @@ class WinchPageTests(TestCase):
     def setUp(self):
         self.admin = User.objects.create_superuser('admin', password='x')
         self.user = User.objects.create_user('user', password='x')
-        self.winch = Winch.objects.create(name='Winch 1', ship='[SHIP]')
+        self.winch = Winch.objects.create(name='Winch 1', manufacturer='[MANUFACTURER]')
         self.stream = UDPStream.objects.create(winch=self.winch, port=5000)
         self.page = reverse('winchdetail', args=[self.winch.pk])
         # A logger that heard from this stream 4 seconds ago, so tests never
@@ -311,7 +311,7 @@ class WinchPageTests(TestCase):
     def test_page_shows_details_streams_and_settings(self):
         self.client.force_login(self.admin)
         response = self.client.get(self.page)
-        self.assertContains(response, '[SHIP]')
+        self.assertContains(response, '[MANUFACTURER]')
         self.assertContains(response, '<td>5000</td>')
         self.assertContains(response, 'Save logging settings')
         self.assertContains(response, f"{reverse('udpstream_add')}?winch={self.winch.pk}")
@@ -389,3 +389,56 @@ class WinchPageTests(TestCase):
         self.assertIsNone(self.winch.active_wire)
         self.client.force_login(self.user)
         self.assertEqual(self.client.get(self.page).status_code, 200)
+
+
+class SiteSettingsTests(TestCase):
+    """The vessel name and institution are one setting for the installation."""
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser('admin', password='x')
+        self.user = User.objects.create_user('user', password='x')
+
+    def test_there_is_only_one_settings_record(self):
+        SiteSettings(vessel_name='R/V One').save()
+        SiteSettings(vessel_name='R/V Two').save()
+        self.assertEqual(SiteSettings.objects.count(), 1)
+        self.assertEqual(SiteSettings.load().vessel_name, 'R/V Two')
+
+    def test_admin_saves_vessel_settings(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(reverse('sitesettings'),
+                                    {'vessel_name': 'R/V Example', 'institution': 'Example University'})
+        self.assertRedirects(response, reverse('sitesettings'))
+        site = SiteSettings.load()
+        self.assertEqual((site.vessel_name, site.institution), ('R/V Example', 'Example University'))
+
+    def test_users_see_vessel_settings_read_only(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse('sitesettings'))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'type="submit" class="btn btn-primary">Save')
+        self.assertTrue(all(f.disabled for f in response.context['form'].fields.values()))
+        response = self.client.post(reverse('sitesettings'), {'vessel_name': 'Hijacked'})
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(SiteSettings.load().vessel_name, '')
+
+    def test_vessel_name_shows_in_header_and_unols_report(self):
+        SiteSettings(vessel_name='R/V Example', institution='Example University').save()
+        self.client.force_login(self.user)
+        self.assertContains(self.client.get(reverse('wirelist')), 'R/V Example')
+        report = self.client.get(reverse('castreport'))
+        self.assertContains(report, "csv.push('#Vessel: ' + 'R/V Example')")
+        self.assertContains(report, "csv.push('#Institution: ' + 'Example University')")
+
+    def test_winch_dialog_edits_manufacturer_not_ship(self):
+        winch = Winch.objects.create(name='Winch 1')
+        self.client.force_login(self.user)
+        form = self.client.get(reverse('winchtableedit', args=[winch.pk])).context['form']
+        self.assertIn('manufacturer', form.fields)
+        self.assertNotIn('ship', form.fields)
+
+    def test_migration_takes_the_most_common_winch_values(self):
+        from importlib import import_module
+        migration = import_module('wwdb.migrations.0014_sitesettings_remove_winch_ship_institution')
+        self.assertEqual(migration.most_common(['R/V A', ' R/V A ', 'RV A', '', None]), 'R/V A')
+        self.assertEqual(migration.most_common([None, '  ']), '')

@@ -52,7 +52,8 @@
 
         <!-- Logo -->
         <a class="navbar-brand" href="{% url 'home' %}">
-            <img src="{% static 'img/wire_logo.png' %}" alt="Logo" class="logo">
+            <img src="{% static 'img/wire_logo.png' %}" alt="WireLog" class="logo">
+            {% if site.vessel_name %}<span class="ml-2 align-middle">{{ site.vessel_name }}</span>{% endif %}
         </a>
 
         <!-- Hamburger -->
