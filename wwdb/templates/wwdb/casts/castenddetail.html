@@ -4,7 +4,7 @@
 {% block content %}
 <br>
 <br>
-<a href="{% url 'charts' %}?start_date={{ cast.format_startdate_url }}&end_date={{ cast.format_enddate_url }}&winch={{ cast.winch.id }}" class="btn btn-warning btn-lg btn-block">View Plot</a>
+<a href="{% url 'charts' %}?start_date={{ cast.format_startdate_url|default_if_none:'' }}&end_date={{ cast.format_enddate_url|default_if_none:'' }}&winch={{ cast.winch.id|default_if_none:'' }}" class="btn btn-warning btn-lg btn-block">View Plot</a>
 <br>
 <br>
 <div class="cast-entry">

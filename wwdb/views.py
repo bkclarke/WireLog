@@ -412,6 +412,25 @@ def get_data_from_external_db(start_date, end_date, winch_id):
         return None
 
 
+CHART_TIME_FORMATS = ('%Y-%m-%dT%H:%M:%S', '%Y-%m-%dT%H:%M',
+                      '%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M')
+
+
+def parse_chart_time(text, end=False):
+    """Read a plots-page time: a date and time, seconds optional (a
+    datetime-local input leaves them out when they are zero), or a date
+    alone, which means the start of that day, or for the end of a range
+    (end=True) the end of it. Raises ValueError when it can't be read."""
+    text = text.strip()
+    for fmt in CHART_TIME_FORMATS:
+        try:
+            return datetime.strptime(text, fmt)
+        except ValueError:
+            pass
+    day = datetime.strptime(text, '%Y-%m-%d')
+    return day + timedelta(days=1) if end else day
+
+
 def charts(request):
     db_connected = True
     error_message = None
@@ -430,45 +449,42 @@ def charts(request):
     except (Winch.DoesNotExist, ValueError, TypeError):
         winch = Winch.objects.last()
 
-    # Determine the requested date/time range
+    # Determine the requested date/time range. Problems with it are
+    # explained above the chart, which then shows what it can.
     try:
-        if start_date_str and end_date_str:
-            start_date = datetime.strptime(
-                start_date_str,
-                '%Y-%m-%dT%H:%M:%S'
-            )
-            end_date = datetime.strptime(
-                end_date_str,
-                '%Y-%m-%dT%H:%M:%S'
-            )
-
-            # Make sure the end is after the start
-            if end_date <= start_date:
-                end_date = start_date + timedelta(days=1)
-
-            # Enforce the maximum date range
-            if (end_date - start_date) > timedelta(days=MAX_DAYS):
-                error_message = (
-                    f"Please select a date range of {MAX_DAYS} days or less."
-                )
-                end_date = start_date + timedelta(days=MAX_DAYS)
-
-        else:
-            # Default to the previous 24 hours
-            end_date = datetime.utcnow()
-            start_date = end_date - timedelta(days=1)
-
+        start_date = parse_chart_time(start_date_str) if start_date_str else None
+        end_date = parse_chart_time(end_date_str, end=True) if end_date_str else None
     except ValueError:
-        error_message = "Invalid date format."
+        error_message = "Couldn't read the dates asked for, so this shows the last 24 hours."
+        start_date = end_date = None
+
+    if start_date is None:
+        # Default to the previous 24 hours
         end_date = datetime.utcnow()
         start_date = end_date - timedelta(days=1)
+    elif end_date is None:
+        # A cast still open: up to now.
+        end_date = max(datetime.now(), start_date + timedelta(minutes=1))
+
+    # Make sure the end is after the start
+    if end_date <= start_date:
+        error_message = "The end wasn't after the start, so this shows one day from the start."
+        end_date = start_date + timedelta(days=1)
+
+    # Enforce the maximum date range
+    if (end_date - start_date) > timedelta(days=MAX_DAYS):
+        error_message = (
+            f"Please select a date range of {MAX_DAYS} days or less. "
+            f"This shows the first {MAX_DAYS} days."
+        )
+        end_date = start_date + timedelta(days=MAX_DAYS)
 
     data_tension = []
     data_payout = []
     data_speed = []
 
     # Get chart data
-    if not error_message and winch:
+    if winch:
         data_points = get_data_from_external_db(
             start_date,
             end_date,
@@ -709,10 +725,13 @@ def castreport(request):
             casts = casts.filter(deploymenttype=deploymenttype)
         if winch:
             casts = casts.filter(winch=winch)
-        if startdate:    
+        if startdate:
             casts = casts.filter(startdate__gte=startdate)
         if enddate:
-            casts = casts.filter(enddate__lte=enddate)
+            # The whole end day counts; a cast still open counts by its start.
+            day_after = datetime.combine(enddate.date(), dt_time.min) + timedelta(days=1)
+            casts = casts.filter(Q(enddate__lt=day_after)
+                                 | Q(enddate__isnull=True, startdate__lt=day_after))
         if wire:
             casts = casts.filter(wire=wire)
         if operator:
@@ -725,108 +744,17 @@ def castreport(request):
     # Render the template with form and filtered products
     return render(request, 'wwdb/reports/castreport.html', context)
 
-"""
-def is_valid_queryparam(param):
-    return param != '' and param is not None
-
-
-def cast_table_filter(request):
-    
-    qs = Cast.objects.all()
-    wire = request.GET.get('wire_nsfid')
-    winch = request.GET.get('winch_id')
-    deployment = request.GET.get('deployment_id')
-    date_min = request.GET.get('date_min')
-    date_max = request.GET.get('date_max')
-
-    if is_valid_queryparam(date_min):
-        qs=qs.filter(startdate__gte=date_min)
-
-    if is_valid_queryparam(date_max):
-        qs=qs.filter(enddate__lt=date_max)
-
-    if is_valid_queryparam(wire):
-        if wire!='Wire':
-            wire_obj=Wire.objects.filter(nsfid=wire).last()
-            qs=qs.filter(wire=wire_obj)
-
-    if is_valid_queryparam(winch):
-        if winch!='Winch':
-            winch_obj=Winch.objects.filter(name=winch).last()
-            qs=qs.filter(winch=winch_obj)
-
-    if is_valid_queryparam(deployment):
-        if deployment!='Deployment':
-            deployment_obj=DeploymentType.objects.filter(name=deployment).last()
-            qs=qs.filter(deploymenttype=deployment_obj)
-
-    return qs
-
-def castreport(request):
-    wire=Wire.objects.all()
-    winch=Winch.objects.all()
-    deployment=DeploymentType.objects.all()
-    qs = cast_table_filter(request)
-
-
-
-    context = {
-        'qs':qs,
-        'wire':wire,
-        'winch':winch,
-        'deployment':deployment,
-        }
-
-    return render(request, "wwdb/reports/castreport.html", context)
-"""
-
-def cast_table_csv(request):
-    cast = cast_table_filter(request)
-
-    response = HttpResponse(content_type="text/plain")
-    response['Content-Disposition']='attachement; filename=cast_table.csv'
-    
-    lines = []
-
-    date_min=cast.order_by('startdate').first()
-    date_max=cast.order_by('enddate').last()
-
-    lines.append('\n#Start date:' + str(date_min))
-    lines.append('\n#End Date:' + str(date_max))
-    lines.append('\n#\n#')
-    lines.append('\n#\nstarttime, endtime, winch, wire, deploymenttype, startoperator, endoperator, maxtension, maxpayout, payoutmaxtension, metermaxtension, timemaxtension, wetendtag, dryendtag, notes')
-
-    for c in cast:
-            lines.append('\n' + str(c.startdate) + ',' 
-            +  str(c.enddate) + ',' 
-            +  str(c.active_winch) + ',' 
-            +  str(c.wire) + ','
-            +  str(c.deploymenttype) + ',' 
-            +  str(c.startoperator) + ',' 
-            +  str(c.endoperator) + ',' 
-            +  str(c.maxtension) + ',' 
-            +  str(c.maxpayout) + ',' 
-            +  str(c.payoutmaxtension) + ',' 
-            +  str(c.metermaxtension) + ',' 
-            +  str(c.timemaxtension) + ','
-            +  str(c.wetendtag) + ',' 
-            +  str(c.dryendtag) + ',' 
-            +  str(c.notes) + ',' )
-
-
-    response.writelines(lines)
-
-
-    return response
-
-
 def build_cruise_report(pk):
 
     cruise = get_object_or_404(Cruise, pk=pk)
 
-    casts = Cast.objects.filter(
-        startdate__range=[cruise.startdate, cruise.enddate]
-    ).order_by("startdate")
+    # Casts started from the cruise's first day through the whole of its last.
+    casts = Cast.objects.all()
+    if cruise.startdate:
+        casts = casts.filter(startdate__gte=cruise.startdate)
+    if cruise.enddate:
+        casts = casts.filter(startdate__lt=cruise.enddate + timedelta(days=1))
+    casts = casts.order_by("startdate")
 
     # Group casts by active winch.
     casts_by_winch = {}

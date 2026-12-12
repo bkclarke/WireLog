@@ -2434,3 +2434,138 @@ class GrafanaLiveTests(TestCase):
         self.assertEqual(writer.get_stats()['dropped'], 1)
         writer.queue.get_nowait()  # Nothing left to send on stop.
         writer.stop()
+
+
+class CastEndTagTests(TestCase):
+    """End of cast stores the end tags in force when the cast started (#5)."""
+
+    def setUp(self):
+        from .models import CutbackRetermination
+        self.wire = Wire.objects.create(nsfid='NSF-1', dryendtag=60)
+        CutbackRetermination.objects.create(wire=self.wire, date=date(2026, 11, 1),
+                                            wetendtag=8000, dryendtag=10)
+        CutbackRetermination.objects.create(wire=self.wire, date=date(2026, 12, 5), end='dry',
+                                            wetendtag=8000, dryendtag=60)
+        self.winch = Winch.objects.create(name='Winch 1')
+
+    def cast(self, start):
+        return Cast.objects.create(wire=self.wire, winch=self.winch, startdate=start,
+                                   enddate=start + timedelta(hours=1))
+
+    def readings(self):
+        import pandas as pd
+        return pd.DataFrame({'date_time': [datetime(2026, 12, 1, 10, 30)] * 2,
+                             'payout': [1000.0, 1500.0], 'speed': [0.0, 0.0],
+                             'tension': [2000.0, 2500.0]})
+
+    def test_tags_are_stored_when_the_logged_data_is_read(self):
+        cast = self.cast(datetime(2026, 12, 1, 10, 0))
+        with patch('wwdb.models.mysql.connector.connect'), \
+                patch('wwdb.models.pd.read_sql_query', return_value=self.readings()):
+            cast.endcastcal()
+        self.assertEqual((cast.wetendtag, cast.dryendtag), (8000, 10))
+        self.assertEqual((cast.maxtension, cast.metermaxtension), (2500, 6500))
+
+    def test_tags_are_stored_when_the_winch_database_is_down(self):
+        cast = self.cast(datetime(2026, 12, 1, 10, 0))
+        with patch('wwdb.models.mysql.connector.connect', side_effect=OSError('down')):
+            cast.endcastcal()
+        self.assertEqual((cast.wetendtag, cast.dryendtag), (8000, 10))
+
+    def test_a_cast_after_a_dry_end_cutback_gets_the_new_tag(self):
+        cast = self.cast(datetime(2026, 12, 6, 10, 0))
+        with patch('wwdb.models.mysql.connector.connect', side_effect=OSError('down')):
+            cast.endcastcal()
+        self.assertEqual((cast.wetendtag, cast.dryendtag), (8000, 60))
+
+    def test_migration_fills_in_casts_without_tags(self):
+        from importlib import import_module
+        from django.apps import apps as current_apps
+        migration = import_module('wwdb.migrations.0032_backfill_cast_end_tags')
+        early = self.cast(datetime(2026, 12, 1, 10, 0))
+        late = self.cast(datetime(2026, 12, 6, 10, 0))
+        kept = Cast.objects.create(wire=self.wire, startdate=datetime(2026, 12, 1), wetendtag=1, dryendtag=2)
+        no_wire = Cast.objects.create(startdate=datetime(2026, 12, 1))
+        migration.backfill(current_apps, None)
+        for cast, tags in ((early, (8000, 10)), (late, (8000, 60)), (kept, (1, 2)), (no_wire, (None, None))):
+            cast.refresh_from_db()
+            self.assertEqual((cast.wetendtag, cast.dryendtag), tags)
+
+
+class PlotsPageTests(TestCase):
+    """View Plot shows the cast (#6), and the plots page says what went wrong (#7)."""
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_user('user', password='x'))
+        self.winch = Winch.objects.create(name='Winch 1')
+
+    def plot(self, query, data=()):
+        with patch('wwdb.views.get_data_from_external_db', return_value=list(data)) as fetch:
+            response = self.client.get(reverse('charts') + query)
+        args = fetch.call_args.args if fetch.called else None
+        return response, args
+
+    def test_view_plot_shows_the_cast(self):
+        cast = Cast.objects.create(winch=self.winch, startdate=datetime(2026, 12, 1, 10, 0, 5),
+                                   enddate=datetime(2026, 12, 1, 11, 30))
+        html = self.client.get(reverse('castreport')).content.decode()
+        link = re.search(r'href="(/wwdb/reports/charts/\?[^"]+)"', html).group(1).replace('&amp;', '&')
+        with patch('wwdb.views.get_data_from_external_db', return_value=[]) as fetch:
+            response = self.client.get(link)
+        self.assertEqual(fetch.call_args.args, (cast.startdate, cast.enddate, self.winch.pk))
+        self.assertNotContains(response, 'alert-warning')
+
+    def test_open_cast_plots_up_to_now(self):
+        Cast.objects.create(winch=self.winch, startdate=datetime.now() - timedelta(hours=1))
+        html = self.client.get(reverse('castreport')).content.decode()
+        self.assertNotIn('end_date=None', html)
+        start = (datetime.now() - timedelta(hours=1)).strftime('%Y-%m-%dT%H:%M:%S')
+        _, (begin, end, _) = self.plot(f'?start_date={start}&end_date=&winch={self.winch.pk}')
+        self.assertLess(abs((end - datetime.now()).total_seconds()), 60)
+
+    def test_dates_and_times_the_page_accepts(self):
+        q = f'&winch={self.winch.pk}'
+        _, args = self.plot('?start_date=2026-12-01&end_date=2026-12-02' + q)
+        self.assertEqual(args[:2], (datetime(2026, 12, 1), datetime(2026, 12, 3)))  # The whole end day.
+        _, args = self.plot('?start_date=2026-12-01T10:00&end_date=2026-12-01T11:00' + q)  # No seconds.
+        self.assertEqual(args[:2], (datetime(2026, 12, 1, 10), datetime(2026, 12, 1, 11)))
+
+    def test_unreadable_dates_are_explained(self):
+        response, args = self.plot(f'?start_date=yesterday&end_date=today&winch={self.winch.pk}')
+        self.assertContains(response, "Couldn&#x27;t read the dates asked for")
+        self.assertIsNotNone(args)  # The last 24 hours still show.
+
+    def test_long_ranges_are_cut_and_still_shown(self):
+        response, args = self.plot(f'?start_date=2026-11-01&end_date=2026-12-01&winch={self.winch.pk}')
+        self.assertContains(response, 'This shows the first 14 days.')
+        self.assertEqual(args[:2], (datetime(2026, 11, 1), datetime(2026, 11, 15)))
+
+    def test_winch_database_down_is_explained(self):
+        with patch('wwdb.views.get_data_from_external_db', return_value=None):
+            response = self.client.get(reverse('charts'))
+        self.assertContains(response, "Can't reach the winch database")
+
+
+class LastDayTests(TestCase):
+    """Casts on the last day of a range are included (#8)."""
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_user('user', password='x'))
+        self.ends_on_last_day = Cast.objects.create(startdate=datetime(2026, 12, 2, 13, 0),
+                                                    enddate=datetime(2026, 12, 2, 15, 0), notes='last day')
+        self.open = Cast.objects.create(startdate=datetime(2026, 12, 2, 16, 0), notes='open')
+        self.after = Cast.objects.create(startdate=datetime(2026, 12, 3, 1, 0),
+                                         enddate=datetime(2026, 12, 3, 2, 0), notes='after')
+
+    def test_casts_filter_includes_the_whole_end_day(self):
+        response = self.client.get(reverse('castreport'), {'startdate': '2026-12-01', 'enddate': '2026-12-02'})
+        self.assertEqual(set(response.context['casts']), {self.ends_on_last_day, self.open})
+
+    def test_cruise_report_includes_the_last_day(self):
+        from .views import build_cruise_report
+        cruise = Cruise.objects.create(number='RR2612', startdate=date(2026, 12, 1), enddate=date(2026, 12, 2))
+        _, casts, _ = build_cruise_report(cruise.pk)
+        self.assertEqual(set(casts), {self.ends_on_last_day, self.open})
+        # These casts have no winch (#11): the report lists them under "No winch".
+        response = self.client.get(reverse('cruisereport', args=[cruise.pk]))
+        self.assertContains(response, 'No winch')

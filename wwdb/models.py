@@ -231,24 +231,11 @@ class Cast(models.Model):
         return str(self.startdate)
 
     @property
-    def dry_end_tag(self):
-        wire=self.wire
-        if wire and wire.active_dryendtag:
-            dryend=wire.dryendtag
-            return dryend
-
-    @property
-    def wet_end_tag(self):
-        wire=self.wire
-        if wire and wire.active_wetendtag:
-            wetend=wire.active_wetendtag
-            return wetend
-
-    @property
     def active_winch(self):
-        if self.winch.name:
-            d=self.winch.name
-            return d
+        """The cast's winch name, or "No winch" for a cast without one."""
+        if self.winch is None:
+            return 'No winch'
+        return self.winch.name
 
     @property
     def active_wire(self):
@@ -290,17 +277,15 @@ class Cast(models.Model):
 
     @property
     def format_startdate_url(self):
+        """The start time as the plots page reads it."""
         if self.startdate:
-            date=self.startdate
-            formatdate=date.strftime("%Y-%m-%d")
-            return formatdate
+            return self.startdate.strftime("%Y-%m-%dT%H:%M:%S")
 
     @property
     def format_enddate_url(self):
+        """The end time as the plots page reads it."""
         if self.enddate:
-            date=self.enddate
-            formatdate=date.strftime("%Y-%m-%d")
-            return formatdate
+            return self.enddate.strftime("%Y-%m-%dT%H:%M:%S")
 
     @property
     def format_timemaxtension(self):
@@ -336,11 +321,23 @@ class Cast(models.Model):
             self.safeworkingtension=self.active_wire_safeworkingtension
         return
 
+    def tags_in_force(self):
+        """(wet, dry) end tags of the cast's tension member when the cast
+        started: from its latest cutback on or before that day, the dry end
+        tag falling back to the tension member's. (None, None) without one."""
+        if self.wire is None:
+            return None, None
+        when = self.startdate.date() if self.startdate else None
+        previous = CutbackRetermination.previous_for(self.wire, when)
+        return CutbackRetermination(wire=self.wire).tags_before(previous)
+
     def endcastcal(self):
         logging.debug("endcastcal() called for cast %s", self.pk)
 
-        wetend = int(self.wet_end_tag) if self.wet_end_tag else None
-        dryend = int(self.dry_end_tag) if self.dry_end_tag else None
+        # Stored whether or not the logged data can be read.
+        wetend, dryend = self.tags_in_force()
+        self.wetendtag = wetend
+        self.dryendtag = dryend
 
         try:
             conn = mysql.connector.connect(
@@ -450,13 +447,6 @@ class Cast(models.Model):
                 e,
                 exc_info=True
             )
-
-            if self.wet_end_tag and self.dry_end_tag:
-                wetend = int(self.wet_end_tag)
-                self.wetendtag = wetend
-
-                dryend = int(self.dry_end_tag)
-                self.dryendtag = dryend
 
             return
 
