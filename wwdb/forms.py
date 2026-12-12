@@ -147,81 +147,11 @@ class EditCastForm(StartEndCastForm):
         self.fields['endoperator'].required = False
 
 
-class EditFactorofSafetyForm(ModelForm):
-  
-    class Meta:
-        model = Wire
-  
-        fields = [
-            'factorofsafety',
-        ]
 
-class EditWinchStatusForm(ModelForm):
-  
-    class Meta:
-        model = Winch
-  
-        fields = [
-            'status',
-        ]
         
-class EditOperatorStatusForm(ModelForm):
-  
-    class Meta:
-        model = WinchOperator
-  
-        fields = [
-            'name',
-            'status',
-        ]
 
-class EditDeploymentStatusForm(ModelForm):
-  
-    class Meta:
-        model = DeploymentType
-  
-        fields = [
-            'status',
-        ]
 
-class AddDeploymentForm(ModelForm):
 
-    class Meta:
-        model = DeploymentType
-        fields = [
-            'name',
-            'equipment',
-            'notes',
-            'status',
-        ]
-
-class EditCruiseForm(ModelForm):
-  
-    class Meta:
-        model = Cruise
-  
-        fields = [
-            'number',
-            'startdate',
-            'enddate',
-        ]
- 
-        widgets = {
-                    "number": forms.TextInput(
-                    attrs={
-                    "class": "form-control",
-                    "style": "max-width: 100%; align: center;",
-                    "placeholder": "Cruise ID",
-                        }
-                    ),
-                    'startdate': DatePickerInput(
-                    options={
-                    "format": "YYYY-MM-DD"}
-                    ),
-                   'enddate': DatePickerInput(
-                    options={
-                    "format": "YYYY-MM-DD"}
-                    )}
 
 class AddCutbackReterminationForm(ModelForm):
     """Adds and edits a cutback or retermination at either end of a wire.
@@ -364,106 +294,11 @@ class TerminationTypeForm(ModelForm):
         widgets = {'name': forms.TextInput(attrs={'class': 'form-control'})}
 
 
-class EditCutbackReterminationForm(ModelForm):
-  
-    class Meta:
-        model = CutbackRetermination
-  
-        fields = [
-            'date',
-            'wire',
-            'wetendtag',
-            'notes',
-        ]
-
-        widgets = {
-            "notes": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 100%; align: center;",
-                    "placeholder": "Notes",
-                }
-            ),
-            'date': DatePickerInput(
-                    options={
-                    "format": "YYYY-MM-DD"})
-            }
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        # Customize wire dropdown labels
-        self.fields['wire'].queryset = active_wires(self.instance)
-        choices = []
-        for wire in self.fields['wire'].queryset:
-            if wire.active_winch:
-                choice_label = f"{wire} - {wire.active_winch}"
-            else:
-                choice_label = f"{wire}"
-            choices.append((wire.id, choice_label))
-        self.fields['wire'].widget.choices = choices
 
 
-class CruiseAddForm(ModelForm):
 
-    class Meta:
-        model = Cruise
-        fields = [
-            'number',
-            'startdate',
-            'enddate',
-        ]
 
-        widgets = {
-                    "number": forms.TextInput(
-                    attrs={
-                    "class": "form-control",
-                    "style": "max-width: 100%; align: center;",
-                    "placeholder": "Cruise ID",
-                        }
-                    ),
-                    'startdate': DatePickerInput(
-                    options={
-                    "format": "YYYY-MM-DD"}
-                    ),
-					'enddate': DatePickerInput(
-                    options={
-                    "format": "YYYY-MM-DD"}
-                    )}
-
-class AddOperatorForm(ModelForm):
-
-    class Meta:
-        model = WinchOperator
-        fields = [
-            'name',
-            'status',
-        ]
-
-class CruiseReportForm(forms.Form):
-    start_date = forms.DateField()
-    end_date = forms.DateField()
-
-    widgets = {'start_date': DateTimePickerInput(), 
-            'end_date': DateTimePickerInput(),}
-    
-    def clean_start_date(self):
-        start = self.cleaned_data['start_date']
-        end = self.cleaned_data['end_date']
-
-        if end < start:
-            raise ValidationError(_('end date must be after start date'))
-
-        return data
 		
-class WinchAddForm(ModelForm):
-
-    class Meta:
-        model = Winch
-        fields = [
-            'name',
-            'status',
-            'controller_id',
-        ]
 
 class BreaktestForm(ModelForm):
     """Adds and edits a break test, laid out like the cutback form."""
@@ -597,17 +432,6 @@ class LubricationForm(ModelForm):
 # The add and edit views used to have a form each; they were identical.
 LubricationAddForm = LubricationEditForm = LubricationForm
 
-class UnolsWireReportForm(ModelForm):
-
-    class Meta:
-        model = Cast
-        fields = [
-            'startdate',
-            'enddate',
-        ]
-
-        widgets = {'startdate': DateTimePickerInput(), 
-                   'enddate': DateTimePickerInput()}
 
 class WinchOperatorTableForm(forms.ModelForm):
     status = forms.BooleanField(required=False, initial=True, label='Active',
@@ -627,19 +451,6 @@ class WinchOperatorTableForm(forms.ModelForm):
             ),
         }
 
-class CruiseTableForm(forms.ModelForm):
-    class Meta:
-        model = Cruise
-        exclude = []
-
-        widgets = {
-            "number": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 450px; align: center;",
-                    "placeholder": "Cruise ID",
-                }),
-        }
 
 class DeploymentTableForm(forms.ModelForm):
     status = forms.BooleanField(required=False, initial=True, label='Active',
@@ -881,8 +692,6 @@ class WireRopeDataForm(ModelForm):
         }
 
 
-# The add and edit views used to have a form each; they were identical.
-WireRopeDataEditForm = WireRopeDataAddForm = WireRopeDataForm
 
 class CastFilterForm(forms.Form):
     winch = forms.ModelChoiceField(queryset=Winch.objects.all(), empty_label='All winches', required=False)
@@ -975,21 +784,31 @@ class WireLocationForm(ModelForm):
 
 
 class LocationForm(ModelForm):
-
+    """Setup › Locations (the generic add/edit page)."""
     class Meta:
         model = Location
-        fields = [
-            'location',
-        ]
-     
+        fields = ['location']
+        widgets = {'location': forms.TextInput(attrs={'placeholder': 'e.g. Ship, Shore'})}
+
+
+class CruiseForm(ModelForm):
+    """Cruises (the generic add/edit page)."""
+    class Meta:
+        model = Cruise
+        fields = ['number', 'startdate', 'enddate']
+        help_texts = {'number': 'For example EN695_Sosik: the cruise number, then the chief scientist.'}
         widgets = {
-            "location": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 100%; align: center;",
-                    "placeholder": "location",
-                }),
+            'startdate': DatePickerInput(options={"format": "YYYY-MM-DD"}),
+            'enddate': DatePickerInput(options={"format": "YYYY-MM-DD"}),
         }
+
+    def clean(self):
+        cleaned = super().clean()
+        start, end = cleaned.get('startdate'), cleaned.get('enddate')
+        if start and end and end < start:
+            self.add_error('enddate', 'The end must be on or after the start.')
+        return cleaned
+
 
 class DataFilterForm(forms.Form):
     start_date = forms.DateTimeField(

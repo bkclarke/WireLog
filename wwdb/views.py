@@ -680,21 +680,6 @@ def cruiseconfigurehome(request):
     """Cruises: add, edit and delete cruises, and open each one's report."""
     return render(request, 'wwdb/configuration/cruiseconfiguration.html', {'cruises': Cruise.objects.all()})
 
-def wireeditfactorofsafety(request, id):
-    context ={}
-    obj = get_object_or_404(Wire, id = id)
-
-    if request.method == 'POST':
-        form = EditFactorofSafetyForm(request.POST, instance = obj)
-        if form.is_valid():
-            form.save()
-            wireid=Wire.objects.get(id=id)
-            return redirect('wirelist')
-    else:
-        form = EditFactorofSafetyForm(instance = obj)
-
-    context["form"] = form
-    return render(request, "wwdb/inventories/wireeditfactorofsafety.html", context)
 
 
 """
@@ -1145,6 +1130,24 @@ def wirelocationdelete(request, id):
     wirelocation.delete()
     return HttpResponse()
 
+def cruiseadd(request):
+    return add_object(request, CruiseForm, 'Add cruise', 'cruiseconfigurehome')
+
+def cruiseedit(request, id):
+    return edit_object(request, Cruise, id, CruiseForm, 'Edit cruise', 'cruiseconfigurehome')
+
+def locationadd(request):
+    return add_object(request, LocationForm, 'Add location', 'locationlist')
+
+def locationedit(request, id):
+    return edit_object(request, Location, id, LocationForm, 'Edit location', 'locationlist')
+
+def wireropedataadd(request):
+    return add_object(request, WireRopeDataForm, 'Add wire type', 'wireropedatalist')
+
+def wireropedataedit(request, id):
+    return edit_object(request, WireRopeData, id, WireRopeDataForm, 'Edit wire type', 'wireropedatalist')
+
 def locationlist(request):
     locations = Location.objects.all()
     
@@ -1154,38 +1157,7 @@ def locationlist(request):
 
     return render(request, 'wwdb/inventories/locationlist.html', context=context)
 
-def locationadd(request):
-    context ={}
-    form = LocationForm(request.POST or None)
-    if request.method == "POST":
-        form = LocationForm(request.POST, request.FILES)
-        if form.is_valid():
-            form.save()
-            return redirect('locationlist')
-    else:
-        form = LocationForm 
-        if 'submitted' in request.GET:
-            submitted = True
-            return render(request, 'wwdb/inventories/locationadd.html', {'form':form, 'submitted':submitted, 'id':id})
- 
-    context['form']= form
 
-    return render(request, "wwdb/inventories/locationadd.html", context)
-
-def locationedit(request, id):
-    context ={}
-    obj = Location.objects.get(id=id)
-    if request.method == 'POST':
-        form = LocationForm(request.POST, instance = obj)
-        if form.is_valid():
-            form.save()
-            obj.save()
-            return redirect('locationlist')
-    else:
-        form = LocationForm(instance = obj)
-
-    context["form"] = form
-    return render(request, "wwdb/inventories/locationedit.html", context)
 
 @require_POST
 def locationdelete(request, id):
@@ -1241,38 +1213,7 @@ def wireropedatalist(request):
 
     return render(request, 'wwdb/inventories/wireropedatalist.html', context=context)
 
-def wireropedataedit(request, id):
-    context ={}
-    obj = get_object_or_404(WireRopeData, id = id)
 
-    if request.method == 'POST':
-        form = WireRopeDataEditForm(request.POST, instance = obj)
-        if form.is_valid():
-            form.save()
-            return redirect('wireropedatalist')
-    else:
-        form = WireRopeDataEditForm(instance = obj)
-
-    context["form"] = form
-    return render(request, "wwdb/inventories/wireropedataedit.html", context)
-
-def wireropedataadd(request):
-    context ={}
-    form = WireRopeDataAddForm(request.POST or None)
-    if request.method == "POST":
-        form = WireRopeDataAddForm(request.POST, request.FILES)
-        if form.is_valid():
-            form.save()
-            return redirect('wireropedatalist')
-    else:
-        form = WireRopeDataAddForm 
-        if 'submitted' in request.GET:
-            submitted = True
-            return render(request, 'wwdb/inventories/wireropedataadd.html', {'form':form, 'submitted':submitted, 'id':id})
- 
-    context['form']= form
-
-    return render(request, "wwdb/inventories/wireropedataadd.html", context)
 
 @require_POST
 def wireropedatadelete(request, id):
@@ -1525,39 +1466,7 @@ def winchtableedit(request, winch_pk):
     return edit_object(request, Winch, winch_pk, WinchTableForm, 'Edit winch',
                        'winchlist')
 
-def wincheditstatus(request, id):
-    context ={}
-    obj = get_object_or_404(Winch, id = id)
 
-    if request.method == 'POST':
-        form = EditWinchStatusForm(request.POST, instance = obj)
-        if form.is_valid():
-            form.save()
-            winchid=Winch.objects.get(id=id)
-            return redirect('winchlist')
-    else:
-        form = EditWinchStatusForm(instance = obj)
-
-    context["form"] = form
-    return render(request, "wwdb/inventories/wincheditstatus.html", context)
-
-def winchadd(request):
-    context ={}
-    form = WinchAddForm(request.POST or None)
-    if request.method == "POST":
-        form = WinchAddForm(request.POST, request.FILES)
-        if form.is_valid():
-            form.save()
-            return redirect('winchlist')
-    else:
-        form = WinchAddForm 
-        if 'submitted' in request.GET:
-            submitted = True
-            return render(request, 'wwdb/inventories/winchadd.html', {'form':form, 'submitted':submitted, 'id':id})
- 
-    context['form']= form
-
-    return render(request, "wwdb/inventories/winchadd.html", context)
 
 """
 WINCH OPERATORS
@@ -1593,54 +1502,15 @@ def operatortableedit(request, winchoperator_pk):
     return edit_object(request, WinchOperator, winchoperator_pk, WinchOperatorTableForm, 'Edit operator',
                        'operatorlist')
 
-class OperatorDetail(DetailView):
-    model = WinchOperator
-    template_name="wwdb/configuration/operatordetail.html"
-
-class OperatorEdit(UpdateView):
-    model = WinchOperator
-    template_name="wwdb/configuration/operatoredit.html"
-    fields=['name','status']
 
 
-def operatoreditstatus(request, id):
-    context ={}
-    obj = get_object_or_404(WinchOperator, id = id)
 
-    if request.method == 'POST':
-        form = EditOperatorStatusForm(request.POST, instance = obj)
-        if form.is_valid():
-            form.save()
-            operatorid=WinchOperator.objects.get(id=id)
-            return redirect('operatorlist')
-    else:
-        form = EditOperatorStatusForm(instance = obj)
-
-    context["form"] = form
-    return render(request, "wwdb/configuration/operatoreditstatus.html", context)
 
 class OperatorAdd(CreateView):
     model = WinchOperator
     template_name="wwdb/configuration/operatoradd.html"
     fields=['name','status']
 
-def operatoradd(request):
-    context ={}
-    form = AddOperatorForm(request.POST or None)
-    if request.method == "POST":
-        form = AddOperatorForm(request.POST, request.FILES)
-        if form.is_valid():
-            form.save()
-            return redirect('operatorlist')
-    else:
-        form = AddOperatorForm 
-        if 'submitted' in request.GET:
-            submitted = True
-            return render(request, 'wwdb/configuration/operatoradd.html', {'form':form, 'submitted':submitted, 'id':id})
-
-    context['form']= form
-
-    return render(request, 'wwdb/configuration/deploymentadd.html', context)
 
 
 """
@@ -1824,49 +1694,10 @@ def deploymenttableedit(request, deployment_pk):
     return edit_object(request, DeploymentType, deployment_pk, DeploymentTableForm, 'Edit deployment type',
                        'deploymentlist')
 
-class DeploymentDetail(DetailView):
-    model = DeploymentType
-    template_name="wwdb/configuration/deploymentdetail.html"
-
-class DeploymentEdit(UpdateView):
-    model = DeploymentType
-    template_name="wwdb/configuration/deploymentedit.html"
-    fields=['name','equipment','notes','status']
 
 
-def deploymenteditstatus(request, id):
-    context ={}
-    obj = get_object_or_404(DeploymentType, id = id)
 
-    if request.method == 'POST':
-        form = EditDeploymentStatusForm(request.POST, instance = obj)
-        if form.is_valid():
-            form.save()
-            deploymentid=DeploymentType.objects.get(id=id)
-            return redirect('deploymentlist')
-    else:
-        form = EditDeploymentStatusForm(instance = obj)
 
-    context["form"] = form
-    return render(request, "wwdb/configuration/deploymenteditstatus.html", context)
-
-def deploymentadd(request):
-    context ={}
-    form = AddDeploymentForm(request.POST or None)
-    if request.method == "POST":
-        form = AddDeploymentForm(request.POST, request.FILES)
-        if form.is_valid():
-            form.save()
-            return redirect('deploymentlist')
-    else:
-        form = AddDeploymentForm 
-        if 'submitted' in request.GET:
-            submitted = True
-            return render(request, 'wwdb/configuration/deploymentadd.html', {'form':form, 'submitted':submitted, 'id':id})
-
-    context['form']= form
-
-    return render(request, 'wwdb/configuration/deploymentadd.html', context)
 
 """
 BREAKTESTS 
@@ -2065,39 +1896,7 @@ Cruises
 Classes related to create, update, view Cruise model
 """
 
-def cruiseedit(request, id):
-    obj = get_object_or_404(Cruise, id=id)
 
-    if request.method == 'POST':
-        form = EditCruiseForm(request.POST, instance=obj)
-        if form.is_valid():
-            form.save()
-            return redirect('cruiseconfigurehome')
-    else:
-        form = EditCruiseForm(instance=obj)
-
-    context = {
-        "form": form
-    }
-    return render(request, "wwdb/configuration/cruiseedit.html", context)
-
-def cruiseadd(request):
-    context ={}
-    form = CruiseAddForm(request.POST or None)
-    if request.method == "POST":
-        form = CruiseAddForm(request.POST, request.FILES)
-        if form.is_valid():
-            form.save()
-            return redirect('cruiseconfigurehome')
-    else:
-        form = CruiseAddForm 
-        if 'submitted' in request.GET:
-            submitted = True
-            return render(request, 'wwdb/configuration/cruiseadd.html', {'form':form, 'submitted':submitted, 'id':id})
-
-    context['form']= form
-
-    return render(request, 'wwdb/configuration/cruiseadd.html', context)
 
 class CruiseDelete(AdminRequiredMixin, DeleteView):
     model = Cruise

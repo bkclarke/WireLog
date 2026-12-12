@@ -752,21 +752,26 @@ class MinimumFactorOfSafetyTests(TestCase):
     def setUp(self):
         from .models import FactorOfSafety
         self.client.force_login(User.objects.create_superuser('admin', password='x'))
-        self.low, self.ok = (FactorOfSafety.objects.create(factorofsafety=v) for v in (1.0, 1.5))
+        # get_or_create: the migrations already seed some values.
+        self.low, self.ok = (FactorOfSafety.objects.get_or_create(factorofsafety=v)[0] for v in (1.0, 1.5))
         self.wire = Wire.objects.create(nsfid='NSF-1')
 
     def test_forms_offer_only_allowed_values(self):
-        from .forms import EditFactorofSafetyForm, WireAddForm, WireEditForm
-        for form in (EditFactorofSafetyForm(), WireAddForm(), WireEditForm(instance=self.wire)):
+        from .forms import WireAddForm, WireEditForm
+        for form in (WireAddForm(), WireEditForm(instance=self.wire)):
             values = [f.factorofsafety for f in form.fields['factorofsafety'].queryset]
             self.assertIn(1.5, values, type(form).__name__)
             self.assertGreaterEqual(min(values), 1.5, type(form).__name__)
 
     def test_a_low_value_is_rejected(self):
-        from .forms import EditFactorofSafetyForm
-        form = EditFactorofSafetyForm({'factorofsafety': self.low.pk}, instance=self.wire)
+        # The forms key factors of safety by value; 1.0 is not on offer.
+        from .forms import WireEditForm
+        form = WireEditForm({'factorofsafety': '1.0'}, instance=self.wire)
         self.assertFalse(form.is_valid())
-        self.assertTrue(EditFactorofSafetyForm({'factorofsafety': self.ok.pk}, instance=self.wire).is_valid())
+        self.assertTrue(form.has_error('factorofsafety'))
+        form = WireEditForm({'factorofsafety': '1.5'}, instance=self.wire)
+        form.is_valid()
+        self.assertFalse(form.has_error('factorofsafety'))
 
     def test_a_low_value_cannot_be_added(self):
         from django.core.exceptions import ValidationError
