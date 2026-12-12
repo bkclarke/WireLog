@@ -422,10 +422,10 @@ class SiteSettingsTests(TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertEqual(SiteSettings.load().vessel_name, '')
 
-    def test_vessel_name_shows_in_header_and_unols_report(self):
+    def test_vessel_name_shows_in_unols_report_not_header(self):
         SiteSettings(vessel_name='R/V Example', institution='Example University').save()
         self.client.force_login(self.user)
-        self.assertContains(self.client.get(reverse('wirelist')), 'R/V Example')
+        self.assertNotContains(self.client.get(reverse('wirelist')), 'R/V Example')
         report = self.client.get(reverse('castreport'))
         self.assertContains(report, "csv.push('#Vessel: ' + 'R/V Example')")
         self.assertContains(report, "csv.push('#Institution: ' + 'Example University')")
@@ -482,6 +482,14 @@ class NavigationTests(TestCase):
                 response = self.client.get(reverse('home'))
                 self.assertContains(response, 'WireLog was created by Bonny Clarke')
                 self.assertContains(response, 'href="https://github.com/bkclarke/WireLog"')
+
+    def test_cast_button_comes_first_after_the_logo(self):
+        self.client.force_login(self.user)
+        html = self.client.get(reverse('wirelist')).content.decode()
+        logo, cast = html.index('class="navbar-brand"'), html.index('Start Cast')
+        first_section = html.index('class="nav-link"')
+        self.assertLess(logo, cast)
+        self.assertLess(cast, first_section)
 
     def test_users_see_the_sections_without_system(self):
         self.client.force_login(self.user)

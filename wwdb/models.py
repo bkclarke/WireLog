@@ -688,7 +688,7 @@ class SiteSettings(models.Model):
     vessel_name = models.TextField(
         blank=True, default='', verbose_name='Vessel name',
         validators=[validate_commas],
-        help_text='Shown in the header and on reports, e.g. the UNOLS tension member report.')
+        help_text='Shown on reports, e.g. the UNOLS tension member report.')
     institution = models.TextField(
         blank=True, default='', verbose_name='Operating institution',
         validators=[validate_commas],

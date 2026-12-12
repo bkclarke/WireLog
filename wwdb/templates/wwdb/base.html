@@ -53,23 +53,26 @@
         <!-- Logo -->
         <a class="navbar-brand" href="{% url 'home' %}">
             <img src="{% static 'img/wire_logo.png' %}" alt="WireLog" class="logo">
-            {% if site.vessel_name %}<span class="ml-2 align-middle">{{ site.vessel_name }}</span>{% endif %}
         </a>
 
-        <!-- Right-aligned: Start / End Cast and Log in / Log out -->
-        <div class="d-flex align-items-center ml-auto order-lg-last">
-            {% if user.is_authenticated and template_name != 'caststart.html' and template_name != 'castend.html' %}
-                {# A cast is in progress only if the latest cast exists and has not ended. #}
-                {% if last and not last.enddate %}
-                    <a href="{% url 'cast_end' %}" class="btn btn-danger btn-sm mr-2">
-                        Cast in progress – End Cast
-                    </a>
-                {% else %}
-                    <a href="{% url 'caststart' %}" class="btn btn-danger btn-sm mr-2">
-                        Start Cast
-                    </a>
-                {% endif %}
+        <!-- Start / End Cast: first after the logo, outside the collapsing menu so it stays visible on phones -->
+        {% if user.is_authenticated and template_name != 'caststart.html' and template_name != 'castend.html' %}
+        <div class="mr-3">
+            {# A cast is in progress only if the latest cast exists and has not ended. #}
+            {% if last and not last.enddate %}
+                <a href="{% url 'cast_end' %}" class="btn btn-danger btn-sm">
+                    Cast in progress – End Cast
+                </a>
+            {% else %}
+                <a href="{% url 'caststart' %}" class="btn btn-danger btn-sm">
+                    Start Cast
+                </a>
             {% endif %}
+        </div>
+        {% endif %}
+
+        <!-- Log in / Log out: right-aligned (last on wide screens) -->
+        <div class="ml-auto order-lg-last">
             {% if user.is_authenticated %}
                 <a href="{% url 'logout' %}" class="btn btn-outline-secondary btn-sm">Log out</a>
             {% elif request.resolver_match.url_name != 'login' %}
