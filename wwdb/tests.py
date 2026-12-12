@@ -788,3 +788,13 @@ class TensionMemberIdLabelTests(TestCase):
         for form in (WireAddForm(), WireEditForm()):
             self.assertEqual(form.fields['nsfid'].label, 'Tension member ID')
         self.assertNotContains(self.client.get(reverse('safeworkingtensions')), 'NSF-ID')
+
+
+class DatePickerTests(TestCase):
+    def test_every_page_loads_the_date_picker_set_up(self):
+        """Dialogs opened from pages without a form of their own need it too."""
+        self.client.force_login(User.objects.create_user('operator', password='x'))
+        wire = Wire.objects.create(nsfid='NSF-1')
+        for url in (reverse('wiredetail', args=[wire.pk]), reverse('wirelist'), reverse('wirelocationlist')):
+            self.assertContains(self.client.get(url), 'bootstrap_datepicker_plus/js/datepicker-widget.js',
+                                msg_prefix=url)

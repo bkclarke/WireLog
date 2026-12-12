@@ -42,6 +42,12 @@
     <script type="text/javascript" src="{% static 'js/delete-modal.js' %}" crossorigin="anonymous"></script>
     <!-- Shared edit dialog (#editModal below) -->
     <script type="text/javascript" src="{% static 'js/edit-modal.js' %}" crossorigin="anonymous"></script>
+    <!-- Date picker set-up (django-bootstrap-datepicker-plus), on every page: it
+         turns date fields into pickers, including fields in forms the edit
+         dialog loads into a page that has no form of its own. It loads once
+         even if form.media below names it again. -->
+    <link rel="stylesheet" href="{% static 'bootstrap_datepicker_plus/css/datepicker-widget.css' %}">
+    <script type="text/javascript" src="{% static 'bootstrap_datepicker_plus/js/datepicker-widget.js' %}"></script>
 
     {{form.media}}
 </head>
