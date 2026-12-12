@@ -1,16 +1,261 @@
-﻿<!--templates/wiredetail.html-->
-{% extends "wwdb/base.html" %}
+﻿{% extends "wwdb/base.html" %}
+{% comment %}
+One tension member: where it is, its length and strength, how much it has
+been used, and its history (views.wiredetail).
+{% endcomment %}
 
 {% block content %}
-<div class="wire-entry">
-    <h2>{{wire.nsfid}}</h2>
-    <p>{{wire.manufacturerid}}</p>
-    <p>{{wire.length}}</p>
-    <p>{{wire.status}}</p>
-    <p>{{wire.totalbreakingload}}</p>
-    <p>{{wire.notes}}</p>
-    <p>{{wire.dateacquired}}</p>
-    <p>{{wire.wireropeid}}</p>
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb bg-transparent px-0">
+        <li class="breadcrumb-item">Equipment</li>
+        <li class="breadcrumb-item"><a href="{% url 'wirelist' %}">Tension members</a></li>
+        <li class="breadcrumb-item active" aria-current="page">{{ wire.nsfid|default:"Unnamed" }}</li>
+    </ol>
+</nav>
+
+<div class="d-flex flex-wrap align-items-center mb-4" style="gap: 12px">
+    <h1 class="mb-0">{{ wire.nsfid|default:"Unnamed tension member" }}</h1>
+    {% if wire.status %}
+    <span class="badge badge-success">Active</span>
+    {% else %}
+    <span class="badge badge-secondary">Inactive</span>
+    {% endif %}
+    {% if wire.wirerope %}<span class="text-muted">{{ wire.wirerope }}</span>{% endif %}
 </div>
-<a href="{% url 'wireedit' wire.pk %}"> Edit Wire</a>
+
+<div class="row">
+    <div class="col-lg-4 col-md-6 mb-4">
+        <div class="card h-100">
+            <div class="card-header d-flex align-items-center">
+                <h2 class="h5 mb-0">Details</h2>
+                {% url 'wireedit' wire.pk as edit_url %}
+                <button type="button" class="btn btn-outline-primary btn-sm ml-auto"
+                        data-form-url="{{ edit_url }}" data-title="Edit tension member">
+                    <i class="bi bi-pencil" aria-hidden="true"></i> Edit details
+                </button>
+            </div>
+            <dl class="card-body row mb-0">
+                <dt class="col-6 font-weight-normal text-muted">Type</dt>
+                <dd class="col-6">{{ wire.wirerope|default:"—" }}</dd>
+                <dt class="col-6 font-weight-normal text-muted">Manufacturer id</dt>
+                <dd class="col-6">{{ wire.manufacturerid|default:"—" }}</dd>
+                <dt class="col-6 font-weight-normal text-muted">Date acquired</dt>
+                <dd class="col-6">{{ wire.dateacquired|date:"Y-m-d"|default:"—" }}</dd>
+                <dt class="col-6 font-weight-normal text-muted">Ownership</dt>
+                <dd class="col-6">{{ wire.ownershipstatus|default:"—" }}</dd>
+                <dt class="col-6 font-weight-normal text-muted">Notes</dt>
+                <dd class="col-6 mb-0">{{ wire.notes|default:"—"|linebreaksbr }}</dd>
+            </dl>
+        </div>
+    </div>
+
+    <div class="col-lg-4 col-md-6 mb-4">
+        <div class="card h-100">
+            <div class="card-header d-flex align-items-center">
+                <h2 class="h5 mb-0">Where it is</h2>
+                <button type="button" class="btn btn-outline-primary btn-sm ml-auto"
+                        data-form-url="{{ move_url }}" data-title="Move {{ wire.nsfid|default:'tension member' }}">
+                    <i class="bi bi-arrow-left-right" aria-hidden="true"></i> Move
+                </button>
+            </div>
+            <dl class="card-body row mb-0">
+                <dt class="col-6 font-weight-normal text-muted">Winch</dt>
+                <dd class="col-6">{% if location.winch %}<a href="{% url 'winchdetail' location.winch.pk %}">{{ location.winch }}</a>{% else %}—{% endif %}</dd>
+                <dt class="col-6 font-weight-normal text-muted">Location</dt>
+                <dd class="col-6">{{ location.location|default:"—" }}</dd>
+                <dt class="col-6 font-weight-normal text-muted">Since</dt>
+                <dd class="col-6 mb-0">{{ location.date|date:"Y-m-d"|default:"—" }}</dd>
+            </dl>
+        </div>
+    </div>
+
+    <div class="col-lg-4 col-md-6 mb-4">
+        <div class="card h-100">
+            <h2 class="card-header h5">Use</h2>
+            <dl class="card-body row mb-0">
+                <dt class="col-7 font-weight-normal text-muted">Casts since last cutback</dt>
+                <dd class="col-5">{% if casts_since_cutback is not None %}{{ casts_since_cutback }}{% else %}—{% endif %}</dd>
+                <dt class="col-7 font-weight-normal text-muted">Last cutback</dt>
+                <dd class="col-5">{{ cutback.date|date:"Y-m-d"|default:"None recorded" }}</dd>
+                <dt class="col-7 font-weight-normal text-muted">Casts in all</dt>
+                <dd class="col-5 mb-0">{{ cast_count }}</dd>
+            </dl>
+        </div>
+    </div>
+
+    <div class="col-lg-6 mb-4">
+        <div class="card h-100">
+            <h2 class="card-header h5">Length</h2>
+            <dl class="card-body row mb-0">
+                <dt class="col-6 font-weight-normal text-muted">Length</dt>
+                <dd class="col-6">{% if wire.active_length is not None %}{{ wire.active_length }} m{% else %}—{% endif %}</dd>
+                <dt class="col-6 font-weight-normal text-muted">Dry end tag</dt>
+                <dd class="col-6">{% if wire.dryendtag is not None %}{{ wire.dryendtag }} m{% else %}—{% endif %}</dd>
+                <dt class="col-6 font-weight-normal text-muted">Wet end tag</dt>
+                <dd class="col-6 mb-0">{% if wire.active_wetendtag is not None %}{{ wire.active_wetendtag }} m{% else %}—{% endif %}</dd>
+            </dl>
+            <div class="card-footer bg-transparent border-0 pt-0 small text-muted">
+                Length is the distance between the dry end tag and the wet end tag from the latest cutback.
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6 mb-4">
+        <div class="card h-100">
+            <h2 class="card-header h5">Strength</h2>
+            <dl class="card-body row mb-0">
+                <dt class="col-6 font-weight-normal text-muted">Nominal breaking load</dt>
+                <dd class="col-6">{{ wire.nominal_breaking_load|default_if_none:"—" }}</dd>
+                <dt class="col-6 font-weight-normal text-muted">Tested breaking load</dt>
+                <dd class="col-6">{{ wire.tested_breaking_load|default_if_none:"—" }}{% if break_test.date %} <span class="text-muted small">({{ break_test.date|date:"Y-m-d" }})</span>{% endif %}</dd>
+                <dt class="col-6 font-weight-normal text-muted">Absolute breaking load</dt>
+                <dd class="col-6">{{ wire.absolute_breaking_load|default_if_none:"—" }}</dd>
+                <dt class="col-6 font-weight-normal text-muted">Factor of safety</dt>
+                <dd class="col-6">{{ wire.factorofsafety.factorofsafety|default_if_none:"—" }}</dd>
+                <dt class="col-6 font-weight-normal text-muted">Safe working tension</dt>
+                <dd class="col-6 mb-0"><strong>{{ wire.safe_working_tension|default_if_none:"—" }}</strong></dd>
+            </dl>
+            <div class="card-footer bg-transparent border-0 pt-0 small text-muted">
+                The absolute breaking load is the lower of the nominal and tested loads; the safe working tension is that divided by the factor of safety.
+            </div>
+        </div>
+    </div>
+</div>
+
+{% comment %} History: newest first. {% endcomment %}
+<div class="card mb-4">
+    <h2 class="card-header h5">Recent casts</h2>
+    {% if recent_casts %}
+    <div class="table-responsive">
+        <table class="table table-sm mb-0">
+            <thead><tr>
+                <th scope="col">Start</th><th scope="col">Deployment type</th><th scope="col">Winch</th>
+                <th scope="col">Max tension</th><th scope="col">Max payout</th>
+            </tr></thead>
+            <tbody>
+            {% for cast in recent_casts %}
+            <tr>
+                <td><a href="{% url 'castdetail' cast.pk %}">{{ cast.startdate|date:"Y-m-d H:i" }}</a></td>
+                <td>{{ cast.deploymenttype|default:"" }}</td>
+                <td>{{ cast.winch|default:"" }}</td>
+                <td>{{ cast.maxtension|default_if_none:"" }}</td>
+                <td>{{ cast.maxpayout|default_if_none:"" }}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if cast_count > recent_casts|length %}
+    <div class="card-footer bg-transparent small">The latest {{ recent_casts|length }} of {{ cast_count }}. <a href="{% url 'castreport' %}">All casts</a></div>
+    {% endif %}
+    {% else %}
+    <p class="card-body text-muted mb-0">No casts on this tension member yet.</p>
+    {% endif %}
+</div>
+
+<div class="card mb-4">
+    <h2 class="card-header h5">Moves</h2>
+    {% if moves %}
+    <div class="table-responsive">
+        <table class="table table-sm mb-0">
+            <thead><tr>
+                <th scope="col">Date</th><th scope="col">Winch</th><th scope="col">Location</th>
+                <th scope="col">Entered by</th><th scope="col">Notes</th>
+            </tr></thead>
+            <tbody>
+            {% for move in moves %}
+            <tr>
+                <td>{{ move.date|date:"Y-m-d" }}</td>
+                <td>{{ move.winch|default:"" }}</td>
+                <td>{{ move.location|default:"" }}</td>
+                <td>{{ move.enteredby|default:"" }}</td>
+                <td>{{ move.notes|default:"" }}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="card-body text-muted mb-0">No moves recorded.</p>
+    {% endif %}
+</div>
+
+<div class="card mb-4">
+    <h2 class="card-header h5">Cutbacks and reterminations</h2>
+    {% if cutbacks %}
+    <div class="table-responsive">
+        <table class="table table-sm mb-0">
+            <thead><tr>
+                <th scope="col">Date</th><th scope="col">Wet end tag</th><th scope="col">Length after</th>
+                <th scope="col">Termination</th><th scope="col">Notes</th>
+            </tr></thead>
+            <tbody>
+            {% for c in cutbacks %}
+            <tr>
+                <td>{{ c.date|date:"Y-m-d" }}</td>
+                <td>{% if c.wetendtag is not None %}{{ c.wetendtag }} m{% endif %}</td>
+                <td>{% if c.lengthaftercutback is not None %}{{ c.lengthaftercutback }} m{% endif %}</td>
+                <td>{{ c.terminationtype|default:"" }}</td>
+                <td>{{ c.notes|default:"" }}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="card-body text-muted mb-0">No cutbacks or reterminations recorded.</p>
+    {% endif %}
+</div>
+
+<div class="row">
+    <div class="col-lg-6 mb-4">
+        <div class="card h-100">
+            <h2 class="card-header h5">Break tests</h2>
+            {% if break_tests %}
+            <div class="table-responsive">
+                <table class="table table-sm mb-0">
+                    <thead><tr><th scope="col">Date</th><th scope="col">Tested breaking load</th><th scope="col">Notes</th></tr></thead>
+                    <tbody>
+                    {% for b in break_tests %}
+                    <tr>
+                        <td><a href="{% url 'breaktestdetail' b.pk %}">{{ b.date|date:"Y-m-d"|default:"No date" }}</a></td>
+                        <td>{{ b.testedbreakingload|default_if_none:"" }}</td>
+                        <td>{{ b.notes|default:"" }}</td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="card-body text-muted mb-0">No break tests recorded.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-lg-6 mb-4">
+        <div class="card h-100">
+            <h2 class="card-header h5">Lubrications</h2>
+            {% if lubrications %}
+            <div class="table-responsive">
+                <table class="table table-sm mb-0">
+                    <thead><tr><th scope="col">Date</th><th scope="col">Lube type</th><th scope="col">Length lubed</th><th scope="col">Meter marks</th></tr></thead>
+                    <tbody>
+                    {% for l in lubrications %}
+                    <tr>
+                        <td><a href="{% url 'lubricationdetail' l.pk %}">{{ l.date|date:"Y-m-d"|default:"No date" }}</a></td>
+                        <td>{{ l.lubetype|default:"" }}</td>
+                        <td>{{ l.lubelength|default_if_none:"" }}</td>
+                        <td>{% if l.lubestartmetermark is not None or l.lubeendmetermark is not None %}{{ l.lubestartmetermark|default_if_none:"?" }}–{{ l.lubeendmetermark|default_if_none:"?" }}{% endif %}</td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="card-body text-muted mb-0">No lubrications recorded.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
 {% endblock content %}

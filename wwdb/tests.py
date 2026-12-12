@@ -619,5 +619,58 @@ class WireListTests(TestCase):
         response = self.client.get(reverse('wirelist'))
         headers = re.findall(r'<th[^>]*>([^<]+)</th>', response.content.decode())
         self.assertEqual(headers, ['ID', 'Type', 'Length', 'Location', 'Winch', 'Actions'])
-        for text in ('NSF-123', '0.322 EM - Rochester', 'Winch 1'):
+        self.assertContains(response, f'<a href="{reverse("wiredetail", args=[wire.pk])}">NSF-123</a>', html=False)
+        for text in ('0.322 EM - Rochester', 'Winch 1'):
             self.assertContains(response, f'<td>{text}</td>', html=False)
+
+
+class WireDetailTests(TestCase):
+    """A tension member's page."""
+
+    def setUp(self):
+        from .models import CutbackRetermination, FactorOfSafety
+        self.client.force_login(User.objects.create_user('operator', password='x'))
+        self.winch = Winch.objects.create(name='Winch 1')
+        self.wire = Wire.objects.create(
+            status=True, nsfid='NSF-123', dryendtag=100,
+            wirerope=WireRopeData.objects.create(name='0.322 EM', nominalbreakingload=12000),
+            factorofsafety=FactorOfSafety.objects.create(factorofsafety=2.5))
+        self.cut = date.today() - timedelta(days=10)
+        CutbackRetermination.objects.create(wire=self.wire, date=self.cut, wetendtag=7100)
+        Breaktest.objects.create(wire=self.wire, date=self.cut, testedbreakingload=11000)
+        WireLocation.objects.create(date=self.cut, wireid=self.wire, winch=self.winch)
+        self.url = reverse('wiredetail', args=[self.wire.pk])
+
+    def test_shows_length_strength_and_where_it_is(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        for text in ('7000 m',      # 7100 - 100
+                     '<strong>4400</strong>',  # min(12000, 11000) / 2.5
+                     f'href="{reverse("winchdetail", args=[self.winch.pk])}"'):
+            self.assertContains(response, text, html=False)
+
+    def test_counts_casts_since_the_last_cutback(self):
+        from datetime import datetime
+        before = datetime.combine(self.cut - timedelta(days=1), datetime.min.time())
+        after = datetime.combine(self.cut + timedelta(days=1), datetime.min.time())
+        Cast.objects.create(wire=self.wire, startdate=before)
+        Cast.objects.create(wire=self.wire, startdate=after)
+        Cast.objects.create(wire=self.wire, startdate=after)
+        response = self.client.get(self.url)
+        self.assertEqual(response.context['casts_since_cutback'], 2)
+        self.assertEqual(response.context['cast_count'], 3)
+
+    def test_a_bare_wire_still_shows(self):
+        response = self.client.get(reverse('wiredetail', args=[Wire.objects.create().pk]))
+        self.assertContains(response, 'Unnamed tension member')
+
+    def test_move_returns_to_the_wire_page(self):
+        move_url = reverse('wirelocationadd') + f'?wire={self.wire.pk}'
+        self.assertContains(self.client.get(self.url), f'data-form-url="{move_url}"')
+        self.assertEqual(self.client.get(move_url).context['form'].initial['wireid'], self.wire.pk)
+        response = self.client.post(move_url, {'date': date.today().isoformat(), 'wireid': self.wire.pk})
+        self.assertRedirects(response, self.url)
+        self.assertIsNone(self.wire.active_winch)  # Moved off the winch.
+
+    def test_old_wire_report_goes_to_the_wire_page(self):
+        self.assertRedirects(self.client.get(reverse('wirereport', args=[self.wire.pk])), self.url)

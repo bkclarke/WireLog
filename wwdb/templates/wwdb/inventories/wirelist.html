@@ -23,7 +23,7 @@
     <tbody>
     {% for wire in wires %}
     <tr>
-        <td>{{ wire.nsfid|default:"" }}</td>
+        <td><a href="{% url 'wiredetail' wire.pk %}">{{ wire.nsfid|default:"Unnamed" }}</a></td>
         <td>{{ wire.wirerope|default:"" }}</td>
         <td>{{ wire.active_length|default:"" }}</td>
         <td>{{ wire.active_location|default:"" }}</td>

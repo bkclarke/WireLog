@@ -63,7 +63,7 @@ urlpatterns = [
     path('configuration/logging/<int:stream_id>/delete/', views.udpstream_delete, name='udpstream_delete'),
 
     #URLS related to inventories 
-    path('inventories/wire/<int:pk>/wiredetail', WireDetail.as_view(), name='wiredetail'),
+    path('inventories/wire/<int:pk>/wiredetail', views.wiredetail, name='wiredetail'),
     path('inventories/wire/<int:id>/edit/', views.wireedit, name='wireedit'),
     path('inventories/wire/<int:id>/editfactorofsafety/', views.wireeditfactorofsafety, name='wireeditfactorofsafety'),
     path('inventories/wireadd/', views.wireadd, name='wireadd'),

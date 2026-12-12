@@ -767,21 +767,8 @@ Classes related to winch and wire reporting
 """
 
 def wirereport(request, pk):
-    wire=Wire.objects.filter(id=pk)
-    wire_object=wire.last()
-    cutback_retermination=CutbackRetermination.objects.filter(wire=pk)
-    break_test=Breaktest.objects.filter(wire=pk)
-    lubrication=Lubrication.objects.filter(wire=pk)
-
-    context ={
-        'wire':wire,
-        'wire_object':wire_object,
-        'cutback_retermination':cutback_retermination,
-        'break_test':break_test,
-        'lubrication':lubrication,
-        }
-
-    return render(request, "wwdb/reports/wirereport.html", context)
+    """The old wire history report: now part of the wire's page."""
+    return redirect('wiredetail', pk)
 
 def castreport(request):
     # Initialize form with data from GET request (if any)
@@ -1182,17 +1169,23 @@ def wirelocationlist(request):
 
 def wirelocationadd(request):
     """Record a wire move. With ?winch=<id> (the winch page's Change wire
-    button) the winch is filled in, and saving returns to that winch."""
-    winch_id = request.GET.get('winch', '')
+    button) or ?wire=<id> (the wire page's Move wire button) that winch or
+    wire is filled in, and saving returns to its page."""
+    winch_id, wire_id = request.GET.get('winch', ''), request.GET.get('wire', '')
     winch = Winch.objects.filter(pk=winch_id).first() if winch_id.isdigit() else None
+    wire = Wire.objects.filter(pk=wire_id).first() if wire_id.isdigit() else None
     initial = {'date': date.today(), 'enteredby': request.user.pk}
     if winch:
         initial['winch'] = winch.pk
+    if wire:
+        initial['wireid'] = wire.pk
     form = WireLocationForm(request.POST or None, initial=initial)
     if request.method == 'POST' and form.is_valid():
         form.save()
         if winch:
             return redirect('winchdetail', winch.pk)
+        if wire:
+            return redirect('wiredetail', wire.pk)
         return redirect('wirelocationlist')
     return render(request, 'wwdb/inventories/wirelocationadd.html', {'form': form})
 
@@ -1375,9 +1368,36 @@ WIRES
 Classes related to create, update, view Wire model
 """
 
-class WireDetail(DetailView):
-    model = Wire
-    template_name="wwdb/inventories/wiredetail.html"
+def wiredetail(request, pk):
+    """One tension member: where it is, its length and strength, how much
+    it has been used, and its move, cutback, break test and lubrication
+    history."""
+    wire = get_object_or_404(Wire.objects.select_related(
+        'wirerope', 'factorofsafety', 'ownershipstatus'), pk=pk)
+    cutback = wire.active_wire_cutback
+    casts = Cast.objects.filter(wire=wire).select_related('winch', 'deploymenttype')
+    casts_since_cutback = None
+    if cutback and cutback.date:
+        casts_since_cutback = casts.filter(
+            startdate__gte=datetime.combine(cutback.date, dt_time.min)).count()
+    location = wire.active_wire_location
+    return render(request, 'wwdb/inventories/wiredetail.html', {
+        'wire': wire,
+        'location': location,
+        'cutback': cutback,
+        'break_test': wire.active_break_test,
+        'cast_count': casts.count(),
+        'casts_since_cutback': casts_since_cutback,
+        'recent_casts': casts.order_by('-startdate')[:10],
+        'moves': wire.wirelocation_set.select_related('winch', 'location', 'enteredby')
+                     .order_by('-date', '-id'),
+        'cutbacks': wire.wire_cutback_retermination.select_related('terminationtype')
+                        .order_by('-date', '-id'),
+        'break_tests': wire.wire_break_test.order_by('-date', '-id'),
+        'lubrications': Lubrication.objects.filter(wire=wire).order_by('-date', '-id'),
+        'move_url': reverse('wirelocationadd') + f'?wire={wire.pk}',
+    })
+
 
 class WireEdit(UpdateView):
     model = Wire
