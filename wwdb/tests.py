@@ -793,7 +793,7 @@ class WireMovesListTests(TestCase):
         WireLocation.objects.create(date=date(2026, 12, 11), wireid=wire, winch=winch, notes='Spooled on')
         response = self.client.get(reverse('wirelocationlist'))
         headers = re.findall(r'<th[^>]*>([^<]+)</th>', response.content.decode())
-        self.assertEqual(headers, ['Date', 'Wire', 'From', 'To', 'Actions'])
+        self.assertEqual(headers, ['Date', 'Tension member', 'From', 'To', 'Actions'])
         for text in ('<td>2026-12-11</td>', '<td>NSF-1</td>', '<td>Winch 1</td>'):
             self.assertContains(response, text, html=False)
         self.assertNotContains(response, 'Spooled on')
@@ -1061,7 +1061,7 @@ class LubricationListTests(TestCase):
         self.client.force_login(User.objects.create_user('operator', password='x'))
         response = self.client.get(reverse('lubricationlist'))
         headers = re.findall(r'<th[^>]*>([^<]+)</th>', response.content.decode())
-        self.assertEqual(headers, ['Date', 'Wire', 'Lubrication type', 'Length lubed (m)', 'Notes', 'Actions'])
+        self.assertEqual(headers, ['Date', 'Tension member', 'Lubrication type', 'Length lubed (m)', 'Notes', 'Actions'])
 
 
 class CutbackListTests(TestCase):
@@ -1069,7 +1069,7 @@ class CutbackListTests(TestCase):
         self.client.force_login(User.objects.create_user('operator', password='x'))
         response = self.client.get(reverse('cutbackreterminationlist'))
         headers = re.findall(r'<th[^>]*>([^<]+)</th>', response.content.decode())
-        self.assertEqual(headers, ['Date', 'Wire', 'Cut end', 'Length after cutback (m)', 'Notes', 'Actions'])
+        self.assertEqual(headers, ['Date', 'Tension member', 'Cut end', 'Length after cutback (m)', 'Notes', 'Actions'])
 
 
 class CalibrationFormTests(TestCase):
@@ -1158,7 +1158,7 @@ class CalibrationPageTests(TestCase):
     def test_list_matches_the_other_tables(self):
         response = self.client.get(reverse('calibrationlist'))
         headers = re.findall(r'<th[^>]*>([^<]+)</th>', response.content.decode())
-        self.assertEqual(headers, ['Date', 'Wire', 'Winch', 'Operator', 'Notes', 'Actions'])
+        self.assertEqual(headers, ['Date', 'Tension member', 'Winch', 'Operator', 'Notes', 'Actions'])
         self.assertContains(response, '<td>2026-12-01</td>', html=False)  # Plain, Y-m-d.
         self.assertContains(response, f'<a href="{self.page}" class="btn btn-primary btn-sm"', html=False)
         self.assertContains(response, 'Line one<br>Line two', html=False)
@@ -2120,3 +2120,14 @@ class TensionMemberLabelTests(TestCase):
                         labels[f'{name}.{field_name}'] = form[field_name].label
         self.assertTrue(labels)
         self.assertEqual({k: v for k, v in labels.items() if v != 'Tension member'}, {})
+
+
+class TensionMemberHeadingTests(TestCase):
+    """Lists and reports head the tension member column "Tension member"."""
+
+    def test_no_wire_headings(self):
+        import pathlib, re
+        templates = pathlib.Path(__file__).parent / 'templates'
+        offenders = [str(p.relative_to(templates)) for p in templates.rglob('*.html')
+                     if re.search(r'<t[hd][^>]*>\s*Wire\s*</t[hd]>|>Wire:', p.read_text(encoding='utf-8'))]
+        self.assertEqual(offenders, [])

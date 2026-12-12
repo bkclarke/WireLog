@@ -527,7 +527,7 @@ class CutbackRetermination(models.Model):
     wetendtag = models.IntegerField(db_column='WetEndTag', blank=True, null=True, verbose_name='Wet end tag value (m)')  
     dryendtag = models.IntegerField(db_column='DryEndTag', blank=True, null=True, verbose_name='Dry end tag value (m)')  
     wire = models.ForeignKey('Wire', models.DO_NOTHING, db_column='WireId', blank=True, null=True, related_name='wire_cutback_retermination', verbose_name='Tension member')  
-    terminationtype = models.ForeignKey('TerminationType', models.DO_NOTHING, db_column='TerminationType', blank=True, null=True, related_name='wire_termination_type', verbose_name='Termination Type')  
+    terminationtype = models.ForeignKey('TerminationType', models.DO_NOTHING, db_column='TerminationType', blank=True, null=True, related_name='wire_termination_type', verbose_name='Termination type')  
     notes = models.TextField(db_column='Notes', blank=True, null=True, verbose_name='Notes', validators=[validate_commas])  
     date = models.DateField(db_column='Date', blank=True, null=True, verbose_name='Date', validators=[MaxValueValidator(limit_value=date.today)])
     lengthaftercutback = models.IntegerField(db_column='LengthAfterCutback', blank=True, null=True, verbose_name='Length after cutback')  
@@ -621,7 +621,7 @@ class LubricationType(models.Model):
 
 class TerminationType(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)  
-    name = models.TextField(db_column='Name', blank=True, null=False, verbose_name='Termination Type', validators=[validate_commas])  
+    name = models.TextField(db_column='Name', blank=True, null=False, verbose_name='Termination type', validators=[validate_commas])  
     
     class Meta:
         managed = True

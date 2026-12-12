@@ -1017,7 +1017,7 @@ def safeworkingtensions_file(request):
     # Header row
     lines.append([
         Paragraph("Winch", header_style),
-        Paragraph("Wire ID", header_style),
+        Paragraph("Tension member ID", header_style),
         Paragraph("Length", header_style),
         Paragraph("Factor of Safety", header_style),
         Paragraph("Safe Working Tension", header_style),
