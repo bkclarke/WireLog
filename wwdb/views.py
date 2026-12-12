@@ -1181,22 +1181,20 @@ def wirelocationlist(request):
     return render(request, 'wwdb/inventories/wirelocationlist.html', context=context)
 
 def wirelocationadd(request):
-    context ={}
-    form = WireLocationForm(request.POST or None)
-    if request.method == "POST":
-        form = WireLocationForm(request.POST, request.FILES)
-        if form.is_valid():
-            form.save()
-            return HttpResponseRedirect('/wwdb/inventories/wirelocationlist')
-    else:
-        form = WireLocationForm 
-        if 'submitted' in request.GET:
-            submitted = True
-            return render(request, 'wwdb/inventories/wirelocationadd.html', {'form':form, 'submitted':submitted, 'id':id})
- 
-    context['form']= form
-
-    return render(request, "wwdb/inventories/wirelocationadd.html", context)
+    """Record a wire move. With ?winch=<id> (the winch page's Change wire
+    button) the winch is filled in, and saving returns to that winch."""
+    winch_id = request.GET.get('winch', '')
+    winch = Winch.objects.filter(pk=winch_id).first() if winch_id.isdigit() else None
+    initial = {'date': date.today(), 'enteredby': request.user.pk}
+    if winch:
+        initial['winch'] = winch.pk
+    form = WireLocationForm(request.POST or None, initial=initial)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        if winch:
+            return redirect('winchdetail', winch.pk)
+        return redirect('wirelocationlist')
+    return render(request, 'wwdb/inventories/wirelocationadd.html', {'form': form})
 
 def wirelocationedit(request, id):
     context ={}
@@ -1601,6 +1599,7 @@ def render_winch_page(request, winch, logging_form=None):
         'logger_active': logger_active,
         'logging_form': logging_form,
         'stream_add_url': reverse('udpstream_add') + f'?winch={winch.pk}',
+        'change_wire_url': reverse('wirelocationadd') + f'?winch={winch.pk}',
     }, status=400 if logging_form.errors else 200)
 
 def winchtableadd(request):

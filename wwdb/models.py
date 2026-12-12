@@ -783,7 +783,8 @@ class Winch(models.Model):
     def active_wire(self):
         """The wire on this winch: the wire in its latest location record,
         if that wire's own latest location is still this winch."""
-        lastlocation = self.wirelocation_set.order_by('date').last()
+        # Moves on the same day count in the order they were entered.
+        lastlocation = self.wirelocation_set.order_by('date', 'id').last()
         lastwire = lastlocation.active_wire if lastlocation else None
         if lastwire and lastwire.active_winch == self:
             return lastwire
@@ -897,7 +898,8 @@ class Wire(models.Model):
     def active_wire_location(self):
         if not self.wirelocation_set:
             return None
-        d=self.wirelocation_set.order_by('date').last()
+        # Moves on the same day count in the order they were entered.
+        d=self.wirelocation_set.order_by('date', 'id').last()
         return d
 
     @property

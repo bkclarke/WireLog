@@ -8,7 +8,7 @@ They use a throwaway SQLite database, never persistent/winchdb.db, and do
 not touch the MySQL telemetry database.
 """
 import re
-from datetime import timedelta
+from datetime import date, timedelta
 from unittest.mock import patch
 
 from django.apps import apps
@@ -573,3 +573,37 @@ class WinchControllerIdTests(TestCase):
         response = self.client.get(reverse('winchdetail', args=[winch.pk]))
         self.assertContains(response, 'Controller ID')
         self.assertContains(response, '<dd class="col-sm-7 mb-0">42 ')
+
+
+class ChangeWireTests(TestCase):
+    """The winch page's Change wire button records a wire move for that winch."""
+
+    def setUp(self):
+        self.user = User.objects.create_user('operator', password='x')
+        self.client.force_login(self.user)
+        self.winch = Winch.objects.create(name='Winch 1')
+        self.old, self.new = Wire.objects.create(status=True), Wire.objects.create(status=True)
+        self.page = reverse('winchdetail', args=[self.winch.pk])
+        self.url = reverse('wirelocationadd') + f'?winch={self.winch.pk}'
+
+    def test_winch_page_has_the_button(self):
+        self.assertContains(self.client.get(self.page), f'data-form-url="{self.url}"')
+
+    def test_dialog_fills_in_winch_date_and_user(self):
+        initial = self.client.get(self.url).context['form'].initial
+        self.assertEqual(initial['winch'], self.winch.pk)
+        self.assertEqual(initial['date'], date.today())
+        self.assertEqual(initial['enteredby'], self.user.pk)
+
+    def test_a_same_day_swap_puts_the_new_wire_on_the_winch(self):
+        today = date.today()
+        WireLocation.objects.create(date=today, wireid=self.old, winch=self.winch)
+        response = self.client.post(self.url, {
+            'date': today.isoformat(), 'wireid': self.new.pk, 'winch': self.winch.pk})
+        self.assertRedirects(response, self.page)
+        self.assertEqual(self.winch.active_wire, self.new)
+
+    def test_without_a_winch_it_returns_to_the_wire_moves(self):
+        response = self.client.post(reverse('wirelocationadd'), {
+            'date': date.today().isoformat(), 'wireid': self.new.pk})
+        self.assertRedirects(response, reverse('wirelocationlist'))

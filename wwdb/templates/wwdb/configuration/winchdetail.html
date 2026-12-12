@@ -42,7 +42,13 @@ One winch: its details, UDP streams and logging settings together
                 <dt class="col-sm-5 font-weight-normal text-muted">Manufacturer</dt>
                 <dd class="col-sm-7">{{ winch.manufacturer|default:"—" }}</dd>
                 <dt class="col-sm-5 font-weight-normal text-muted">Wire on drum</dt>
-                <dd class="col-sm-7">{% if wire %}<a href="{% url 'wiredetail' wire.pk %}">{{ wire }}</a>{% else %}None{% endif %}</dd>
+                <dd class="col-sm-7">
+                    {% if wire %}<a href="{% url 'wiredetail' wire.pk %}">{{ wire }}</a>{% else %}None{% endif %}
+                    <button type="button" class="btn btn-outline-primary btn-sm ml-2 py-0"
+                            data-form-url="{{ change_wire_url }}" data-title="Change wire on {{ winch.name }}">
+                        <i class="bi bi-arrow-left-right" aria-hidden="true"></i> Change wire
+                    </button>
+                </dd>
                 <dt class="col-sm-5 font-weight-normal text-muted">Controller ID</dt>
                 <dd class="col-sm-7 mb-0">{{ winch.controller_id }} <span class="text-muted small">(the LCI-90's ID: first field of each message)</span></dd>
             </dl>
