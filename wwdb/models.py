@@ -1067,14 +1067,19 @@ class WireLocation(models.Model):
         return f'{holder}, {self.location}' if self.location_id else holder
 
     @staticmethod
-    def previous_for(wire, when):
-        """The tension member's move in effect on date `when`: its latest
-        move on or before it (moves dated the same day count in the order
-        entered, so a new one comes after them). Moves with no date count
+    def previous_for(wire, when, move=None):
+        """The tension member's move in effect on date `when`, before
+        `move` (an existing move being edited) or before a new one: its
+        latest move on or before that date. Moves on the same day count in
+        the order entered: all of them come before a new move, only those
+        entered earlier before an existing one. Moves with no date count
         as the earliest."""
         moves = WireLocation.objects.filter(wireid=wire).select_related('winch', 'location')
+        if move is not None and move.pk:
+            moves = moves.exclude(pk=move.pk)
         if when is not None:
-            moves = moves.filter(Q(date__lte=when) | Q(date__isnull=True))
+            same_day = Q(date=when, id__lt=move.pk) if move is not None and move.pk else Q(date=when)
+            moves = moves.filter(Q(date__lt=when) | same_day | Q(date__isnull=True))
         return moves.order_by('date', 'id').last()
 
     @staticmethod

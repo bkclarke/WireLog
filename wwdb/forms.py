@@ -678,10 +678,11 @@ class WireLocationForm(TensionMemberRecordForm):
     def clean(self):
         cleaned = super().clean()
         wire, when = cleaned.get('wireid'), cleaned.get('date')
-        if wire and when and 'location' in cleaned and not self.instance.pk:
-            # A new move must change something: the winch (or storage drum)
-            # or the location, compared with where it was on that date.
-            before = WireLocation.previous_for(wire, when)
+        if wire and when and 'location' in cleaned:
+            # A move, new or edited, must change something: the winch (or
+            # storage drum) or the location, compared with where the
+            # tension member was before it on that date.
+            before = WireLocation.previous_for(wire, when, self.instance)
             winch, location = cleaned.get('winch'), cleaned.get('location')
             if (before and before.winch_id == (winch.pk if winch else None)
                     and before.location_id == (location.pk if location else None)):

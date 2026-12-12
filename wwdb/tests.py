@@ -1681,3 +1681,29 @@ class WireMoveMustChangeSomethingTests(TestCase):
         response = self.client.post(reverse('wirelocationadd'), {
             'date': '2026-12-05', 'wireid': other.pk, 'winch': '', 'location': self.ship.pk, 'notes': ''})
         self.assertEqual(response.status_code, 302)
+
+    def edit(self, move, winch=None, location=None, when=None):
+        return self.client.post(reverse('wirelocationedit', args=[move.pk]), {
+            'date': when or move.date.isoformat(), 'wireid': self.wire.pk,
+            'winch': winch.pk if winch else '', 'location': (location or self.ship).pk, 'notes': ''})
+
+    def test_edits_follow_the_same_rule(self):
+        from .models import WireLocation
+        second = WireLocation.objects.create(date=date(2026, 12, 5), wireid=self.wire, location=self.ship)
+        # Putting it back on the winch would repeat the move before it.
+        response = self.edit(second, winch=self.winch, location=self.ship)
+        self.assertContains(response, '0043 is already at CTD Winch, Ship on that date.')
+        second.refresh_from_db()
+        self.assertIsNone(second.winch)
+        # Changing the location instead is fine, as is saving it unchanged.
+        self.assertEqual(self.edit(second, location=self.shore).status_code, 302)
+        self.assertEqual(self.edit(second, location=self.shore).status_code, 302)
+
+    def test_an_edited_move_is_not_compared_with_itself_or_later_ones(self):
+        from .models import WireLocation
+        first = WireLocation.objects.get()
+        later = WireLocation.objects.create(date=date(2026, 12, 1), wireid=self.wire, location=self.shore)
+        # The first move: nothing before it, so any change is fine.
+        self.assertEqual(self.edit(first, winch=self.winch, location=self.shore).status_code, 302)
+        # The same-day move entered later compares with the first.
+        self.assertContains(self.edit(later, winch=self.winch, location=self.shore), 'already at CTD Winch, Shore')
