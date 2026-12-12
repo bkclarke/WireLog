@@ -1,7 +1,7 @@
 {% comment %}
 The fields of a cutback or retermination (AddCutbackReterminationForm), for
-the add and edit pages. Only the cut end's tag shows: data-show-when
-(static/js/show-when.js) hides the other.
+the add and edit pages. Only the cut end's tag shows (data-show-when,
+static/js/show-when.js hides the other), with one Units choice.
 {% endcomment %}
 {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
 
@@ -29,31 +29,22 @@ the add and edit pages. Only the cut end's tag shows: data-show-when
     {% if form.end.errors %}<div class="text-danger small">{{ form.end.errors }}</div>{% endif %}
 </fieldset>
 
-<div class="form-group row align-items-end mb-3" data-show-when="end=wet">
-    <div class="col-md-6">
+<div class="form-row">
+    <div class="form-group col-md-8 mb-3" data-show-when="end=wet">
         {{ form.wetendtag.label_tag }}
         {{ form.wetendtag }}
         {% if form.wetendtag.errors %}<div class="text-danger small">{{ form.wetendtag.errors }}</div>{% endif %}
     </div>
-    <div class="col-md-3">
-        {{ form.wetendtag_units.label_tag }}
-        {{ form.wetendtag_units }}
+    <div class="form-group col-md-8 mb-3" data-show-when="end=dry">
+        {{ form.dryendtag.label_tag }}
+        {{ form.dryendtag }}
+        <small class="form-text text-muted">Becomes the wire's dry end tag. The wet end tag carries over from the previous cutback.</small>
+        {% if form.dryendtag.errors %}<div class="text-danger small">{{ form.dryendtag.errors }}</div>{% endif %}
     </div>
-</div>
-
-<div class="form-group mb-3" data-show-when="end=dry">
-    <div class="row align-items-end">
-        <div class="col-md-6">
-            {{ form.dryendtag.label_tag }}
-            {{ form.dryendtag }}
-            {% if form.dryendtag.errors %}<div class="text-danger small">{{ form.dryendtag.errors }}</div>{% endif %}
-        </div>
-        <div class="col-md-3">
-            {{ form.dryendtag_units.label_tag }}
-            {{ form.dryendtag_units }}
-        </div>
+    <div class="form-group col-md-4 mb-3">
+        {{ form.tag_units.label_tag }}
+        {{ form.tag_units }}
     </div>
-    <small class="form-text text-muted">Becomes the wire's dry end tag. The wet end tag carries over from the previous cutback.</small>
 </div>
 
 <div class="form-group mb-3">

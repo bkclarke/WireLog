@@ -858,7 +858,7 @@ class CutbackEndTests(TestCase):
 
     def post(self, url=None, **fields):
         data = {'date': '2026-12-01', 'wire': self.wire.pk, 'end': 'wet', 'wetendtag': '',
-                'wetendtag_units': 'm', 'dryendtag': '', 'dryendtag_units': 'm',
+                'dryendtag': '', 'tag_units': 'm',
                 'resets_cast_count': 'on', 'notes': ''}
         data.update(fields)
         return self.client.post(url or self.add, data)
@@ -897,7 +897,7 @@ class CutbackEndTests(TestCase):
         self.assertEqual(self.C.objects.count(), 1)
 
     def test_feet_are_converted(self):
-        self.post(end='dry', dryendtag='100', dryendtag_units='ft')
+        self.post(end='dry', dryendtag='100', tag_units='ft')
         self.wire.refresh_from_db()
         self.assertEqual(self.wire.dryendtag, 30)  # 100 ft = 30.48 m
 
@@ -1556,3 +1556,73 @@ class WireMoveFromTests(TestCase):
         self.assertEqual(form.initial['location'], self.ship.pk)
         html = self.client.get(reverse('wirelocationadd')).content.decode()
         self.assertRegex(html, rf'<option value="{self.wire.pk}"[^>]*data-location="{self.ship.pk}"')
+
+
+class SharedFormRulesTests(TestCase):
+    """Rules written once (forms.TensionMemberRecordForm and the helpers)
+    and applied by every form that needs them."""
+
+    RECORD_FORMS = ('AddCutbackReterminationForm', 'BreaktestForm', 'LubricationForm',
+                    'CalibrationWorksheetForm', 'WireLocationForm')
+
+    def setUp(self):
+        from .models import Wire
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.winch = Winch.objects.create(name='CTD Winch')
+        self.wire = Wire.objects.create(nsfid='0043')
+        self.retired = Wire.objects.create(nsfid='0012', status=False)
+
+    def forms(self):
+        from . import forms as wwdb_forms
+        for name in self.RECORD_FORMS:
+            yield name, getattr(wwdb_forms, name)
+
+    def test_every_record_form_dates_today_and_refuses_the_future(self):
+        tomorrow = (date.today() + timedelta(days=1)).isoformat()
+        for name, form_class in self.forms():
+            with self.subTest(name):
+                self.assertEqual(form_class().initial['date'], date.today())
+                form = form_class({'date': tomorrow})
+                form.is_valid()
+                self.assertEqual(form.errors['date'], ['The date cannot be in the future.'])
+                form = form_class({'date': ''})
+                form.is_valid()
+                self.assertTrue(form.has_error('date', 'required'))
+
+    def test_every_record_form_offers_active_wires_labelled_with_their_winch(self):
+        from .models import WireLocation
+        WireLocation.objects.create(date=date(2026, 12, 1), wireid=self.wire, winch=self.winch)
+        for name, form_class in self.forms():
+            with self.subTest(name):
+                field = form_class().fields[form_class.wire_field]
+                self.assertEqual(list(field.queryset), [self.wire])
+                self.assertEqual(field.label_from_instance(self.wire), '0043 - CTD Winch')
+
+    def test_cutback_has_one_units_choice(self):
+        from .forms import AddCutbackReterminationForm
+        fields = AddCutbackReterminationForm().fields
+        self.assertIn('tag_units', fields)
+        self.assertNotIn('wetendtag_units', fields)
+
+    def test_cruise_end_before_start_is_refused(self):
+        response = self.client.post(reverse('cruiseadd'), {
+            'number': 'EN700_Test', 'startdate': '2026-12-10', 'enddate': '2026-12-01'})
+        self.assertContains(response, 'The end must be on or after the start.')
+
+    def test_setup_lists_use_the_generic_page(self):
+        from .models import Cruise, Location, WireRopeData
+        pages = [reverse('cruiseadd'), reverse('locationadd'), reverse('wireropedataadd'),
+                 reverse('cruiseedit', args=[Cruise.objects.create(number='EN1').pk]),
+                 reverse('locationedit', args=[Location.objects.create(location='Ship').pk]),
+                 reverse('wireropedataedit', args=[WireRopeData.objects.create(name='322 EM').pk])]
+        for url in pages:
+            with self.subTest(url):
+                self.assertTemplateUsed(self.client.get(url), 'wwdb/edit_form.html')
+
+    def test_unreachable_pages_are_gone(self):
+        from django.urls import NoReverseMatch
+        for name in ('operatoradd', 'operatoredit', 'operatoreditstatus', 'operatordetail',
+                     'deploymentadd', 'deploymentedit', 'deploymenteditstatus', 'deploymentdetail',
+                     'winchadd', 'wincheditstatus', 'wireeditfactorofsafety'):
+            with self.subTest(name), self.assertRaises(NoReverseMatch):
+                reverse(name, args=[1]) if 'add' not in name else reverse(name)

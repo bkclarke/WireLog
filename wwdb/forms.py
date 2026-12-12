@@ -10,14 +10,80 @@ from django.utils import timezone
 from django.db.models import Q
 
 
-def active_wires(instance=None, field='wire'):
-    """Tension members to offer in a form: the active ones, plus the
-    record's own when editing one for a retired tension member."""
+# ---------------------------------------------------------------------------
+# Shared by the forms below, so that no form repeats these rules.
+# ---------------------------------------------------------------------------
+
+def today():
+    return datetime.today().date()
+
+
+def active_or_current(model, instance=None, field=None):
+    """Records of `model` to offer in a form: the active ones, plus the one
+    `instance.<field>` already points at, so an old record whose choice has
+    since been made inactive can still be edited."""
     choices = Q(status=True)
-    current = getattr(instance, f'{field}_id', None) if instance is not None else None
+    current = getattr(instance, f'{field}_id', None) if instance is not None and field else None
     if current is not None:
         choices |= Q(pk=current)
-    return Wire.objects.filter(choices)
+    return model.objects.filter(choices)
+
+
+def active_wires(instance=None, field='wire'):
+    """Tension members to offer: the active ones (not retired), plus the
+    record's own."""
+    return active_or_current(Wire, instance, field)
+
+
+def wire_label(wire):
+    """A tension member in a dropdown, with the winch it is on."""
+    return f'{wire} - {wire.active_winch}' if wire.active_winch else str(wire)
+
+
+def active_checkbox(help_text):
+    """The Active checkbox of a setup list's records (operators, deployment
+    types, winches). The model fields allow "unknown", which would
+    otherwise show as a three-way list."""
+    return forms.BooleanField(required=False, initial=True, label='Active', help_text=help_text)
+
+
+# Wire tags may be entered in meters or feet; they are stored in whole meters.
+FEET_TO_METERS = 0.3048
+TAG_UNIT_CHOICES = [('m', 'Meters'), ('ft', 'Feet')]
+
+
+def tag_units_field():
+    return forms.ChoiceField(choices=TAG_UNIT_CHOICES, label='Units', initial='m',
+                             widget=forms.Select(attrs={'class': 'form-control'}))
+
+
+def to_whole_meters(value, units):
+    return round(value * (FEET_TO_METERS if units == 'ft' else 1))
+
+
+class TensionMemberRecordForm(ModelForm):
+    """Base for a record about a tension member (cutbacks, lubrications,
+    break tests, calibrations, wire moves): its date is required, starts
+    at today and may not be in the future; its tension member is chosen
+    from the active ones, each shown with its winch."""
+    wire_field = 'wire'
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        wire = self.fields.get(self.wire_field)
+        if wire is not None:
+            wire.queryset = active_wires(self.instance, self.wire_field)
+            wire.label_from_instance = wire_label
+        if 'date' in self.fields:
+            self.fields['date'].required = True
+            if not self.instance.pk:
+                self.initial.setdefault('date', today())
+
+    def clean_date(self):
+        value = self.cleaned_data.get('date')
+        if value and value > today():
+            raise ValidationError('The date cannot be in the future.')
+        return value
 
 
 CAST_WIDGETS = {
@@ -61,15 +127,11 @@ class CastForm(ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for name, model in self.ACTIVE_ONLY.items():
-            if name not in self.fields:
-                continue
-            choices = Q(status=True)
-            current = getattr(self.instance, f'{name}_id', None)
-            if current is not None:
-                choices |= Q(pk=current)
-            self.fields[name].queryset = model.objects.filter(choices)
+            if name in self.fields:
+                self.fields[name].queryset = active_or_current(model, self.instance, name)
         if 'wire' in self.fields:
             self.fields['wire'].queryset = active_wires(self.instance)
+            self.fields['wire'].label_from_instance = wire_label
         for name in ('wirerinse', 'flagforreview'):
             if name in self.fields:
                 self.fields[name].initial = bool(getattr(self.instance, name, False))
@@ -153,41 +215,13 @@ class EditCastForm(StartEndCastForm):
 
 
 
-class AddCutbackReterminationForm(ModelForm):
+class AddCutbackReterminationForm(TensionMemberRecordForm):
     """Adds and edits a cutback or retermination at either end of a wire.
 
     Only the cut end's tag is entered: the wet end tag for a wet-end cutback,
     the dry end tag for a dry-end one (views.save_cutback fills in the other).
     """
-    UNIT_CHOICES = [
-        ('m', 'Meters'),
-        ('ft', 'Feet'),
-    ]
-    FEET_TO_METERS = 0.3048
-
-    wetendtag_units = forms.ChoiceField(
-        choices=UNIT_CHOICES,
-        label="Units",
-        initial='m',
-        widget=forms.Select(attrs={"class": "form-control", "style": "max-width: 150px;"})
-    )
-    dryendtag_units = forms.ChoiceField(
-        choices=UNIT_CHOICES,
-        label="Units",
-        initial='m',
-        widget=forms.Select(attrs={"class": "form-control", "style": "max-width: 150px;"})
-    )
-
-    def clean_date(self):
-        date = self.cleaned_data.get("date")
-
-        if not date:
-            raise ValidationError("Please enter a valid date.")
-
-        if date > timezone.now().date():
-            raise ValidationError("Date cannot be in the future.")
-
-        return date
+    tag_units = tag_units_field()
 
     class Meta:
         model = CutbackRetermination
@@ -249,19 +283,6 @@ class AddCutbackReterminationForm(ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Customize wire dropdown labels
-        self.fields['wire'].queryset = active_wires(self.instance)
-        choices = []
-        for wire in self.fields['wire'].queryset:
-            if wire.active_winch:
-                choice_label = f"{wire} - {wire.active_winch}"
-            else:
-                choice_label = f"{wire}"
-            choices.append((wire.id, choice_label))
-        self.fields['wire'].widget.choices = choices
-        # A new cutback is dated today unless told otherwise.
-        if not self.instance.pk and 'date' not in self.initial:
-            self.initial['date'] = datetime.today().date()
         # Tags may be entered in feet and are stored in whole meters.
         for name in ('wetendtag', 'dryendtag'):
             self.fields[name] = forms.FloatField(
@@ -277,9 +298,7 @@ class AddCutbackReterminationForm(ModelForm):
         if value is None:
             self.add_error(cut, 'Enter the new tag for the end that was cut.')
         else:
-            if cleaned_data.get(f'{cut}_units') == 'ft':
-                value *= self.FEET_TO_METERS
-            cleaned_data[cut] = round(value)
+            cleaned_data[cut] = to_whole_meters(value, cleaned_data.get('tag_units'))
 
         # The other end's tag isn't entered here: keep what the record has
         # (views.save_cutback fills it in).
@@ -300,16 +319,8 @@ class TerminationTypeForm(ModelForm):
 
 		
 
-class BreaktestForm(ModelForm):
+class BreaktestForm(TensionMemberRecordForm):
     """Adds and edits a break test, laid out like the cutback form."""
-
-    def clean_date(self):
-        date = self.cleaned_data.get("date")
-        if not date:
-            raise ValidationError("Please enter a valid date.")
-        if date > timezone.now().date():
-            raise ValidationError("Date cannot be in the future.")
-        return date
 
     def clean_pdf_file(self):
         pdf = self.cleaned_data.get('pdf_file')
@@ -341,36 +352,13 @@ class BreaktestForm(ModelForm):
             'notes': forms.Textarea(attrs={"class": "form-control", "rows": 3, "placeholder": "Notes"}),
         }
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        # Customize wire dropdown labels
-        self.fields['wire'].queryset = active_wires(self.instance)
-        choices = []
-        for wire in self.fields['wire'].queryset:
-            if wire.active_winch:
-                choice_label = f"{wire} - {wire.active_winch}"
-            else:
-                choice_label = f"{wire}"
-            choices.append((wire.id, choice_label))
-        self.fields['wire'].widget.choices = choices
-        # A new break test is dated today unless told otherwise.
-        if not self.instance.pk and 'date' not in self.initial:
-            self.initial['date'] = datetime.today().date()
 
 
 # The add and edit views used to have a form each; they were identical.
 BreaktestAddForm = BreaktestEditForm = BreaktestForm
 
-class LubricationForm(ModelForm):
+class LubricationForm(TensionMemberRecordForm):
     """Adds and edits a lubrication, laid out like the cutback form."""
-
-    def clean_date(self):
-        date = self.cleaned_data.get("date")
-        if not date:
-            raise ValidationError("Please enter a valid date.")
-        if date > timezone.now().date():
-            raise ValidationError("Date cannot be in the future.")
-        return date
 
     class Meta:
         model = Lubrication
@@ -404,22 +392,6 @@ class LubricationForm(ModelForm):
             'notes': forms.Textarea(attrs={"class": "form-control", "rows": 3, "placeholder": "Notes"}),
         }
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        # Customize wire dropdown labels
-        self.fields['wire'].queryset = active_wires(self.instance)
-        choices = []
-        for wire in self.fields['wire'].queryset:
-            if wire.active_winch:
-                choice_label = f"{wire} - {wire.active_winch}"
-            else:
-                choice_label = f"{wire}"
-            choices.append((wire.id, choice_label))
-        self.fields['wire'].widget.choices = choices
-        # A new lubrication is dated today unless told otherwise.
-        if not self.instance.pk and 'date' not in self.initial:
-            self.initial['date'] = datetime.today().date()
-
     def clean(self):
         cleaned_data = super().clean()
         start = cleaned_data.get('lubestartmetermark')
@@ -434,103 +406,44 @@ LubricationAddForm = LubricationEditForm = LubricationForm
 
 
 class WinchOperatorTableForm(forms.ModelForm):
-    status = forms.BooleanField(required=False, initial=True, label='Active',
-                                help_text='Only active operators can be chosen for new casts.')
+    status = active_checkbox('Only active operators can be chosen for new casts.')
 
     class Meta:
         model = WinchOperator
         exclude = []
 
         widgets = {
-            "name": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 450px; align: center;",
-                    "placeholder": "Name as it should appear on casts and reports",
-                }
-            ),
+            'name': forms.TextInput(attrs={'placeholder': 'Name as it should appear on casts and reports'}),
         }
 
 
 class DeploymentTableForm(forms.ModelForm):
-    status = forms.BooleanField(required=False, initial=True, label='Active',
-                                help_text='Only active deployment types can be chosen for new casts.')
+    status = active_checkbox('Only active deployment types can be chosen for new casts.')
 
     class Meta:
         model = DeploymentType
         exclude = []
 
         widgets = {
-            "name": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 450px; align: center;",
-                    "placeholder": "name",
-                }),
-            "equipment": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 450px; align: center;",
-                    "placeholder": "equipment details",
-                }),
-            "notes": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 450px; align: center;",
-                    "placeholder": "notes",
-                }),
+            'name': forms.TextInput(attrs={'placeholder': 'e.g. CTD'}),
+            'equipment': forms.TextInput(attrs={'placeholder': 'Equipment details'}),
+            'notes': forms.Textarea(attrs={'rows': 3}),
         }
 
 class WinchTableForm(forms.ModelForm):
-    status = forms.BooleanField(required=False, initial=True, label='Active',
-                                help_text='Only active winches can be chosen for new casts and wire assignments.')
+    status = active_checkbox('Only active winches can be chosen for new casts and wire assignments.')
 
     class Meta:
         model = Winch
         fields = ['name', 'status', 'manufacturer', 'model', 'serial_number', 'controller_id']
 
         widgets = {
-            "name": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 450px; align: center;",
-                    "placeholder": "name",
-                }),
-            "manufacturer": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 450px; align: center;",
-                    "placeholder": "manufacturer",
-                }),
-            "model": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 450px; align: center;",
-                    "placeholder": "model",
-                }),
-            "serial_number": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 450px; align: center;",
-                    "placeholder": "serial number",
-                }),
-            "controller_id": forms.NumberInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 150px;",
-                    "min": "0",
-                }),
+            'controller_id': forms.NumberInput(attrs={'min': '0'}),
         }
 
 class WireAddForm(ModelForm):
     """Add tension member (inventories/wireadd.html). The dry and wet end
     tags are entered in the same units, and stored in whole meters."""
-    UNIT_CHOICES = [
-        ('m', 'Meters'),
-        ('ft', 'Feet'),
-    ]
-    FEET_TO_METERS = 0.3048
-
     # Not the model's whole-number field: a tag in feet converts to meters.
     dryendtag = forms.FloatField(
         label="Dry end tag",
@@ -544,12 +457,7 @@ class WireAddForm(ModelForm):
         widget=forms.NumberInput(attrs={"class": "form-control", "placeholder": "Wet end tag", "step": "any"})
     )
 
-    tag_units = forms.ChoiceField(
-        choices=UNIT_CHOICES,
-        label="Units",
-        initial='m',
-        widget=forms.Select(attrs={"class": "form-control"})
-    )
+    tag_units = tag_units_field()
 
     initial_testedbreakingload = forms.IntegerField(
         label="Initial tested breaking load (lbf)",
@@ -624,7 +532,7 @@ class WireAddForm(ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         # A new tension member is acquired today unless told otherwise.
-        self.initial.setdefault('dateacquired', datetime.today().date())
+        self.initial.setdefault('dateacquired', today())
         self.fields['winch'].choices = (
             [('', 'Select a winch'), (self.STORAGE_DRUM, 'None (on a storage drum)')]
             + [(winch.pk, str(winch)) for winch in Winch.objects.filter(status=True)])
@@ -643,10 +551,9 @@ class WireAddForm(ModelForm):
         cleaned_data = super().clean()
 
         # Both tags are in the chosen units; store whole meters.
-        to_meters = self.FEET_TO_METERS if cleaned_data.get('tag_units') == 'ft' else 1
         for name in ('dryendtag', 'wetendtag'):
             if cleaned_data.get(name) is not None:
-                cleaned_data[name] = round(cleaned_data[name] * to_meters)
+                cleaned_data[name] = to_whole_meters(cleaned_data[name], cleaned_data.get('tag_units'))
 
         return cleaned_data
 
@@ -704,16 +611,8 @@ class CastFilterForm(forms.Form):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Customize wire dropdown labels
-        self.fields['wire'].queryset = Wire.objects.all()
-        choices = []
-        for wire in self.fields['wire'].queryset:
-            if wire.active_winch:
-                choice_label = f"{wire} - {wire.active_winch}"
-            else:
-                choice_label = f"{wire}"
-            choices.append((wire.id, choice_label))
-        self.fields['wire'].widget.choices = choices
+        # Every tension member, retired ones too: this searches history.
+        self.fields['wire'].label_from_instance = wire_label
 
 class PlaceSelect(forms.Select):
     """A tension member dropdown whose options carry where each one is now
@@ -731,10 +630,11 @@ class PlaceSelect(forms.Select):
         return option
 
 
-class WireLocationForm(ModelForm):
+class WireLocationForm(TensionMemberRecordForm):
     """A wire move (inventories/wirelocation_fields.html): the tension
     member goes onto a winch, or onto no winch, which means a storage
     drum. Who entered it is set by the view."""
+    wire_field = 'wireid'
 
     class Meta:
         model = WireLocation
@@ -750,13 +650,8 @@ class WireLocationForm(ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Active winches only, plus this move's own when editing.
-        choices = Q(status=True)
-        if self.instance.winch_id is not None:
-            choices |= Q(pk=self.instance.winch_id)
-        self.fields['winch'].queryset = Winch.objects.filter(choices)
+        self.fields['winch'].queryset = active_or_current(Winch, self.instance, 'winch')
         self.fields['winch'].empty_label = 'None (on a storage drum)'
-        self.fields['wireid'].queryset = active_wires(self.instance, 'wireid')
         if self.instance.pk:
             # Editing: where this move took it from.
             previous = WireLocation.with_previous([self.instance])[0].previous
@@ -779,8 +674,6 @@ class WireLocationForm(ModelForm):
         # storage drum) and location.
         self.fields['location'].required = True
         self.fields['location'].help_text = 'Where it is after this move. Starts at its current location.'
-        if not self.instance.pk and not self.initial.get('date'):
-            self.initial['date'] = datetime.today().date()
 
 
 class LocationForm(ModelForm):
@@ -821,17 +714,9 @@ class DataFilterForm(forms.Form):
     )
     winch = forms.ModelChoiceField(queryset=Winch.objects.all())
 
-class CalibrationWorksheetForm(ModelForm):
+class CalibrationWorksheetForm(TensionMemberRecordForm):
     """A calibration's details (step 1 of adding one, and Edit details),
     laid out like the cutback form."""
-
-    def clean_date(self):
-        date = self.cleaned_data.get("date")
-        if not date:
-            raise ValidationError("Please enter a valid date.")
-        if date > timezone.now().date():
-            raise ValidationError("Date cannot be in the future.")
-        return date
 
     class Meta:
         model = Calibration
@@ -855,30 +740,9 @@ class CalibrationWorksheetForm(ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-
-        # Customize wire dropdown labels
-        self.fields['wire'].queryset = active_wires(self.instance)
-        choices = []
-        for wire in self.fields['wire'].queryset:
-            if wire.active_winch:
-                choice_label = f"{wire} - {wire.active_winch}"
-            else:
-                choice_label = f"{wire}"
-            choices.append((wire.id, choice_label))
-        self.fields['wire'].widget.choices = choices
-
-
-        # Set required fields
-        self.fields['date'].required = True
         self.fields['operator'].required = True
         self.fields['wire'].required = True
-        # A new calibration is dated today unless told otherwise.
-        if not self.instance.pk and 'date' not in self.initial:
-            self.initial['date'] = datetime.today().date()
 
-        self.fields['wire'].label_from_instance = lambda obj: (
-            f"{obj} - {obj.active_winch}" if getattr(obj, 'active_winch', None) else f"{obj}"
-        )
 # One reading of a calibration: the load applied, what the load cell read,
 # and its raw output. The three kinds of reading share the fields.
 READING_WIDGETS = {
