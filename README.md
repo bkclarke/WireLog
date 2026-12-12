@@ -174,6 +174,83 @@ about once a second; if Grafana can't be reached they are dropped, not
 retried, and the logger keeps running. `persistent/logging_status.json`
 shows what was sent and the last error under `grafana_live`.
 
+### 10. Deliver reports to OpenVDM (optional)
+
+WireLog can write each cruise's reports into a folder that one of
+OpenVDM's collection system transfers collects into the cruise package.
+
+1. In **Setup › Vessel**, set **Cruise package directory** to
+   `/app/persistent/cruise_package`. That is `persistent/cruise_package`
+   in the WireLog folder on the host. While you're there, set the
+   **OpenVDM address** (e.g. `http://openvdm.local`) so cruises can be
+   imported from OpenVDM, so their IDs match OpenVDM's `{cruiseID}`.
+2. Make the folder readable from the OpenVDM server. Use any one of:
+   - **rsync** (an rsync daemon on WireLog's host), in `/etc/rsyncd.conf`:
+
+     ```
+     [wirelog]
+         path = /path/to/WireLog/persistent/cruise_package
+         read only = yes
+         hosts allow = <OpenVDM server's address>
+     ```
+
+     Then run `sudo systemctl enable --now rsync`. WireLog's container
+     writes the files as root but readable by everyone, so the daemon's
+     default user can serve them.
+   - **SMB**: share the same folder read-only with Samba.
+   - **Local directory**: if OpenVDM runs on the same machine, it can
+     read the folder directly.
+3. In OpenVDM, add a collection system transfer (Configuration ›
+   Collection System Transfers):
+
+   | Field | Value |
+   |-------|-------|
+   | Name | `WireLog` |
+   | Transfer Type | Rsync Server, SMB Share or Local Directory, as set up above |
+   | Rsync Server / SMB Server/Share | `<WireLog host>/wirelog` / `//<WireLog host>/wirelog`; username `anonymous` / `guest` for a share without a login |
+   | Source Directory | `/{cruiseID}` (Local Directory: `/path/to/WireLog/persistent/cruise_package/{cruiseID}`) |
+   | Destination Directory | `Products/WINCH_QA/WireLog` |
+   | Include Filter | `*` |
+   | Exclude Filter | `.*` (WireLog's temporary files and its `.wirelog_files` list) |
+   | Skip files being actively written to? | No: WireLog renames each finished file into place |
+   | Sync with source directory (--delete)? | Yes, so a file WireLog removes leaves the cruise package too |
+   | Remove source files after copy? | No |
+
+   `Products/WINCH_QA` is where winch-data-processing's OpenVDM hook
+   writes its outputs. WireLog's go in their own `WireLog` folder there,
+   because its RVSS files have the same names as the hook's.
+
+What each cruise's folder holds:
+
+- `<cruise ID>_cruise_report.pdf` and `.csv`: the cruise report, with cast
+  positions when the cruise has a one-minute navigation file.
+- `UNOLS/`: a UNOLS tension member report, CSV and PDF, for each tension
+  member used during the cruise.
+- `RVSS/`: the cruise's last finished RVSS Appendix A run, if there is one.
+
+When it's written:
+
+- after each cast ends, for the cruises whose dates include the cast;
+- after each RVSS run;
+- when you click **Write now** on the cruise report;
+- with `python manage.py write_cruise_package [cruise ...]`. With no
+  cruise named, it writes the cruises under way today. To also pick up
+  edits to casts and cruises, run it hourly from the host's crontab:
+
+  ```
+  0 * * * * cd /path/to/WireLog && docker compose exec -T web python manage.py write_cruise_package
+  ```
+
+  `python manage.py openvdm_update_cruise`, run daily, moves the current
+  cruise's end date up to today while OpenVDM leaves the cruise
+  open-ended.
+
+Each file is written under a temporary name and then renamed, so a
+transfer never collects half a file. When a file WireLog wrote earlier is
+no longer needed (a tension member left the cruise), WireLog deletes it
+from the folder. It never touches files anyone else put there. A cruise
+ID can't contain `/`, or be `.` or `..`.
+
 ## Day-to-day operation
 
 | Task | Command (from the WireLog folder) |

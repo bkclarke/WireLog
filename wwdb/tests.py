@@ -3568,3 +3568,96 @@ class OpenVDMImportTests(TestCase):
         self.assertContains(page, 'Seward, AK to Nome, AK')
         csv_text = self.client.get(reverse('cruise_report_file', args=[cruise.pk])).content.decode()
         self.assertIn('#Chief scientist: A. Scientist', csv_text)
+
+
+class CruisePackageTests(TestCase):
+    """Report files written for OpenVDM's cruise package (#21)."""
+
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        self.admin = User.objects.create_superuser('admin', password='x')
+        self.client.force_login(self.admin)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        site = SiteSettings.load()
+        site.cruise_package_dir = str(self.root)
+        site.save()
+        self.winch = Winch.objects.create(name='CTD')
+        self.wire = Wire.objects.create(nsfid='NSF-1')
+        self.cruise = Cruise.objects.create(number='SKQ202614S', startdate=date(2026, 12, 1), enddate=date(2026, 12, 12))
+        Cast.objects.create(winch=self.winch, wire=self.wire, startdate=datetime(2026, 12, 2, 8),
+                            enddate=datetime(2026, 12, 2, 9), maxtension=1500)
+
+    def test_writes_the_reports_and_removes_its_own_stale_files(self):
+        import json
+        from .cruise_package import write_cruise
+        folder, files = write_cruise(self.cruise)
+        self.assertEqual(folder, self.root / 'SKQ202614S')
+        self.assertIn('SKQ202614S_cruise_report.pdf', files)
+        self.assertTrue((folder / 'SKQ202614S_cruise_report.pdf').read_bytes().startswith(b'%PDF'))
+        self.assertTrue(any(f.startswith('UNOLS/') and f.endswith('.csv') for f in files))
+        (folder / 'UNOLS' / 'old_report.csv').write_text('stale')
+        (folder / 'someone_elses.txt').write_text('keep')
+        manifest = json.loads((folder / '.wirelog_files').read_text())
+        manifest['files'].append('UNOLS/old_report.csv')
+        (folder / '.wirelog_files').write_text(json.dumps(manifest))
+        write_cruise(self.cruise)
+        self.assertFalse((folder / 'UNOLS' / 'old_report.csv').exists())
+        self.assertTrue((folder / 'someone_elses.txt').exists())
+        self.assertEqual([p.name for p in folder.rglob('.*.tmp')], [])
+
+    def test_includes_the_last_rvss_run(self):
+        from . import rvss_checks
+        from .cruise_package import write_cruise
+        with patch.object(rvss_checks, 'RUNS_DIR', self.root / 'runs'):
+            directory = rvss_checks.run_dir(self.cruise)
+            (directory / 'output' / 'plots').mkdir(parents=True)
+            (directory / 'output' / 'SKQ202614S_CTD_report.pdf').write_bytes(b'%PDF-1.4')
+            (directory / 'output' / 'plots' / 'timeline.svg').write_text('<svg/>')
+            rvss_checks.write_status(directory, {'state': 'done', 'started': '2026-12-12T10:00:00'})
+            folder, files = write_cruise(self.cruise)
+        self.assertIn('RVSS/SKQ202614S_CTD_report.pdf', files)
+        self.assertEqual((folder / 'RVSS' / 'plots' / 'timeline.svg').read_text(), '<svg/>')
+
+    def test_unsafe_cruise_id_and_no_setting(self):
+        from .cruise_package import PackageError, write_cruise
+        self.cruise.number = '../escape'
+        with self.assertRaisesRegex(PackageError, "can't be a folder name"):
+            write_cruise(self.cruise)
+        site = SiteSettings.load()
+        site.cruise_package_dir = ''
+        site.save()
+        with self.assertRaisesRegex(PackageError, 'No cruise package directory'):
+            write_cruise(Cruise(number='X'))
+
+    def test_write_now_button(self):
+        page = self.client.get(reverse('cruisereport', args=[self.cruise.pk]))
+        self.assertContains(page, 'Not written yet')
+        response = self.client.post(reverse('cruise_package_write', args=[self.cruise.pk]), follow=True)
+        self.assertContains(response, 'files to ')
+        self.assertContains(response, 'Written 20')
+
+    def test_end_of_cast_rewrites_after_commit(self):
+        from .cruise_package import refresh_after_cast
+        cast = Cast.objects.get()
+        import threading
+        with patch('wwdb.cruise_package.write_quietly') as write:
+            with self.captureOnCommitCallbacks() as callbacks:
+                refresh_after_cast(cast)
+            self.assertEqual(len(callbacks), 1)
+            callbacks[0]()  # Starts the thread
+            for thread in threading.enumerate():
+                if thread.name == 'cruise-package':
+                    thread.join(5)
+        write.assert_called_once_with(self.cruise)
+
+    def test_command_writes_the_cruises_under_way(self):
+        from io import StringIO
+        from django.core.management import call_command
+        from .cruise_package import current_cruises
+        self.assertEqual(list(current_cruises(today=date(2026, 12, 5))), [self.cruise])
+        out = StringIO()
+        call_command('write_cruise_package', 'SKQ202614S', stdout=out)
+        self.assertIn('SKQ202614S:', out.getvalue())

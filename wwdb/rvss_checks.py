@@ -351,6 +351,9 @@ def _run_and_save(cruise, started):
         write_status(directory, {'state': 'done', 'started': started,
                                  'finished': datetime.now().isoformat(timespec='seconds'),
                                  'runs': runs, 'problems': problems})
+        from . import cruise_package
+        if cruise_package.package_root() is not None:
+            cruise_package.write_quietly(cruise)  # The new run into the cruise package
     except NotReady as error:
         write_status(directory, {'state': 'failed', 'started': started, 'error': str(error)})
     except Exception as error:  # Reported on the page, not lost in a thread.

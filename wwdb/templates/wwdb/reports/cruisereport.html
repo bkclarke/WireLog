@@ -226,6 +226,22 @@
     <a class="btn btn-outline-primary btn-sm" href="{% url 'cruise_rvss' cruise.id %}">RVSS Appendix A checks</a>
     <p class="small text-muted mt-1">The zip has the PDF, the CSV and a UNOLS report for each tension member used during the cruise.</p>
 
+    <h4 class="mt-4">OpenVDM cruise package</h4>
+    {% if package_root %}
+    <p class="mb-2">
+        {% if package_written %}Written {{ package_written|date:"Y-m-d H:i" }}{% else %}Not written yet{% endif %}
+        <span class="text-muted small">to <code>{{ package_root }}/{{ cruise.number }}</code>, for OpenVDM's collection system transfer. It's rewritten after each cast ends and each RVSS run.</span>
+    </p>
+    {% if user.is_superuser %}
+    <form method="post" action="{% url 'cruise_package_write' cruise.pk %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-outline-primary btn-sm">Write now</button>
+    </form>
+    {% endif %}
+    {% else %}
+    <p class="small text-muted">Off: set a cruise package directory in Setup › Vessel for OpenVDM to collect this cruise's reports.</p>
+    {% endif %}
+
 </div>
 
 <script>

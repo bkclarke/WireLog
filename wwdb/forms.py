@@ -1079,14 +1079,16 @@ class SiteSettingsForm(ModelForm):
 
     class Meta:
         model = SiteSettings
-        fields = ['vessel_name', 'institution', 'contact_email', 'openvdm_url', 'nav_one_minute_path',
-                  'report_theme_path']
+        fields = ['vessel_name', 'institution', 'contact_email', 'openvdm_url', 'cruise_package_dir',
+                  'nav_one_minute_path', 'report_theme_path']
         widgets = {
             'vessel_name': forms.TextInput(attrs={'class': 'form-control', 'style': 'max-width: 450px'}),
             'institution': forms.TextInput(attrs={'class': 'form-control', 'style': 'max-width: 450px'}),
             'contact_email': forms.EmailInput(attrs={'class': 'form-control', 'style': 'max-width: 450px'}),
             'openvdm_url': forms.URLInput(attrs={'class': 'form-control', 'style': 'max-width: 650px',
                                                  'placeholder': 'http://openvdm.local'}),
+            'cruise_package_dir': forms.TextInput(attrs={'class': 'form-control', 'style': 'max-width: 650px',
+                                                         'placeholder': '/app/persistent/cruise_package'}),
             'nav_one_minute_path': forms.TextInput(attrs={'class': 'form-control', 'style': 'max-width: 650px',
                                                           'placeholder': '/mnt/cruisedata/{cruise}/OpenVDM/NAV_QA'}),
             'report_theme_path': forms.TextInput(attrs={'class': 'form-control', 'style': 'max-width: 650px',

@@ -28,7 +28,7 @@ import io
 import csv
 import zipfile
 from urllib.parse import urlencode
-from . import cast_positions, openvdm, reports, report_files, rvss_checks
+from . import cast_positions, cruise_package, openvdm, reports, report_files, rvss_checks
 from datetime import datetime, timedelta, time as dt_time, date
 from django.contrib.auth import logout
 import json
@@ -595,6 +595,7 @@ def castend(request, id):
         cast.get_active_safeworkingtension()
         cast.get_active_factorofsafety()
         cast.save()
+        cruise_package.refresh_after_cast(cast)
         return redirect('castdetail', pk=cast.pk)
     return render(request, "wwdb/casts/castend.html", {'form': form, 'cast': cast})
 
@@ -843,7 +844,23 @@ def cruisereport(request, pk):
         "report": report,
         "nav_path": nav_path,
         "nav_source": nav_source,
+        "package_root": cruise_package.package_root(),
+        "package_written": cruise_package.last_written(report.cruise),
     })
+
+
+@admin_required
+def cruise_package_write(request, pk):
+    """POST: write the cruise's report files into the cruise package directory now."""
+    cruise = get_object_or_404(Cruise, pk=pk)
+    if request.method == 'POST':
+        try:
+            folder, files = cruise_package.write_cruise(cruise)
+        except cruise_package.PackageError as error:
+            messages.error(request, str(error))
+        else:
+            messages.success(request, f'Wrote {len(files)} files to {folder}.')
+    return redirect('cruisereport', pk=cruise.pk)
 
 
 @admin_required

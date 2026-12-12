@@ -903,6 +903,11 @@ class SiteSettings(models.Model):
         max_length=300, blank=True, default='', verbose_name='OpenVDM address',
         help_text="The ship's OpenVDM web address as WireLog's server reaches it, e.g. http://openvdm.local. "
                   "Cruises can then be imported from it (Cruises › Import from OpenVDM).")
+    cruise_package_dir = models.CharField(
+        max_length=500, blank=True, default='', verbose_name='Cruise package directory',
+        help_text="Where WireLog writes each cruise's report files, in a folder named by the cruise ID, for an "
+                  "OpenVDM collection system transfer to collect, as WireLog's server sees it, e.g. "
+                  "/app/persistent/cruise_package (./persistent/cruise_package on the host). Blank: off.")
     report_theme_path = models.CharField(
         max_length=500, blank=True, default='', verbose_name='Report theme',
         help_text="A theme TOML (page size, fonts, logo, colors, organization) for the PDF reports, "
