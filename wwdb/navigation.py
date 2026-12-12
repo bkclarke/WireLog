@@ -1,48 +1,76 @@
-"""Sections shown as tabs under the header.
+"""Sections shown in the header, each with its pages as tabs.
 
-Each section is one header link; its pages are the tabs. The header link
-opens the first tab. To add a page to a section, add its URL name here.
+Each section is one header link; its pages are the tabs, and the header
+link opens the first tab. To add a page to a section, add its URL name
+here. A section marked admin_only is hidden from users who are not
+administrators (its pages refuse them anyway).
+
+Sections follow how the app is used: what is logged every day (Casts),
+each cruise, the equipment, its maintenance, printed reports, what is set
+up before a cruise (Setup), and the services behind it all (System).
 """
 
 from django.urls import NoReverseMatch, reverse
 
+# (key, title, admin_only, [(URL name, tab label), ...])
 SECTIONS = [
-    ('configuration', 'Configuration', [
-        ('cruiseconfigurehome', 'Cruises'),
-        ('sitesettings', 'Vessel'),
-        ('operatorlist', 'Operators'),
-        ('deploymentlist', 'Deployments'),
-        ('winchlist', 'Winches'),
-        ('swtlist', 'Factors of safety'),
+    ('casts', 'Casts', False, [
+        ('castreport', 'Casts'),
+        ('charts', 'Winch plots'),
     ]),
-    ('maintenance', 'Maintenance', [
+    ('cruises', 'Cruises', False, [
+        ('cruiseconfigurehome', 'Cruises'),
+    ]),
+    ('equipment', 'Equipment', False, [
+        ('winchlist', 'Winches'),
+        ('wirelist', 'Tension members'),
+        ('wireropedatalist', 'Wire types'),
+        ('locationlist', 'Locations'),
+        ('wirelocationlist', 'Wire moves'),
+    ]),
+    ('maintenance', 'Maintenance', False, [
         ('cutbackreterminationlist', 'Cutbacks/reterminations'),
         ('calibrationlist', 'Calibrations'),
         ('breaktestlist', 'Break tests'),
         ('lubricationlist', 'Lubrications'),
     ]),
-    ('inventories', 'Inventories', [
-        ('wirelist', 'Tension members'),
-        ('wireropedatalist', 'Wire types'),
-        ('locationlist', 'Locations'),
-        ('wirelocationlist', 'Wire location changes'),
+    ('reports', 'Reports', False, [
+        ('safeworkingtensions', 'Safe working tensions'),
     ]),
-    ('system', 'System', [
+    ('setup', 'Setup', False, [
+        ('sitesettings', 'Vessel'),
+        ('operatorlist', 'Operators'),
+        ('deploymentlist', 'Deployment types'),
+    ]),
+    ('system', 'System', True, [
         ('logging_status', 'Logging status'),
         ('servicestatus', 'Service status'),
     ]),
 ]
 
+# Pages that are not tabs but belong to a section, so its header link is
+# highlighted on them (URL name -> section key).
+SECTION_OF_PAGE = {
+    'winchdetail': 'equipment',
+    'wiredetail': 'equipment',
+    'cruisereport': 'cruises',
+    'castdetail': 'casts',
+}
+
 
 def section_nav(request):
-    """Template context: `sections` for the header links, and
-    `current_section` (with its tabs) when the page is one of the tabs."""
+    """Template context: `sections`, the header links in order, and
+    `current_section` (with its tabs) when the page belongs to one."""
     match = getattr(request, 'resolver_match', None)
     url_name = match.url_name if match else None
+    user = getattr(request, 'user', None)
+    is_admin = bool(user and user.is_superuser)
 
-    sections = {}
+    sections = []
     current = None
-    for key, title, tabs in SECTIONS:
+    for key, title, admin_only, tabs in SECTIONS:
+        if admin_only and not is_admin:
+            continue
         try:
             tab_list = [
                 {'url': reverse(name), 'label': label, 'active': name == url_name}
@@ -50,9 +78,14 @@ def section_nav(request):
             ]
         except NoReverseMatch:
             continue
-        section = {'key': key, 'title': title, 'url': tab_list[0]['url'], 'tabs': tab_list}
-        sections[key] = section
-        if any(tab['active'] for tab in tab_list):
+        is_tab = any(tab['active'] for tab in tab_list)
+        section = {
+            'key': key, 'title': title, 'url': tab_list[0]['url'], 'tabs': tab_list,
+            'active': is_tab or SECTION_OF_PAGE.get(url_name) == key,
+            'is_tab': is_tab,
+        }
+        sections.append(section)
+        if is_tab:
             current = section
 
     return {'sections': sections, 'current_section': current}

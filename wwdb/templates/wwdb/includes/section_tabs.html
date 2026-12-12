@@ -3,6 +3,7 @@
   base.html shows it on any page that is one of a section's tabs.
 {% endcomment %}
 <h1 class="mb-3">{{ current_section.title }}</h1>
+{% if current_section.tabs|length > 1 %}
 <ul class="nav nav-tabs section-tabs mb-4">
     {% for tab in current_section.tabs %}
     <li class="nav-item">
@@ -10,3 +11,4 @@
     </li>
     {% endfor %}
 </ul>
+{% endif %}

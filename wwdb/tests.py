@@ -21,7 +21,7 @@ from django.utils import timezone
 
 from .forms import StartCastForm
 from .models import (
-    Breaktest, Cast, DeploymentType, Location, Lubrication, SiteSettings,
+    Breaktest, Cast, Cruise, DeploymentType, Location, Lubrication, SiteSettings,
     UDPStream, Winch, Wire, WireLocation, WireRopeData,
 )
 
@@ -442,3 +442,55 @@ class SiteSettingsTests(TestCase):
         migration = import_module('wwdb.migrations.0014_sitesettings_remove_winch_ship_institution')
         self.assertEqual(migration.most_common(['R/V A', ' R/V A ', 'RV A', '', None]), 'R/V A')
         self.assertEqual(migration.most_common([None, '  ']), '')
+
+
+class NavigationTests(TestCase):
+    """Header sections follow how the app is used; each tab page loads."""
+
+    USER_SECTIONS = ['Casts', 'Cruises', 'Equipment', 'Maintenance', 'Reports', 'Setup']
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser('admin', password='x')
+        self.user = User.objects.create_user('user', password='x')
+
+    def header_titles(self, response):
+        return [section['title'] for section in response.context['sections']]
+
+    def test_users_see_the_sections_without_system(self):
+        self.client.force_login(self.user)
+        self.assertEqual(self.header_titles(self.client.get(reverse('wirelist'))), self.USER_SECTIONS)
+
+    def test_admins_also_see_system(self):
+        self.client.force_login(self.admin)
+        self.assertEqual(self.header_titles(self.client.get(reverse('wirelist'))),
+                         self.USER_SECTIONS + ['System'])
+
+    def test_every_tab_opens_with_its_section_highlighted(self):
+        self.client.force_login(self.admin)
+        sections = self.client.get(reverse('wirelist')).context['sections']
+        for section in sections:
+            for tab in section['tabs']:
+                with self.subTest(tab=tab['label']):
+                    response = self.client.get(tab['url'])
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.context['current_section']['key'], section['key'])
+
+    def test_winch_page_highlights_equipment(self):
+        winch = Winch.objects.create(name='Winch 1')
+        self.client.force_login(self.user)
+        response = self.client.get(reverse('winchdetail', args=[winch.pk]))
+        active = [s['key'] for s in response.context['sections'] if s['active']]
+        self.assertEqual(active, ['equipment'])
+
+    def test_cruises_list_opens_each_report(self):
+        cruise = Cruise.objects.create(number='EN695_Sosik')
+        self.client.force_login(self.user)
+        response = self.client.get(reverse('cruiseconfigurehome'))
+        self.assertContains(response, reverse('cruisereport', args=[cruise.pk]))
+
+    def test_retired_pages_redirect(self):
+        self.client.force_login(self.user)
+        for old, new in (('/wwdb/reports/cruiselist/', reverse('cruiseconfigurehome')),
+                         ('/wwdb/configuration/factorsofsafety/', reverse('wirelist'))):
+            with self.subTest(url=old):
+                self.assertRedirects(self.client.get(old), new, fetch_redirect_response=False)

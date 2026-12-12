@@ -86,47 +86,12 @@
         <!-- Collapsible menu -->
         <div class="collapse navbar-collapse" id="navbarSupportedContent">
             <ul class="navbar-nav mr-auto">
-
-                {% with section=sections.configuration %}
-                <li class="nav-item{% if current_section.key == section.key %} active{% endif %}">
-                    <a class="nav-link" href="{{ section.url }}">{{ section.title }}</a>
+                {# Sections and their tabs are listed in wwdb/navigation.py. #}
+                {% for section in sections %}
+                <li class="nav-item{% if section.active %} active{% endif %}">
+                    <a class="nav-link" href="{{ section.url }}"{% if section.active %} aria-current="page"{% endif %}>{{ section.title }}</a>
                 </li>
-                {% endwith %}
-
-                <li class="nav-item dropdown">
-                    <a class="nav-link dropdown-toggle"
-                    href="#"
-                    id="reportsDropdown"
-                    role="button"
-                    data-toggle="dropdown"
-                    aria-haspopup="true"
-                    aria-expanded="false">
-                        Reports
-                    </a>
-                    <div class="dropdown-menu" aria-labelledby="reportsDropdown">
-                        <a class="dropdown-item" href="{% url 'castreport' %}">Casts</a>
-                        <a class="dropdown-item" href="{% url 'cruiselist' %}">Cruises</a>
-                        <a class="dropdown-item" href="{% url 'safeworkingtensions' %}">Safe working tensions</a>
-                        <a class="dropdown-item" href="{% url 'charts' %}">Winch plots</a>
-                    </div>
-                </li>
-
-                {# Each section opens on its first page; its other pages are tabs (wwdb/navigation.py). #}
-                {% with section=sections.maintenance %}
-                <li class="nav-item{% if current_section.key == section.key %} active{% endif %}">
-                    <a class="nav-link" href="{{ section.url }}">{{ section.title }}</a>
-                </li>
-                {% endwith %}
-                {% with section=sections.inventories %}
-                <li class="nav-item{% if current_section.key == section.key %} active{% endif %}">
-                    <a class="nav-link" href="{{ section.url }}">{{ section.title }}</a>
-                </li>
-                {% endwith %}
-                {% with section=sections.system %}
-                <li class="nav-item{% if current_section.key == section.key %} active{% endif %}">
-                    <a class="nav-link" href="{{ section.url }}">{{ section.title }}</a>
-                </li>
-                {% endwith %}
+                {% endfor %}
             </ul>
         </div>
     </nav>

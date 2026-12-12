@@ -10,6 +10,7 @@
             <th>Cruise ID</th>
             <th>Start date</th>
             <th>End date</th>
+            <th data-orderable="false">Report</th>
             <th class="actions-col all" data-orderable="false">Actions</th>
         </tr>
     </thead>
@@ -19,6 +20,7 @@
             <td>{{ cruise.number }}</td>
             <td>{{ cruise.format_startdate }}</td>
             <td>{{ cruise.format_enddate }}</td>
+            <td><a href="{% url 'cruisereport' cruise.pk %}" class="btn btn-primary btn-sm">View report</a></td>
             <td class="actions-col">
                 {% url 'cruiseedit' cruise.pk as edit_url %}
                 {% url 'cruisedelete' cruise.pk as delete_url %}

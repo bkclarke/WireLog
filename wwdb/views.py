@@ -738,7 +738,7 @@ Classes related to starting a cruise including updating WinchOperators and Deplo
 """
 
 def cruiseconfigurehome(request):
-    """Configuration > Cruises."""
+    """Cruises: add, edit and delete cruises, and open each one's report."""
     return render(request, 'wwdb/configuration/cruiseconfiguration.html', {'cruises': Cruise.objects.all()})
 
 def wireeditfactorofsafety(request, id):
@@ -750,7 +750,7 @@ def wireeditfactorofsafety(request, id):
         if form.is_valid():
             form.save()
             wireid=Wire.objects.get(id=id)
-            return redirect('swtlist')
+            return redirect('wirelist')
     else:
         form = EditFactorofSafetyForm(instance = obj)
         if form.is_valid():
@@ -782,15 +782,6 @@ def wirereport(request, pk):
         }
 
     return render(request, "wwdb/reports/wirereport.html", context)
-
-def cruiselist(request):
-    cruises = Cruise.objects.order_by('-startdate')
-
-    context = {
-        'cruises': cruises,
-       }
-
-    return render(request, 'wwdb/reports/cruiselist.html', context=context)
 
 def castreport(request):
     # Initialize form with data from GET request (if any)
@@ -1528,12 +1519,6 @@ def wiredelete(request, id):
 WINCHES
 Classes related to create, update, view Winch model
 """
-def swtlist(request):
-    wires = Wire.objects.all()
-    # Filter in Python based on the active_winch property
-    wires_with_active_winch = [wire for wire in wires if wire.active_winch is not None]
-    return render(request, 'wwdb/configuration/swtlist.html', {'wires': wires_with_active_winch})
-
 def admin_table_delete(request, model, pk, noun):
     """Delete one row from a configuration table, for admins only.
 
@@ -1562,12 +1547,8 @@ def admin_table_delete(request, model, pk, noun):
     return HttpResponse()
 
 
-def swttableedit(request, wire_pk):
-    return edit_object(request, Wire, wire_pk, SWTTableForm, 'Edit safe working tension',
-                       'swtlist')
-
 def sitesettings(request):
-    """Configuration > Vessel: the vessel name and operating institution.
+    """Setup > Vessel: the vessel name and operating institution.
     Admins edit them; everyone else sees them read-only."""
     settings_obj = SiteSettings.load()
     if request.method == 'POST':

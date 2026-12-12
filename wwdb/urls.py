@@ -34,7 +34,8 @@ urlpatterns = [
     path('configuration/vessel/', views.sitesettings, name='sitesettings'),
     path('configuration/winches/', views.winchlist, name='winchlist'),
     path('configuration/winches/<int:pk>/', views.winchdetail, name='winchdetail'),
-    path('configuration/factorsofsafety/', views.swtlist, name='swtlist'),
+    # A wire's factor of safety is edited with the wire (Equipment > Tension members).
+    path('configuration/factorsofsafety/', RedirectView.as_view(pattern_name='wirelist')),
     path('configuration/operatorlist/', RedirectView.as_view(pattern_name='operatorlist')),
     path('configuration/operator/<int:pk>/operatordetail', OperatorDetail.as_view(), name='operatordetail'),
     path('configuration/operator/<int:pk>/edit/', OperatorEdit.as_view(), name='operatoredit'),
@@ -54,7 +55,6 @@ urlpatterns = [
     path('configuration/winchtableadd', views.winchtableadd, name='winchtableadd'),
     path('configuration/<int:winch_pk>/winchtabledelete', views.winchtabledelete, name='winchtabledelete'),
     path('configuration/<int:winch_pk>/winchtableedit', views.winchtableedit, name='winchtableedit'), 
-    path('configuration/<int:wire_pk>/swttableedit', views.swttableedit, name='swttableedit'), 
     # Streams and logging settings are on each winch's page now.
     path('configuration/logging/', RedirectView.as_view(pattern_name='winchlist')),
     path('configuration/logging/add/', views.udpstream_add, name='udpstream_add'),
@@ -119,7 +119,8 @@ urlpatterns = [
     path('reports/safeworkingtensions/', views.safeworkingtensions, name='safeworkingtensions'),
     path('reports/safeworkingtensions_file/', views.safeworkingtensions_file, name='safeworkingtensions_file'),
     path('reports/<int:pk>/cruisereport/', views.cruisereport, name='cruisereport'),
-    path('reports/cruiselist/', views.cruiselist, name='cruiselist'),
+    # Cruise reports open from the Cruises list.
+    path('reports/cruiselist/', RedirectView.as_view(pattern_name='cruiseconfigurehome')),
     path('<int:pk>/cruise_report_file', views.cruise_report_file, name='cruise_report_file'),
     path('reports/<int:pk>/wirereport/', views.wirereport, name='wirereport'),
     path('reports/castreport/', views.castreport, name='castreport'),
