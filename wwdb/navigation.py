@@ -29,7 +29,6 @@ SECTIONS = [
     ('system', 'System', [
         ('logging_status', 'Logging status'),
         ('servicestatus', 'Service status'),
-        ('logging_configuration', 'Logging configuration'),
     ]),
 ]
 

@@ -8,17 +8,20 @@ They use a throwaway SQLite database, never persistent/winchdb.db, and do
 not touch the MySQL telemetry database.
 """
 import re
+from datetime import timedelta
+from unittest.mock import patch
 
 from django.apps import apps
 from django.contrib.auth.models import User
 from django.db import transaction
 from django.test import TestCase
 from django.urls import URLPattern, URLResolver, get_resolver, reverse
+from django.utils import timezone
 
 from .forms import StartCastForm
 from .models import (
-    Breaktest, Cast, DeploymentType, Location, Lubrication, Winch, Wire,
-    WireRopeData,
+    Breaktest, Cast, DeploymentType, Location, Lubrication, UDPStream, Winch,
+    Wire, WireLocation, WireRopeData,
 )
 
 
@@ -258,3 +261,124 @@ class ActiveStatusTests(TestCase):
         self.assertTrue(deployment.status)
         self.assertTrue(winch.status)
         self.assertFalse(retired.status)
+
+
+class WinchPageTests(TestCase):
+    """Each winch's page holds its details, UDP streams and logging settings."""
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser('admin', password='x')
+        self.user = User.objects.create_user('user', password='x')
+        self.winch = Winch.objects.create(name='Winch 1', ship='[SHIP]')
+        self.stream = UDPStream.objects.create(winch=self.winch, port=5000)
+        self.page = reverse('winchdetail', args=[self.winch.pk])
+        # A logger that heard from this stream 4 seconds ago, so tests never
+        # read the real persistent/logging_status.json.
+        received = (timezone.now() - timedelta(seconds=4)).isoformat()
+        fake_status = ({'updated_at': timezone.now().isoformat(), 'error': None, 'streams': [
+            {'winch_id': self.winch.pk, 'port': 5000, 'listening': True,
+             'last_received': received, 'last_written': received},
+        ]}, True)
+        patcher = patch('wwdb.views.read_logger_status', return_value=fake_status)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def logging_data(self, **changes):
+        data = {
+            'logging_tension_threshold': 10, 'logging_speed_threshold': 2,
+            'logging_inactive_mode': 'periodic', 'logging_interval_minutes': 15,
+            'logging_bin_seconds': 1,
+        }
+        data.update(changes)
+        return data
+
+    def test_winch_list_shows_streams_logging_and_last_packet(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse('winchlist'))
+        self.assertContains(response, self.page)
+        self.assertContains(response, '0.0.0.0:5000')
+        self.assertContains(response, 'Listening')
+        self.assertContains(response, 'Idle: not logged')
+        self.assertContains(response, '4 seconds ago')
+
+    def test_page_shows_details_streams_and_settings(self):
+        self.client.force_login(self.admin)
+        response = self.client.get(self.page)
+        self.assertContains(response, '[SHIP]')
+        self.assertContains(response, '<td>5000</td>')
+        self.assertContains(response, 'Save logging settings')
+        self.assertContains(response, f"{reverse('udpstream_add')}?winch={self.winch.pk}")
+        self.assertContains(response, reverse('udpstream_delete', args=[self.stream.pk]))
+
+    def test_users_see_the_page_read_only(self):
+        self.client.force_login(self.user)
+        response = self.client.get(self.page)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'Save logging settings')
+        self.assertNotContains(response, reverse('udpstream_delete', args=[self.stream.pk]))
+        self.assertTrue(all(f.disabled for f in response.context['logging_form'].fields.values()))
+
+    def test_users_cannot_change_logging(self):
+        self.client.force_login(self.user)
+        urls = [
+            reverse('winch_logging_edit', args=[self.winch.pk]),
+            reverse('udpstream_add'),
+            reverse('udpstream_edit', args=[self.stream.pk]),
+            reverse('udpstream_delete', args=[self.stream.pk]),
+        ]
+        for url in urls:
+            with self.subTest(url=url):
+                self.assertEqual(self.client.post(url, self.logging_data()).status_code, 403)
+        self.winch.refresh_from_db()
+        self.assertEqual(self.winch.logging_tension_threshold, 0)
+        self.assertTrue(UDPStream.objects.filter(pk=self.stream.pk).exists())
+
+    def test_admin_saves_logging_settings_on_the_winch_page(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(reverse('winch_logging_edit', args=[self.winch.pk]),
+                                    self.logging_data())
+        self.assertRedirects(response, self.page)
+        self.winch.refresh_from_db()
+        self.assertEqual(self.winch.logging_tension_threshold, 10)
+        self.assertEqual(self.winch.logging_interval_minutes, 15)
+
+    def test_rejected_logging_settings_show_on_the_winch_page(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(reverse('winch_logging_edit', args=[self.winch.pk]),
+                                    self.logging_data(logging_interval_minutes=0))
+        self.assertEqual(response.status_code, 400)
+        self.assertTemplateUsed(response, 'wwdb/configuration/winchdetail.html')
+        self.assertTrue(response.context['logging_form'].errors)
+
+    def test_adding_a_stream_preselects_the_winch_and_returns_to_its_page(self):
+        self.client.force_login(self.admin)
+        url = f"{reverse('udpstream_add')}?winch={self.winch.pk}"
+        self.assertEqual(self.client.get(url).context['form']['winch'].value(), str(self.winch.pk))
+        response = self.client.post(url, {'winch': self.winch.pk, 'listen_address': '0.0.0.0',
+                                          'port': 5001, 'enabled': 'on'})
+        self.assertRedirects(response, self.page)
+        self.assertTrue(UDPStream.objects.filter(winch=self.winch, port=5001).exists())
+
+    def test_editing_and_deleting_a_stream_return_to_its_winch_page(self):
+        self.client.force_login(self.admin)
+        response = self.client.post(reverse('udpstream_edit', args=[self.stream.pk]),
+                                    {'winch': self.winch.pk, 'listen_address': '0.0.0.0', 'port': 5002})
+        self.assertRedirects(response, self.page)
+        response = self.client.post(reverse('udpstream_delete', args=[self.stream.pk]))
+        self.assertRedirects(response, self.page)
+        self.assertFalse(UDPStream.objects.filter(pk=self.stream.pk).exists())
+
+    def test_old_urls_redirect(self):
+        self.client.force_login(self.admin)
+        self.assertRedirects(self.client.get('/wwdb/configuration/logging/'),
+                             reverse('winchlist'), fetch_redirect_response=False)
+        for old in (f'/wwdb/inventories/winch/{self.winch.pk}/winchdetail',
+                    f'/wwdb/inventories/winch/{self.winch.pk}/edit/'):
+            with self.subTest(url=old):
+                self.assertRedirects(self.client.get(old), self.page, fetch_redirect_response=False)
+
+    def test_winch_location_without_a_wire_has_no_active_wire(self):
+        WireLocation.objects.create(winch=self.winch)
+        self.assertIsNone(self.winch.active_wire)
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(self.page).status_code, 200)

@@ -11,7 +11,7 @@ from django.urls import reverse_lazy
 from django.urls import reverse
 from bootstrap_datepicker_plus import *
 from .forms import *
-from django.shortcuts import render, get_object_or_404, redirect
+from django.shortcuts import render, get_object_or_404, redirect, resolve_url
 import pandas as pd
 from django.db.models import Count, Q
 from django.db.models import Avg, Count, Min, Sum, Max
@@ -89,99 +89,86 @@ def add_object(request, form_class, title, success_url):
     return _save_form(request, form_class, title, success_url)
 
 
-def _save_form(request, form_class, title, success_url, instance=None):
-    form = form_class(request.POST or None, request.FILES or None, instance=instance)
+def _save_form(request, form_class, title, success_url, instance=None, initial=None):
+    form = form_class(request.POST or None, request.FILES or None,
+                      instance=instance, initial=initial)
     if request.method == 'POST' and form.is_valid():
         form.save()
         return redirect(success_url)
     return render(request, 'wwdb/edit_form.html', {
         'form': form,
         'title': title,
-        'cancel_url': reverse(success_url),
+        'cancel_url': resolve_url(success_url),
     })
 
 
+@admin_required
+@require_POST
 def winch_logging_edit(request, winch_id):
+    """Save a winch's logging settings from its winch page."""
     winch = get_object_or_404(Winch, pk=winch_id)
+    form = WinchLoggingForm(request.POST, instance=winch)
+    if form.is_valid():
+        form.save()
+        messages.success(request, f"Logging settings for {winch} were saved.")
+        return redirect(winch)
+    # Show the page again with the rejected values and their errors.
+    return render_winch_page(request, winch, logging_form=form)
 
-    if request.method == 'POST':
-        form = WinchLoggingForm(request.POST, instance=winch)
 
-        if form.is_valid():
-            form.save()
-            return redirect('logging_configuration')
+def stream_return_url(request, stream=None):
+    """Where to go after adding, editing or deleting a UDP stream: the
+    stream's winch page, or the winch named by ?winch=, else the winch list."""
+    if stream is not None and stream.winch_id:
+        return reverse('winchdetail', args=[stream.winch_id])
+    winch_id = request.GET.get('winch', '')
+    if winch_id.isdigit() and Winch.objects.filter(pk=winch_id).exists():
+        return reverse('winchdetail', args=[winch_id])
+    return reverse('winchlist')
 
-        # Preserve the submitted form and its validation errors.
-        streams = UDPStream.objects.select_related('winch').all()
-        winches = Winch.objects.all()
 
-        winch_forms = [
-            {
-                'winch': item,
-                'form': form if item.pk == winch.pk
-                        else WinchLoggingForm(instance=item),
-            }
-            for item in winches
-        ]
-
-        return render(
-            request,
-            'wwdb/configuration/logging_configuration.html',
-            {
-                'streams': streams,
-                'form': UDPStreamForm(),
-                'winch_forms': winch_forms,
-            }
-        )
-
-    return redirect('logging_configuration')
-
-def logging_configuration(request):
-    streams = UDPStream.objects.select_related('winch').all()
-    winches = Winch.objects.all()
-
-    winch_forms = [
-        {
-            'winch': winch,
-            'form': WinchLoggingForm(instance=winch),
-        }
-        for winch in winches
-    ]
-
-    return render(
-        request,
-        'wwdb/configuration/logging_configuration.html',
-        {
-            'streams': streams,
-            'winch_forms': winch_forms,
-        }
-    )
-
+@admin_required
 def udpstream_add(request):
-    return add_object(request, UDPStreamForm, 'Add UDP stream',
-                      'logging_configuration')
+    winch_id = request.GET.get('winch', '')
+    initial = {'winch': winch_id} if winch_id.isdigit() else None
+    form = UDPStreamForm(request.POST or None, initial=initial)
+    if request.method == 'POST' and form.is_valid():
+        stream = form.save()
+        return redirect(stream_return_url(request, stream))
+    return render(request, 'wwdb/edit_form.html', {
+        'form': form,
+        'title': 'Add UDP stream',
+        'cancel_url': stream_return_url(request),
+    })
 
 
+@admin_required
 def udpstream_edit(request, stream_id):
-    return edit_object(request, UDPStream, stream_id, UDPStreamForm,
-                       'Edit UDP stream', 'logging_configuration')
-
-
-def udpstream_delete(request, stream_id):
-    # Only administrators can delete UDP streams.
-    if not request.user.is_superuser:
-        raise PermissionDenied
-
     stream = get_object_or_404(UDPStream, pk=stream_id)
+    form = UDPStreamForm(request.POST or None, instance=stream)
+    if request.method == 'POST' and form.is_valid():
+        stream = form.save()
+        return redirect(stream_return_url(request, stream))
+    return render(request, 'wwdb/edit_form.html', {
+        'form': form,
+        'title': 'Edit UDP stream',
+        'cancel_url': stream_return_url(request, stream),
+    })
+
+
+@admin_required
+def udpstream_delete(request, stream_id):
+    stream = get_object_or_404(UDPStream, pk=stream_id)
+    return_url = stream_return_url(request, stream)
 
     if request.method == 'POST':
         stream.delete()
-        return redirect('logging_configuration')
+        return redirect(return_url)
 
     return render(
         request,
         'wwdb/configuration/udpstream_confirm_delete.html',
-        {'stream': stream}
+        {'stream': stream, 'cancel_url': return_url}
     )
 
 
@@ -1580,7 +1567,49 @@ def swttableedit(request, wire_pk):
                        'swtlist')
 
 def winchlist(request):
-    return render(request, 'wwdb/configuration/winchlist.html', {'winch': Winch.objects.all()})
+    """Winches, with each one's UDP streams, logging summary and last packet."""
+    logger_status, _ = read_logger_status()
+    winches = Winch.objects.prefetch_related('udp_streams')
+    rows = []
+    for winch in winches:
+        statuses = [stream_status(stream, logger_status)
+                    for stream in winch.udp_streams.all()]
+        rows.append({
+            'winch': winch,
+            'stream_statuses': statuses,
+            'last_packet': latest_packet_age(statuses),
+        })
+    return render(request, 'wwdb/configuration/winchlist.html', {'rows': rows})
+
+
+def winchdetail(request, pk):
+    """One winch: its details, UDP streams and logging settings together."""
+    return render_winch_page(request, get_object_or_404(Winch, pk=pk))
+
+
+def render_winch_page(request, winch, logging_form=None):
+    logger_status, logger_active = read_logger_status()
+    statuses = [stream_status(stream, logger_status)
+                for stream in winch.udp_streams.all()]
+    if logging_form is None:
+        logging_form = WinchLoggingForm(instance=winch)
+    if not request.user.is_superuser:
+        for field in logging_form.fields.values():
+            field.disabled = True
+    return render(request, 'wwdb/configuration/winchdetail.html', {
+        'winch': winch,
+        'wire': winch.active_wire,
+        'stream_statuses': statuses,
+        'last_packet': latest_packet_age(statuses),
+        'last_written': max((s['runtime'].get('last_written') or '' for s in statuses),
+                            default='') or None,
+        'last_error': next((s['runtime']['last_error'] for s in statuses
+                            if s['runtime'].get('last_error')), None),
+        'logger_status': logger_status,
+        'logger_active': logger_active,
+        'logging_form': logging_form,
+        'stream_add_url': reverse('udpstream_add') + f'?winch={winch.pk}',
+    }, status=400 if logging_form.errors else 200)
 
 def winchtableadd(request):
     return add_object(request, WinchTableForm, 'Add winch', 'winchlist')
@@ -1592,15 +1621,6 @@ def winchtabledelete(request, winch_pk):
 def winchtableedit(request, winch_pk):
     return edit_object(request, Winch, winch_pk, WinchTableForm, 'Edit winch',
                        'winchlist')
-
-class WinchDetail(DetailView):
-    model = Winch
-    template_name="wwdb/inventories/winchdetail.html"
-
-class WinchEdit(UpdateView):
-    model = Winch
-    template_name="wwdb/inventories/winchedit.html"
-    fields=['name','ship','institution','manufacturer']
 
 def wincheditstatus(request, id):
     context ={}
@@ -2223,117 +2243,87 @@ def servicestatus(request):
 
     return render(request, 'wwdb/reports/servicestatus.html', context)
 
-@user_passes_test(lambda user: user.is_superuser)
-def logging_status(request):
-    logger_service = 'docker logger'
+def read_logger_status():
+    """Read the status file the UDP logger rewrites every second.
 
+    Returns (status, is_active): the file's contents (with an 'error' key
+    if it could not be read) and whether it is fresh and every stream in
+    it is listening.
+    """
     status_file = settings.BASE_DIR / 'persistent' / 'logging_status.json'
-    service_logs = 'Logger status is read from logging_status.json.'
-
-    is_active=False
-
-    streams = UDPStream.objects.select_related('winch').order_by(
-        'winch__name', 'port'
-    )
-
-    # Read live status reported by the UDP logger.
-    logger_status = {
-        'updated_at': None,
-        'streams': [],
-        'error': None,
-    }
-
     try:
         with open(status_file, 'r', encoding='utf-8') as file:
-            logger_status = json.load(file)
-            logger_status['error'] = None
-
-        updated_at = logger_status.get('updated_at')
-        status_is_fresh = False
-
-        if updated_at:
-            try:
-                status_time = datetime.fromisoformat(updated_at)
-                current_time = datetime.now(status_time.tzinfo)
-                age_seconds = (current_time - status_time).total_seconds()
-                status_is_fresh = 0 <= age_seconds <= 30
-            except (ValueError, TypeError):
-                status_is_fresh = False
-
-        streams_are_listening = bool(logger_status.get('streams')) and all(
-            stream.get('listening', False)
-            for stream in logger_status.get('streams', [])
-        )
-
-        is_active = status_is_fresh and streams_are_listening
-
+            status = json.load(file)
     except (OSError, json.JSONDecodeError) as error:
-        logger_status['error'] = str(error)
-        is_active = False
+        return {'updated_at': None, 'streams': [], 'error': str(error)}, False
+    status['error'] = None
 
-    # Match runtime status to each configured UDP stream.
-    runtime_by_port = {
-        (item.get('winch_id'), item.get('port')): item
-        for item in logger_status.get('streams', [])
-    }
-    
-    stream_statuses = []
-    for stream in streams:
-        runtime = runtime_by_port.get((stream.winch_id, stream.port), {})
-        
-        last_received = runtime.get('last_received')
+    is_fresh = False
+    try:
+        status_time = datetime.fromisoformat(status.get('updated_at') or '')
+        age_seconds = (datetime.now(status_time.tzinfo) - status_time).total_seconds()
+        is_fresh = 0 <= age_seconds <= 30
+    except (ValueError, TypeError):
+        pass
 
-        if last_received:
-            try:
-                received_at = datetime.fromisoformat(last_received)
-                current_time = timezone.now()
-
-                if timezone.is_naive(received_at):
-                    received_at = received_at.replace(
-                        tzinfo=current_time.tzinfo
-                    )
-
-                age_seconds = max(
-                    0,
-                    int((current_time - received_at).total_seconds())
-                )
-
-                if age_seconds < 60:
-                    packet_age = f"{age_seconds} seconds ago"
-                elif age_seconds < 3600:
-                    packet_age = f"{age_seconds // 60} minutes ago"
-                else:
-                    packet_age = f"{age_seconds // 3600} hours ago"
-
-            except (ValueError, TypeError):
-                packet_age = "Timestamp unavailable"
-        else:
-            packet_age = "Never received"
+    streams = status.get('streams') or []
+    listening = bool(streams) and all(item.get('listening', False) for item in streams)
+    return status, is_fresh and listening
 
 
-        stream_statuses.append({
-            'stream': stream,
-            'runtime': runtime,
-            'packet_age': packet_age,
-        })
+def format_age(seconds):
+    if seconds < 60:
+        return f"{seconds} seconds ago"
+    if seconds < 3600:
+        return f"{seconds // 60} minutes ago"
+    return f"{seconds // 3600} hours ago"
 
 
-    context = {
-        'logger_service': logger_service,
-        'is_active': is_active,
-        'service_logs': service_logs,
-        'streams': streams,
-        'stream_statuses': stream_statuses,
-        'logger_status': logger_status,
-    }
-
-    return render(
-        request,
-        'wwdb/system/logging_status.html',
-        context
+def stream_status(stream, logger_status):
+    """A UDP stream with what the logger last reported about it."""
+    runtime = next(
+        (item for item in logger_status.get('streams', [])
+         if (item.get('winch_id'), item.get('port')) == (stream.winch_id, stream.port)),
+        {},
     )
+    age_seconds = None
+    last_received = runtime.get('last_received')
+    if last_received:
+        try:
+            received_at = datetime.fromisoformat(last_received)
+            now = timezone.now()
+            if timezone.is_naive(received_at):
+                received_at = received_at.replace(tzinfo=now.tzinfo)
+            age_seconds = max(0, int((now - received_at).total_seconds()))
+            packet_age = format_age(age_seconds)
+        except (ValueError, TypeError):
+            packet_age = "Timestamp unavailable"
+    else:
+        packet_age = "Never received"
+    return {'stream': stream, 'runtime': runtime,
+            'packet_age': packet_age, 'age_seconds': age_seconds}
 
 
+def latest_packet_age(statuses):
+    """The most recent packet age among a winch's streams, or None."""
+    received = [s for s in statuses if s['age_seconds'] is not None]
+    if not received:
+        return None
+    return min(received, key=lambda s: s['age_seconds'])['packet_age']
+
+
+@user_passes_test(lambda user: user.is_superuser)
+def logging_status(request):
+    logger_status, is_active = read_logger_status()
+    streams = UDPStream.objects.select_related('winch').order_by('winch__name', 'port')
+    return render(request, 'wwdb/system/logging_status.html', {
+        'logger_service': 'docker logger',
+        'is_active': is_active,
+        'service_logs': 'Logger status is read from logging_status.json.',
+        'streams': streams,
+        'stream_statuses': [stream_status(stream, logger_status) for stream in streams],
+        'logger_status': logger_status,
+    })
 
 
 """

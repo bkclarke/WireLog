@@ -1,0 +1,195 @@
+{% extends "wwdb/base.html" %}
+{% comment %}
+One winch: its details, UDP streams and logging settings together
+(views.winchdetail). Admins edit; everyone else sees it read-only.
+{% endcomment %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb bg-transparent px-0">
+        <li class="breadcrumb-item">Configuration</li>
+        <li class="breadcrumb-item"><a href="{% url 'winchlist' %}">Winches</a></li>
+        <li class="breadcrumb-item active" aria-current="page">{{ winch.name }}</li>
+    </ol>
+</nav>
+
+{% for message in messages %}
+<div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %}" role="alert">{{ message }}</div>
+{% endfor %}
+
+<div class="d-flex flex-wrap align-items-center mb-4" style="gap: 12px">
+    <h1 class="mb-0">{{ winch.name }}</h1>
+    {% if winch.status %}
+    <span class="badge badge-success">Active</span>
+    {% else %}
+    <span class="badge badge-secondary">Inactive</span>
+    {% endif %}
+    <span class="text-muted small">{{ winch.status|yesno:"Can be chosen,Can't be chosen,Can't be chosen" }} for new casts and wire assignments</span>
+    {% url 'winchtableedit' winch.pk as edit_url %}
+    <button type="button" class="btn btn-outline-primary btn-sm ml-auto"
+            data-form-url="{{ edit_url }}" data-title="Edit winch">
+        <i class="bi bi-pencil" aria-hidden="true"></i> Edit details
+    </button>
+</div>
+
+<div class="row">
+    <div class="col-md-6 mb-4">
+        <div class="card h-100">
+            <h2 class="card-header h5">Details</h2>
+            <dl class="card-body row mb-0">
+                <dt class="col-sm-5 font-weight-normal text-muted">Ship</dt>
+                <dd class="col-sm-7">{{ winch.ship|default:"—" }}</dd>
+                <dt class="col-sm-5 font-weight-normal text-muted">Institution</dt>
+                <dd class="col-sm-7">{{ winch.institution|default:"—" }}</dd>
+                <dt class="col-sm-5 font-weight-normal text-muted">Manufacturer</dt>
+                <dd class="col-sm-7">{{ winch.manufacturer|default:"—" }}</dd>
+                <dt class="col-sm-5 font-weight-normal text-muted">Wire on drum</dt>
+                <dd class="col-sm-7">{% if wire %}<a href="{% url 'wiredetail' wire.pk %}">{{ wire }}</a>{% else %}None{% endif %}</dd>
+                <dt class="col-sm-5 font-weight-normal text-muted">Winch id</dt>
+                <dd class="col-sm-7 mb-0">{{ winch.pk }} <span class="text-muted small">(first field of each UDP message)</span></dd>
+            </dl>
+        </div>
+    </div>
+
+    <div class="col-md-6 mb-4">
+        <div class="card h-100">
+            <h2 class="card-header h5">Logging now</h2>
+            <dl class="card-body row mb-0">
+                <dt class="col-sm-5 font-weight-normal text-muted">Logger</dt>
+                <dd class="col-sm-7">
+                    {% if logger_status.error %}<span class="text-danger">Status unavailable</span>
+                    {% elif logger_active %}<span class="text-success">Running</span>
+                    {% else %}<span class="text-danger">Not running or not listening</span>{% endif %}
+                </dd>
+                <dt class="col-sm-5 font-weight-normal text-muted">Last packet</dt>
+                <dd class="col-sm-7">{{ last_packet|default:"Never received" }}</dd>
+                <dt class="col-sm-5 font-weight-normal text-muted">Last database write</dt>
+                <dd class="col-sm-7">{{ last_written|default:"Never" }}</dd>
+                <dt class="col-sm-5 font-weight-normal text-muted">Last error</dt>
+                <dd class="col-sm-7 mb-0">{% if last_error %}<span class="text-danger">{{ last_error }}</span>{% else %}None reported{% endif %}</dd>
+            </dl>
+            {% if user.is_superuser %}
+            <div class="card-footer bg-transparent border-0 pt-0 small">
+                <a href="{% url 'logging_status' %}">All winches on System › Logging status</a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header d-flex flex-wrap align-items-center" style="gap: 12px">
+        <h2 class="h5 mb-0">UDP streams</h2>
+        <span class="text-muted small">Where the logger listens for this winch's messages</span>
+        {% if user.is_superuser %}
+        <span class="ml-auto">
+            {% with add_url=stream_add_url %}
+            {% include "wwdb/includes/add_button.html" with label="Add stream" title="Add UDP stream" %}
+            {% endwith %}
+        </span>
+        {% endif %}
+    </div>
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table mb-0">
+                <thead>
+                    <tr>
+                        <th scope="col">Listen address</th>
+                        <th scope="col">Port</th>
+                        <th scope="col">Enabled</th>
+                        <th scope="col">Listener</th>
+                        <th scope="col">Last packet</th>
+                        {% if user.is_superuser %}<th scope="col" class="actions-col">Actions</th>{% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in stream_statuses %}
+                    <tr>
+                        <td>{{ item.stream.listen_address }}</td>
+                        <td>{{ item.stream.port }}</td>
+                        <td>{{ item.stream.enabled|yesno:"Yes,No" }}</td>
+                        <td>
+                            {% if item.runtime.listening %}<span class="text-success">Listening</span>
+                            {% elif item.stream.enabled %}<span class="text-danger">Not listening</span>
+                            {% else %}<span class="text-muted">Off</span>{% endif %}
+                        </td>
+                        <td>{{ item.packet_age }}</td>
+                        {% if user.is_superuser %}
+                        <td class="actions-col">
+                            {% url 'udpstream_edit' item.stream.pk as edit_url %}
+                            {% url 'udpstream_delete' item.stream.pk as delete_url %}
+                            {% with port=item.stream.port|stringformat:"s" %}
+                            {% include "wwdb/includes/row_actions.html" with edit_title="Edit UDP stream" description="Port "|add:port %}
+                            {% endwith %}
+                        </td>
+                        {% endif %}
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="6" class="text-muted">No UDP streams: this winch's readings are not logged.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="small text-muted mt-3 mb-0">Two enabled streams can't share an address and port. Changes reach the logger within a few seconds.</p>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header d-flex flex-wrap align-items-center" style="gap: 12px">
+        <h2 class="h5 mb-0">Logging settings</h2>
+        <span class="text-muted small">Which readings are written to the database, for every stream above</span>
+    </div>
+    <div class="card-body">
+        <form method="post" action="{% url 'winch_logging_edit' winch.pk %}">
+            {% csrf_token %}
+            {% with form=logging_form %}
+            {% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+            <div class="form-row">
+                <div class="form-group col-md-6">
+                    <label for="{{ form.logging_tension_threshold.id_for_label }}">Minimum tension change (lbs)</label>
+                    {{ form.logging_tension_threshold }}
+                    <small class="form-text text-muted">0 disables tension-based activity detection.</small>
+                    {% for e in form.logging_tension_threshold.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+                </div>
+                <div class="form-group col-md-6">
+                    <label for="{{ form.logging_speed_threshold.id_for_label }}">Minimum payout speed change (m/min)</label>
+                    {{ form.logging_speed_threshold }}
+                    <small class="form-text text-muted">0 disables speed-based activity detection.</small>
+                    {% for e in form.logging_speed_threshold.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+                </div>
+                <div class="form-group col-md-6">
+                    <label for="{{ form.logging_inactive_mode.id_for_label }}">When the winch is idle</label>
+                    {{ form.logging_inactive_mode }}
+                    {% for e in form.logging_inactive_mode.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+                </div>
+                <div class="form-group col-md-6">
+                    <label for="{{ form.logging_interval_minutes.id_for_label }}">Idle logging interval (minutes)</label>
+                    {{ form.logging_interval_minutes }}
+                    <small class="form-text text-muted">Used when idle data is logged periodically.</small>
+                    {% for e in form.logging_interval_minutes.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+                </div>
+                <div class="form-group col-md-6">
+                    <div class="form-check mt-md-4">
+                        {{ form.logging_binning_enabled }}
+                        <label class="form-check-label" for="{{ form.logging_binning_enabled.id_for_label }}">Bin readings before writing</label>
+                    </div>
+                    {% for e in form.logging_binning_enabled.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+                </div>
+                <div class="form-group col-md-6">
+                    <label for="{{ form.logging_bin_seconds.id_for_label }}">Bin duration (seconds)</label>
+                    {{ form.logging_bin_seconds }}
+                    {% for e in form.logging_bin_seconds.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+                </div>
+            </div>
+            {% endwith %}
+            {% if user.is_superuser %}
+            <button type="submit" class="btn btn-primary">Save logging settings</button>
+            {% else %}
+            <p class="small text-muted mb-0">Only administrators can change logging settings.</p>
+            {% endif %}
+        </form>
+    </div>
+</div>
+
+{% include "wwdb/includes/delete_modal.html" with message="Are you sure you want to delete this UDP stream? Previously logged data is kept." admin_message="You must be logged in as an admin to delete a UDP stream." %}
+{% endblock content %}

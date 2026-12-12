@@ -1,10 +1,24 @@
-﻿<!--wwdb/templates/configuration/winchtablerow.html-->
-{% load static %}
+<!--wwdb/templates/configuration/winchtablerow.html-->
 <tr>
-    <td>{{ winch.name }}</td>
+    <td><a href="{% url 'winchdetail' winch.pk %}">{{ winch.name }}</a></td>
     <td>{{ winch.status|yesno:"Active,Inactive,Inactive" }}</td>
-    <td>{{ winch.ship }}</td>
-    <td>{{ winch.institution }}</td>
+    <td>{{ winch.ship|default:"" }}</td>
+    <td>
+        {% for item in row.stream_statuses %}
+        <div>
+            {{ item.stream.listen_address }}:{{ item.stream.port }}
+            {% if not item.stream.enabled %}<span class="text-muted">(off)</span>
+            {% elif item.runtime.listening %}<span class="text-success small">Listening</span>
+            {% else %}<span class="text-danger small">Not listening</span>{% endif %}
+        </div>
+        {% empty %}
+        <span class="text-muted">Not logged</span>
+        {% endfor %}
+    </td>
+    <td>
+        {% include "wwdb/configuration/winchloggingsummary.html" %}
+    </td>
+    <td>{{ row.last_packet|default:"Never received" }}</td>
     <td class="actions-col">
         {% url 'winchtableedit' winch.pk as edit_url %}
         {% url 'winchtabledelete' winch.pk as delete_url %}

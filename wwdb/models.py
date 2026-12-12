@@ -741,15 +741,13 @@ class Winch(models.Model):
 
     @property
     def active_wire(self):
-        if self.wirelocation_set:
-            lastlocation=self.wirelocation_set.order_by('date').last()
-            if lastlocation:
-                lastwire=lastlocation.active_wire
-                active_wire_winch=lastwire.active_winch
-                if active_wire_winch == self:
-                    return lastwire
-                else:
-                    return None
+        """The wire on this winch: the wire in its latest location record,
+        if that wire's own latest location is still this winch."""
+        lastlocation = self.wirelocation_set.order_by('date').last()
+        lastwire = lastlocation.active_wire if lastlocation else None
+        if lastwire and lastwire.active_winch == self:
+            return lastwire
+        return None
 
 class UDPStream(models.Model):
     winch = models.ForeignKey(
