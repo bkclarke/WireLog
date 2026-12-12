@@ -601,7 +601,16 @@ class BreaktestEditForm(ModelForm):
             choices.append((wire.id, choice_label))
         self.fields['wire'].widget.choices = choices
 
-class LubricationAddForm(ModelForm):
+class LubricationForm(ModelForm):
+    """Adds and edits a lubrication, laid out like the cutback form."""
+
+    def clean_date(self):
+        date = self.cleaned_data.get("date")
+        if not date:
+            raise ValidationError("Please enter a valid date.")
+        if date > timezone.now().date():
+            raise ValidationError("Date cannot be in the future.")
+        return date
 
     class Meta:
         model = Lubrication
@@ -609,29 +618,31 @@ class LubricationAddForm(ModelForm):
             'date',
             'wire',
             'lubetype',
+            'lubestartmetermark',
+            'lubeendmetermark',
             'lubelength',
             'notes',
-        ] 
-
+        ]
+        labels = {
+            'lubestartmetermark': 'Start meter mark (m)',
+            'lubeendmetermark': 'End meter mark (m)',
+            'lubelength': 'Length lubed (m)',
+        }
+        help_texts = {
+            'lubelength': 'Left blank, it is worked out from the meter marks.',
+        }
         widgets = {
-            "lubetype": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 100%; align: center;",
-                    "placeholder": "Lube type",
-                }
-            ),
-            "notes": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 100%; align: center;",
-                    "placeholder": "Notes",
-                }
-            ),
             'date': DatePickerInput(
-            options={
-            "format": "YYYY-MM-DD"}
-            )}
+                options={"format": "YYYY-MM-DD"},
+                attrs={"class": "form-control", "style": "max-width: 100%;"}
+            ),
+            'wire': forms.Select(attrs={"class": "form-control", "style": "max-width: 100%;"}),
+            'lubetype': forms.TextInput(attrs={"class": "form-control", "placeholder": "Lube type"}),
+            'lubestartmetermark': forms.NumberInput(attrs={"class": "form-control"}),
+            'lubeendmetermark': forms.NumberInput(attrs={"class": "form-control"}),
+            'lubelength': forms.NumberInput(attrs={"class": "form-control", "min": "0"}),
+            'notes': forms.Textarea(attrs={"class": "form-control", "rows": 3, "placeholder": "Notes"}),
+        }
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -645,51 +656,21 @@ class LubricationAddForm(ModelForm):
                 choice_label = f"{wire}"
             choices.append((wire.id, choice_label))
         self.fields['wire'].widget.choices = choices
+        # A new lubrication is dated today unless told otherwise.
+        if not self.instance.pk and 'date' not in self.initial:
+            self.initial['date'] = datetime.today().date()
 
-class LubricationEditForm(ModelForm):
+    def clean(self):
+        cleaned_data = super().clean()
+        start = cleaned_data.get('lubestartmetermark')
+        end = cleaned_data.get('lubeendmetermark')
+        if cleaned_data.get('lubelength') is None and start is not None and end is not None:
+            cleaned_data['lubelength'] = abs(end - start)
+        return cleaned_data
 
-    class Meta:
-        model = Lubrication
-        fields = [
-            'date',
-            'wire',
-            'lubetype',
-            'lubelength',
-            'notes',
-        ] 
 
-        widgets = {
-            "lubetype": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 100%; align: center;",
-                    "placeholder": "Lube type",
-                }
-            ),
-            "notes": forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 100%; align: center;",
-                    "placeholder": "Notes",
-                }
-            ),
-            'date': DatePickerInput(
-            options={
-            "format": "YYYY-MM-DD"}
-            )}
-
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        # Customize wire dropdown labels
-        self.fields['wire'].queryset = Wire.objects.all()
-        choices = []
-        for wire in self.fields['wire'].queryset:
-            if wire.active_winch:
-                choice_label = f"{wire} - {wire.active_winch}"
-            else:
-                choice_label = f"{wire}"
-            choices.append((wire.id, choice_label))
-        self.fields['wire'].widget.choices = choices
+# The add and edit views used to have a form each; they were identical.
+LubricationAddForm = LubricationEditForm = LubricationForm
 
 class UnolsWireReportForm(ModelForm):
 

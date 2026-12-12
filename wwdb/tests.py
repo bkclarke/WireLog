@@ -934,3 +934,40 @@ class CutbackFormLayoutTests(TestCase):
         cut = CutbackRetermination.objects.create(date=date(2026, 11, 1), wetendtag=100)
         form = self.client.get(reverse('cutbackreterminationedit', args=[cut.pk])).context['form']
         self.assertEqual(form.initial['date'], date(2026, 11, 1))
+
+
+class LubricationFormTests(TestCase):
+    """The lubrication form, laid out like the cutback form."""
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.wire = Wire.objects.create(nsfid='NSF-1')
+        self.page = reverse('wiredetail', args=[self.wire.pk])
+        self.url = reverse('lubricationadd') + f'?wire={self.wire.pk}'
+
+    def test_defaults_layout_and_notes_box(self):
+        response = self.client.get(self.url)
+        form = response.context['form']
+        self.assertEqual(form.initial['date'], date.today())
+        self.assertEqual(form.initial['wire'], self.wire.pk)
+        self.assertContains(response, '<textarea name="notes"', html=False)
+        self.assertContains(response, 'class="form-row"', html=False)
+
+    def test_length_comes_from_the_meter_marks(self):
+        response = self.client.post(self.url, {
+            'date': date.today().isoformat(), 'wire': self.wire.pk, 'lubetype': 'Corrosion inhibitor',
+            'lubestartmetermark': 500, 'lubeendmetermark': 2500, 'lubelength': '', 'notes': 'Line one\nLine two'})
+        self.assertRedirects(response, self.page)
+        lube = Lubrication.objects.get()
+        self.assertEqual((lube.lubelength, lube.notes), (2000, 'Line one\nLine two'))
+        self.assertContains(self.client.get(self.page), 'Line one')
+
+    def test_wire_page_has_a_record_lubrication_button(self):
+        self.assertContains(self.client.get(self.page), f'data-form-url="{self.url}"')
+
+    def test_edit_uses_the_same_fields(self):
+        lube = Lubrication.objects.create(wire=self.wire, date=date(2026, 11, 1), lubelength=100)
+        response = self.client.get(reverse('lubricationedit', args=[lube.pk]))
+        self.assertContains(response, 'Edit lubrication')
+        self.assertEqual(response.context['form'].initial['date'], date(2026, 11, 1))
+        self.assertIn('lubestartmetermark', response.context['form'].fields)

@@ -274,11 +274,17 @@ been used, and its history (views.wiredetail).
 
     <div class="col-lg-6 mb-4">
         <div class="card h-100">
-            <h2 class="card-header h5">Lubrications</h2>
+            <div class="card-header d-flex align-items-center">
+                <h2 class="h5 mb-0">Lubrications</h2>
+                <button type="button" class="btn btn-outline-primary btn-sm ml-auto"
+                        data-form-url="{{ lubrication_url }}" data-title="Record lubrication on {{ wire.nsfid|default:'tension member' }}">
+                    <i class="bi bi-droplet" aria-hidden="true"></i> Record lubrication
+                </button>
+            </div>
             {% if lubrications %}
             <div class="table-responsive">
                 <table class="table table-sm mb-0">
-                    <thead><tr><th scope="col">Date</th><th scope="col">Lube type</th><th scope="col">Length lubed</th><th scope="col">Meter marks</th></tr></thead>
+                    <thead><tr><th scope="col">Date</th><th scope="col">Lube type</th><th scope="col">Length lubed</th><th scope="col">Meter marks</th><th scope="col">Notes</th></tr></thead>
                     <tbody>
                     {% for l in lubrications %}
                     <tr>
@@ -286,6 +292,7 @@ been used, and its history (views.wiredetail).
                         <td>{{ l.lubetype|default:"" }}</td>
                         <td>{{ l.lubelength|default_if_none:"" }}</td>
                         <td>{% if l.lubestartmetermark is not None or l.lubeendmetermark is not None %}{{ l.lubestartmetermark|default_if_none:"?" }}–{{ l.lubeendmetermark|default_if_none:"?" }}{% endif %}</td>
+                        <td>{{ l.notes|default:""|linebreaksbr }}</td>
                     </tr>
                     {% endfor %}
                     </tbody>

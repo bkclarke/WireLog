@@ -1,0 +1,49 @@
+{% comment %}
+The fields of a lubrication (LubricationForm), for the add and edit pages;
+laid out like the cutback form (cutback_fields.html).
+{% endcomment %}
+{% if form.non_field_errors %}<div class="alert alert-danger">{{ form.non_field_errors }}</div>{% endif %}
+
+<div class="form-row">
+    <div class="form-group col-md-5 mb-3">
+        {{ form.date.label_tag }}
+        {{ form.date }}
+        {% if form.date.errors %}<div class="text-danger small">{{ form.date.errors }}</div>{% endif %}
+    </div>
+    <div class="form-group col-md-7 mb-3">
+        {{ form.wire.label_tag }}
+        {{ form.wire }}
+        {% if form.wire.errors %}<div class="text-danger small">{{ form.wire.errors }}</div>{% endif %}
+    </div>
+</div>
+
+<div class="form-group mb-3">
+    {{ form.lubetype.label_tag }}
+    {{ form.lubetype }}
+    {% if form.lubetype.errors %}<div class="text-danger small">{{ form.lubetype.errors }}</div>{% endif %}
+</div>
+
+<div class="form-row">
+    <div class="form-group col-md-4 mb-3">
+        {{ form.lubestartmetermark.label_tag }}
+        {{ form.lubestartmetermark }}
+        {% if form.lubestartmetermark.errors %}<div class="text-danger small">{{ form.lubestartmetermark.errors }}</div>{% endif %}
+    </div>
+    <div class="form-group col-md-4 mb-3">
+        {{ form.lubeendmetermark.label_tag }}
+        {{ form.lubeendmetermark }}
+        {% if form.lubeendmetermark.errors %}<div class="text-danger small">{{ form.lubeendmetermark.errors }}</div>{% endif %}
+    </div>
+    <div class="form-group col-md-4 mb-3">
+        {{ form.lubelength.label_tag }}
+        {{ form.lubelength }}
+        {% if form.lubelength.errors %}<div class="text-danger small">{{ form.lubelength.errors }}</div>{% endif %}
+    </div>
+</div>
+<small class="form-text text-muted mt-n2 mb-3">{{ form.lubelength.help_text }}</small>
+
+<div class="form-group mb-4">
+    {{ form.notes.label_tag }}
+    {{ form.notes }}
+    {% if form.notes.errors %}<div class="text-danger small">{{ form.notes.errors }}</div>{% endif %}
+</div>

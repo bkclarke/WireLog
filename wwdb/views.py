@@ -1397,6 +1397,7 @@ def wiredetail(request, pk):
         'move_url': reverse('wirelocationadd') + f'?wire={wire.pk}',
         'min_factor_of_safety': MIN_FACTOR_OF_SAFETY,
         'cutback_url': reverse('cutbackreterminationadd') + f'?wire={wire.pk}',
+        'lubrication_url': reverse('lubricationadd') + f'?wire={wire.pk}',
     })
 
 
@@ -2020,22 +2021,18 @@ def lubricationlist(request):
     return render(request, 'wwdb/maintenance/lubricationlist.html', context=context)
 
 def lubricationadd(request):
-    context ={}
-    form = LubricationAddForm(request.POST or None)
-    if request.method == "POST":
-        form = LubricationAddForm(request.POST, request.FILES)
-        if form.is_valid():
-            form.save()
-            return HttpResponseRedirect('/wwdb/maintenance/lubricationlist')
-    else:
-        form = LubricationAddForm
-        if 'submitted' in request.GET:
-            submitted = True
-            return render(request, 'wwdb/maintenance/lubricationadd.html', {'form':form, 'submitted':submitted, 'id':id})
- 
-    context['form']= form
-
-    return render(request, "wwdb/maintenance/lubricationadd.html", context)
+    """Record a lubrication. With ?wire=<id> (the tension member page's
+    Record lubrication button) the wire is filled in, and saving returns to
+    its page."""
+    wire_id = request.GET.get('wire', '')
+    wire = Wire.objects.filter(pk=wire_id).first() if wire_id.isdigit() else None
+    form = LubricationForm(request.POST or None, initial={'wire': wire.pk} if wire else None)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        if wire:
+            return redirect('wiredetail', wire.pk)
+        return redirect('lubricationlist')
+    return render(request, 'wwdb/maintenance/lubricationadd.html', {'form': form})
 
 def lubricationdetail(request, pk):
     context ={}
@@ -2043,23 +2040,12 @@ def lubricationdetail(request, pk):
     return render(request, "wwdb/maintenance/lubricationdetail.html", context)
 
 def lubricationedit(request, id):
-    context ={}
-    obj = get_object_or_404(Lubrication, id = id)
-
-    if request.method == 'POST':
-        form = LubricationEditForm(request.POST, instance = obj)
-        if form.is_valid():
-            form.save()
-            lubricationid=Lubrication.objects.get(id=id)
-            return HttpResponseRedirect("/wwdb/maintenance/lubricationlist")
-    else:
-        form = LubricationEditForm(instance = obj)
-        if form.is_valid():
-            form.save()
-            return HttpResponseRedirect("/wwdb/maintenance/lubrication/%i/edit" % lubricationid.pk)
-
-    context["form"] = form
-    return render(request, "wwdb/maintenance/lubricationedit.html", context)
+    obj = get_object_or_404(Lubrication, id=id)
+    form = LubricationForm(request.POST or None, instance=obj)
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        return redirect('lubricationlist')
+    return render(request, 'wwdb/maintenance/lubricationedit.html', {'form': form})
 
 class LubricationDelete(AdminRequiredMixin, DeleteView):
     model = Lubrication

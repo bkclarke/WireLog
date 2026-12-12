@@ -1,13 +1,16 @@
-﻿<!--templates/winchedit.html-->
+<!--templates/lubricationedit.html-->
 {% extends "wwdb/base.html" %}
-{% load bootstrap4 %}
 {{ form.media }}
 
 {% block content %}
-<h1>Edit Breaktest</h1>
-<form action="" method="post" data-modal-form>
-    {% csrf_token %}
-    {% bootstrap_form form %}
-    <input type="submit" value="update">
-</form>
+<div class="container p-4">
+    <h1 class="mb-4">Edit lubrication</h1>
+    <form action="" method="post" class="form" data-modal-form>
+        {% csrf_token %}
+        {% include "wwdb/maintenance/lubrication_fields.html" %}
+        <div class="form-group">
+            <input type="submit" value="Save" class="btn btn-primary">
+        </div>
+    </form>
+</div>
 {% endblock content %}
