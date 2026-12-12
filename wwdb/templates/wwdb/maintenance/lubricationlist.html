@@ -13,6 +13,7 @@
         <tr>
             <th>Date</th>
             <th>Tension member</th>
+            <th>Operator</th>
             <th>Lubrication type</th>
             <th>Length lubed (m)</th>
             <th>Notes</th>
@@ -23,6 +24,7 @@
     <tr>
         <td>{{ lubrication.format_date }}</td>
         <td>{{ lubrication.wire }}</td>
+        <td>{{ lubrication.operator|default:"" }}</td>
         <td>{{ lubrication.lubricationtype|default:"" }}</td>
         <td>{{ lubrication.lubelength|default_if_none:"" }}</td>
         <td>{{ lubrication.notes }}</td>

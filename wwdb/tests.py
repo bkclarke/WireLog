@@ -27,6 +27,13 @@ from .models import (
 )
 
 
+def op(name='A. Operator'):
+    """An active operator's name, for posting maintenance forms."""
+    from .models import WinchOperator
+    WinchOperator.objects.get_or_create(name=name, defaults={'status': True})
+    return name
+
+
 def named_patterns(resolver=None):
     """Yield every named URL pattern outside the Django admin, once each."""
     resolver = resolver or get_resolver()
@@ -578,7 +585,7 @@ class WireMoveTests(TestCase):
         form = self.client.get(reverse('wirelocationadd')).context['form']
         self.assertEqual(form.initial['date'], date.today())
         self.assertNotIn('enteredby', form.fields)  # Whoever saves the move.
-        self.client.post(reverse('wirelocationadd'), {'date': date.today().isoformat(), 'wireid': self.new.pk,
+        self.client.post(reverse('wirelocationadd'), {'date': date.today().isoformat(), 'wireid': self.new.pk, 'operator': op(),
                                                       'location': Location.objects.create(location='Ship').pk})
         self.assertEqual(WireLocation.objects.latest('id').enteredby, self.user)
 
@@ -590,7 +597,7 @@ class WireMoveTests(TestCase):
 
     def test_it_returns_to_the_wire_moves(self):
         response = self.client.post(reverse('wirelocationadd'), {
-            'date': date.today().isoformat(), 'wireid': self.new.pk,
+            'date': date.today().isoformat(), 'wireid': self.new.pk, 'operator': op(),
             'location': Location.objects.create(location='Ship').pk})
         self.assertRedirects(response, reverse('wirelocationlist'))
 
@@ -661,7 +668,7 @@ class WireDetailTests(TestCase):
         move_url = reverse('wirelocationadd') + f'?wire={self.wire.pk}'
         self.assertContains(self.client.get(self.url), f'data-form-url="{move_url}"')
         self.assertEqual(self.client.get(move_url).context['form'].initial['wireid'], self.wire.pk)
-        response = self.client.post(move_url, {'date': date.today().isoformat(), 'wireid': self.wire.pk,
+        response = self.client.post(move_url, {'date': date.today().isoformat(), 'wireid': self.wire.pk, 'operator': op(),
                                                'location': Location.objects.create(location='Shore').pk})
         self.assertRedirects(response, self.url)
         self.assertIsNone(self.wire.active_winch)  # Moved off the winch.
@@ -776,7 +783,7 @@ class WireMovesListTests(TestCase):
         WireLocation.objects.create(date=date(2026, 12, 11), wireid=wire, winch=winch, notes='Spooled on')
         response = self.client.get(reverse('wirelocationlist'))
         headers = re.findall(r'<th[^>]*>([^<]+)</th>', response.content.decode())
-        self.assertEqual(headers, ['Date', 'Tension member', 'From', 'To', 'Actions'])
+        self.assertEqual(headers, ['Date', 'Tension member', 'Operator', 'From', 'To', 'Actions'])
         for text in ('<td>2026-12-11</td>', '<td>NSF-1</td>', '<td>Winch 1</td>'):
             self.assertContains(response, text, html=False)
         self.assertNotContains(response, 'Spooled on')
@@ -843,7 +850,7 @@ class CutbackSetup:
         self.socket = TerminationType.objects.get_or_create(name='Poured socket')[0]
 
     def post(self, url=None, **fields):
-        data = {'date': '2026-12-01', 'wire': self.wire.pk, 'end': 'wet', 'wetendtag': '',
+        data = {'date': '2026-12-01', 'wire': self.wire.pk, 'operator': op(), 'end': 'wet', 'wetendtag': '',
                 'dryendtag': '', 'tag_units': 'm', 'terminationtype': self.socket.pk,
                 'resets_cast_count': 'on', 'notes': ''}
         data.update(fields)
@@ -967,7 +974,7 @@ class LubricationFormTests(TestCase):
 
     def test_length_comes_from_the_meter_marks(self):
         response = self.client.post(self.url, {
-            'date': date.today().isoformat(), 'wire': self.wire.pk,
+            'date': date.today().isoformat(), 'wire': self.wire.pk, 'operator': op(),
             'lubricationtype': LubricationType.objects.create(name='Corrosion inhibitor').pk,
             'lubestartmetermark': 500, 'lubeendmetermark': 2500, 'lubelength': '', 'notes': 'Line one\nLine two'})
         self.assertRedirects(response, self.page)
@@ -1004,7 +1011,7 @@ class BreaktestFormTests(TestCase):
 
     def post(self, upload):
         return self.client.post(self.url, {
-            'date': date.today().isoformat(), 'wire': self.wire.pk,
+            'date': date.today().isoformat(), 'wire': self.wire.pk, 'operator': op(),
             'testedbreakingload': 11000, 'notes': 'Pulled to failure', 'pdf_file': upload})
 
     def test_defaults_and_layout(self):
@@ -1044,7 +1051,7 @@ class LubricationListTests(TestCase):
         self.client.force_login(User.objects.create_user('operator', password='x'))
         response = self.client.get(reverse('lubricationlist'))
         headers = re.findall(r'<th[^>]*>([^<]+)</th>', response.content.decode())
-        self.assertEqual(headers, ['Date', 'Tension member', 'Lubrication type', 'Length lubed (m)', 'Notes', 'Actions'])
+        self.assertEqual(headers, ['Date', 'Tension member', 'Operator', 'Lubrication type', 'Length lubed (m)', 'Notes', 'Actions'])
 
 
 class CutbackListTests(TestCase):
@@ -1052,7 +1059,7 @@ class CutbackListTests(TestCase):
         self.client.force_login(User.objects.create_user('operator', password='x'))
         response = self.client.get(reverse('cutbackreterminationlist'))
         headers = re.findall(r'<th[^>]*>([^<]+)</th>', response.content.decode())
-        self.assertEqual(headers, ['Date', 'Tension member', 'Cut end', 'Length after cutback (m)', 'Notes', 'Actions'])
+        self.assertEqual(headers, ['Date', 'Tension member', 'Operator', 'Cut end', 'Length after cutback (m)', 'Notes', 'Actions'])
 
 
 class CalibrationFormTests(TestCase):
@@ -1072,7 +1079,7 @@ class CalibrationFormTests(TestCase):
     def test_saving_goes_on_to_the_readings(self):
         from .models import Calibration
         response = self.client.post(reverse('calibrationworksheet'), {
-            'date': date.today().isoformat(), 'wire': self.wire.pk, 'operator': 'A. Operator',
+            'date': date.today().isoformat(), 'wire': self.wire.pk, 'operator': op(),
             'weightofgear': 250, 'notes': 'Line one\nLine two'})
         calibration = Calibration.objects.get()
         self.assertRedirects(response, reverse('calibrationlogsheet', args=[calibration.pk]))
@@ -1295,7 +1302,7 @@ class StorageDrumTests(TestCase):
     def test_spooling_off_frees_the_winch_and_shows_a_storage_drum(self):
         self.assertEqual(self.winch.active_wire, self.wire)
         response = self.client.post(reverse('wirelocationadd'), {
-            'date': '2026-12-05', 'wireid': self.wire.pk, 'location': self.ship.pk, 'notes': ''})
+            'date': '2026-12-05', 'wireid': self.wire.pk, 'operator': op(), 'location': self.ship.pk, 'notes': ''})
         self.assertRedirects(response, reverse('wirelocationlist'))
         self.assertIsNone(self.wire.active_winch)
         self.assertIsNone(self.winch.active_wire)
@@ -1533,7 +1540,7 @@ class WireMoveFromTests(TestCase):
     def test_from_and_to_cover_winch_and_location(self):
         from .models import Location
         shore = Location.objects.create(location='Shore')
-        self.client.post(reverse('wirelocationadd'), {'date': '2026-12-06', 'wireid': self.wire.pk, 'location': shore.pk})
+        self.client.post(reverse('wirelocationadd'), {'date': '2026-12-06', 'wireid': self.wire.pk, 'operator': op(), 'location': shore.pk})
         html = self.client.get(reverse('wirelocationlist')).content.decode()
         self.assertIn('<td>Storage drum, Ship</td>\n        <td>Storage drum, Shore</td>', html)
 
@@ -1639,7 +1646,7 @@ class WireMoveMustChangeSomethingTests(TestCase):
 
     def move(self, when='2026-12-05', winch=None, location=None):
         return self.client.post(reverse('wirelocationadd'), {
-            'date': when, 'wireid': self.wire.pk, 'winch': winch.pk if winch else '',
+            'date': when, 'wireid': self.wire.pk, 'operator': op(), 'winch': winch.pk if winch else '',
             'location': (location or self.ship).pk, 'notes': ''})
 
     def test_same_winch_and_location_is_refused(self):
@@ -1665,12 +1672,12 @@ class WireMoveMustChangeSomethingTests(TestCase):
         from .models import Wire
         other = Wire.objects.create(nsfid='0044')
         response = self.client.post(reverse('wirelocationadd'), {
-            'date': '2026-12-05', 'wireid': other.pk, 'winch': '', 'location': self.ship.pk, 'notes': ''})
+            'date': '2026-12-05', 'wireid': other.pk, 'operator': op(), 'winch': '', 'location': self.ship.pk, 'notes': ''})
         self.assertEqual(response.status_code, 302)
 
     def edit(self, move, winch=None, location=None, when=None):
         return self.client.post(reverse('wirelocationedit', args=[move.pk]), {
-            'date': when or move.date.isoformat(), 'wireid': self.wire.pk,
+            'date': when or move.date.isoformat(), 'wireid': self.wire.pk, 'operator': op(),
             'winch': winch.pk if winch else '', 'location': (location or self.ship).pk, 'notes': ''})
 
     def test_edits_follow_the_same_rule(self):
@@ -1758,7 +1765,7 @@ class LubricationMeterMarkTests(TestCase):
 
     def post(self, start, end, length='', when='2026-12-12'):
         return self.client.post(reverse('lubricationadd'), {
-            'date': when, 'wire': self.wire.pk, 'lubricationtype': self.grease.pk, 'lubestartmetermark': start,
+            'date': when, 'wire': self.wire.pk, 'operator': op(), 'lubricationtype': self.grease.pk, 'lubestartmetermark': start,
             'lubeendmetermark': end, 'lubelength': length, 'notes': ''})
 
     def errors(self, response):
@@ -1787,7 +1794,7 @@ class LubricationMeterMarkTests(TestCase):
     def test_no_tags_known_means_no_range_check(self):
         bare = Wire.objects.create(nsfid='0099')
         response = self.client.post(reverse('lubricationadd'), {
-            'date': '2026-12-12', 'wire': bare.pk, 'lubricationtype': self.grease.pk,
+            'date': '2026-12-12', 'wire': bare.pk, 'operator': op(), 'lubricationtype': self.grease.pk,
             'lubestartmetermark': 0, 'lubeendmetermark': 100,
             'lubelength': '', 'notes': ''})
         self.assertEqual(response.status_code, 302)
@@ -1809,7 +1816,7 @@ class LubricationTypeTests(TestCase):
 
     def post(self, kind):
         return self.client.post(reverse('lubricationadd'), {
-            'date': '2026-12-12', 'wire': self.wire.pk, 'lubricationtype': kind,
+            'date': '2026-12-12', 'wire': self.wire.pk, 'operator': op(), 'lubricationtype': kind,
             'lubestartmetermark': 0, 'lubeendmetermark': 100, 'lubelength': '', 'notes': ''})
 
     def test_add_list_edit_and_use(self):
@@ -1989,7 +1996,7 @@ class OneErrorStyleTests(TestCase):
         self.client.force_login(User.objects.create_superuser('admin', password='x'))
         wire = Wire.objects.create(nsfid='0043')
         response = self.client.post(reverse('lubricationadd'), {
-            'date': '2026-12-12', 'wire': wire.pk, 'lubricationtype': '', 'lubestartmetermark': 0,
+            'date': '2026-12-12', 'wire': wire.pk, 'operator': op(), 'lubricationtype': '', 'lubestartmetermark': 0,
             'lubeendmetermark': 100, 'lubelength': '', 'notes': ''})
         html = response.content.decode()
         self.assertRegex(html, r'<select name="lubricationtype" class="form-control is-invalid"')
@@ -2144,7 +2151,7 @@ class TensionMemberPageLayoutTests(TestCase):
         self.assertNotIn('data-title="Record move of 0043"', html[:html.index('>Moves</h2>')])
         cutbacks = html[html.index('Cutbacks and reterminations</h2>'):html.index('>Break tests</h2>')]
         self.assertEqual(re.findall(r'<th scope="col">([^<]+)</th>', cutbacks),
-                         ['Date', 'Cut end', 'Length after', 'Termination', 'Notes'])
+                         ['Date', 'Operator', 'Cut end', 'Length after', 'Termination', 'Notes'])
         self.assertNotIn('col-lg-6', html[html.index('>Recent casts</h2>'):])
 
     def test_move_dates_open_the_edit_dialog(self):
@@ -2154,3 +2161,47 @@ class TensionMemberPageLayoutTests(TestCase):
         move = WireLocation.objects.create(wireid=wire, date=date(2026, 12, 1))
         html = self.client.get(reverse('wiredetail', args=[wire.pk])).content.decode()
         self.assertIn(f'data-form-url="{reverse("wirelocationedit", args=[move.pk])}"', html)
+
+
+class MaintenanceOperatorTests(TestCase):
+    """Every maintenance record has an operator, chosen from the active
+    ones and kept by name."""
+
+    def setUp(self):
+        from .models import WinchOperator
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.wire = Wire.objects.create(nsfid='0043')
+        self.ana = WinchOperator.objects.create(name='Ana', status=True)
+        WinchOperator.objects.create(name='Retired Rex', status=False)
+
+    def test_every_record_form_offers_only_active_operators(self):
+        from . import forms
+        for cls in forms.TensionMemberRecordForm.__subclasses__():
+            field = cls().fields['operator']
+            self.assertTrue(field.required, cls.__name__)
+            self.assertEqual([c for c, _ in field.choices], ['', 'Ana'], cls.__name__)
+
+    def test_the_name_stays_when_the_operator_goes(self):
+        from .models import WinchOperator
+        response = self.client.post(reverse('lubricationadd'), {
+            'date': '2026-12-12', 'wire': self.wire.pk, 'operator': 'Ana',
+            'lubricationtype': LubricationType.objects.first().pk,
+            'lubestartmetermark': 0, 'lubeendmetermark': 100, 'lubelength': '', 'notes': ''})
+        self.assertEqual(response.status_code, 302)
+        lube = Lubrication.objects.get()
+        self.assertEqual(lube.operator, 'Ana')
+        WinchOperator.objects.filter(pk=self.ana.pk).update(status=False)
+        self.ana.delete()
+        lube.refresh_from_db()
+        self.assertEqual(lube.operator, 'Ana')
+        self.assertContains(self.client.get(reverse('wiredetail', args=[self.wire.pk])), '<td>Ana</td>', html=False)
+        # Editing it still offers its operator, marked as no longer active.
+        html = self.client.get(reverse('lubricationedit', args=[lube.pk])).content.decode()
+        self.assertIn('<option value="Ana" selected>Ana (no longer active)</option>', html)
+
+    def test_an_inactive_operator_cannot_be_chosen_for_a_new_record(self):
+        response = self.client.post(reverse('lubricationadd'), {
+            'date': '2026-12-12', 'wire': self.wire.pk, 'operator': 'Retired Rex',
+            'lubricationtype': LubricationType.objects.first().pk,
+            'lubestartmetermark': 0, 'lubeendmetermark': 100, 'lubelength': '', 'notes': ''})
+        self.assertIn('operator', response.context['form'].errors)

@@ -60,6 +60,19 @@ def active_wires(instance=None, field='wire'):
     return active_or_current(Wire, instance, field)
 
 
+def operator_field(current=None):
+    """An operator, chosen from the active ones in Setup › Operators and
+    stored on the record as their name, so it stays if the operator is
+    later made inactive, renamed or removed. A record's own operator stays
+    selectable when editing it even if no longer active."""
+    names = list(WinchOperator.objects.filter(status=True).order_by('name').values_list('name', flat=True))
+    choices = [('', 'Select an operator')] + [(name, name) for name in names]
+    if current and current not in names:
+        choices.append((current, f'{current} (no longer active)'))
+    return forms.ChoiceField(label='Operator', choices=choices,
+                             widget=forms.Select(attrs={'class': 'form-control'}))
+
+
 def wire_label(wire):
     """A tension member in a dropdown, with the winch it is on."""
     return f'{wire} - {wire.active_winch}' if wire.active_winch else str(wire)
@@ -90,7 +103,8 @@ class TensionMemberRecordForm(ModelForm):
     """Base for a record about a tension member (cutbacks, lubrications,
     break tests, calibrations, wire moves): its date is required, starts
     at today and may not be in the future; its tension member is required,
-    chosen from the active ones, each shown with its winch."""
+    chosen from the active ones, each shown with its winch; its operator
+    is required, chosen from the active ones (operator_field)."""
     wire_field = 'wire'
 
     def __init__(self, *args, **kwargs):
@@ -100,6 +114,8 @@ class TensionMemberRecordForm(ModelForm):
             wire.queryset = active_wires(self.instance, self.wire_field)
             wire.label_from_instance = wire_label
             wire.required = True
+        if 'operator' in self.fields:
+            self.fields['operator'] = operator_field(self.instance.operator if self.instance.pk else None)
         if 'date' in self.fields:
             self.fields['date'].required = True
             if not self.instance.pk:
@@ -254,6 +270,7 @@ class AddCutbackReterminationForm(TensionMemberRecordForm):
         fields = [
             'date',
             'wire',
+            'operator',
             'end',
             'wetendtag',
             'dryendtag',
@@ -399,6 +416,7 @@ class BreaktestForm(TensionMemberRecordForm):
         fields = [
             'date',
             'wire',
+            'operator',
             'testedbreakingload',
             'pdf_file',
             'notes',
@@ -430,6 +448,7 @@ class LubricationForm(TensionMemberRecordForm):
         fields = [
             'date',
             'wire',
+            'operator',
             'lubricationtype',
             'lubestartmetermark',
             'lubeendmetermark',
@@ -759,7 +778,7 @@ class WireLocationForm(TensionMemberRecordForm):
 
     class Meta:
         model = WireLocation
-        fields = ['date', 'wireid', 'winch', 'location', 'notes']
+        fields = ['date', 'wireid', 'operator', 'winch', 'location', 'notes']
         widgets = {
             'date': DatePickerInput(options={"format": "YYYY-MM-DD"}),
             'wireid': forms.Select(attrs={'class': 'form-control'}),
@@ -867,7 +886,6 @@ class CalibrationWorksheetForm(TensionMemberRecordForm):
                 attrs={"class": "form-control", "style": "max-width: 100%;"}
             ),
             'wire': forms.Select(attrs={"class": "form-control", "style": "max-width: 100%;"}),
-            'operator': forms.TextInput(attrs={"class": "form-control", "placeholder": "Name"}),
             'weightofgear': forms.NumberInput(attrs={"class": "form-control", "min": "0"}),
             'notes': forms.Textarea(attrs={"class": "form-control", "rows": 3, "placeholder": "Notes"}),
         }

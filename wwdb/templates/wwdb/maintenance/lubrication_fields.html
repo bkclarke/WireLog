@@ -9,6 +9,10 @@ laid out like the cutback form (cutback_fields.html).
     {% include "wwdb/includes/field.html" with field=form.wire cols="col-md-7" %}
 </div>
 
+<div class="form-row">
+    {% include "wwdb/includes/field.html" with field=form.operator cols="col-md-5" %}
+</div>
+
 {% url 'lubricationtypelist' as types_url %}
 {% with help='The choices are under <a href="'|add:types_url|add:'">Setup › Lubrication types</a>.' %}
 {% include "wwdb/includes/field.html" with field=form.lubricationtype %}

@@ -13,6 +13,7 @@
         <tr>
             <th>Date</th>
             <th>Tension member</th>
+            <th>Operator</th>
             <th>Tested Breaking Load</th>
             <th>Notes</th>
             <th>Breaktest Report</th>
@@ -23,6 +24,7 @@
     <tr>
         <td>{{ breaktest.format_date }}</td>
         <td>{{ breaktest.wire }}</td>
+        <td>{{ breaktest.operator|default:"" }}</td>
         <td>{{ breaktest.testedbreakingload }}</td>
         <td>{{ breaktest.notes }}</td>
         <td>

@@ -10,6 +10,10 @@ cutback form.
 </div>
 
 <div class="form-row">
+    {% include "wwdb/includes/field.html" with field=form.operator cols="col-md-5" %}
+</div>
+
+<div class="form-row">
 {% if form.instance.pk %}
 {% include "wwdb/includes/readonly_field.html" with label="Moved from" value=form.moved_from cols="col-md-12" %}
 {% else %}

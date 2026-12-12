@@ -10,6 +10,10 @@ static/js/show-when.js hides the other), with one Units choice.
     {% include "wwdb/includes/field.html" with field=form.wire cols="col-md-7" %}
 </div>
 
+<div class="form-row">
+    {% include "wwdb/includes/field.html" with field=form.operator cols="col-md-5" %}
+</div>
+
 <fieldset class="form-group mb-3">
     <legend class="col-form-label pt-0">{{ form.end.label }}</legend>
     {% for radio in form.end %}

@@ -13,6 +13,7 @@
         <tr>
             <th>Date</th>
             <th>Tension member</th>
+            <th>Operator</th>
             <th>Cut end</th>
             <th>Length after cutback (m)</th>
             <th>Notes</th>
@@ -23,6 +24,7 @@
     <tr>
         <td>{{ cutbackretermination.format_date }}</td>
         <td>{{ cutbackretermination.wire|default:"" }}</td>
+        <td>{{ cutbackretermination.operator|default:"" }}</td>
         <td>{{ cutbackretermination.get_end_display }}</td>
         <td>{{ cutbackretermination.lengthaftercutback|default_if_none:"" }}</td>
         <td>{{ cutbackretermination.notes|default:"" }}</td>

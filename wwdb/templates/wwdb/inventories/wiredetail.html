@@ -208,7 +208,7 @@ been used, and its history (views.wiredetail).
     <div class="table-responsive">
         <table class="table table-sm mb-0">
             <thead><tr>
-                <th scope="col">Date</th><th scope="col">From</th><th scope="col">To</th>
+                <th scope="col">Date</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Operator</th>
                 <th scope="col">Entered by</th><th scope="col">Notes</th>
             </tr></thead>
             <tbody>
@@ -217,6 +217,7 @@ been used, and its history (views.wiredetail).
                 <td>{% url 'wirelocationedit' move.pk as edit_url %}<a href="{{ edit_url }}" data-form-url="{{ edit_url }}" data-title="Edit move" title="Edit this move">{{ move.date|date:"Y-m-d"|default:"No date" }}</a></td>
                 <td>{% if move.previous %}{{ move.previous.place }}{% else %}<span class="text-muted">First move</span>{% endif %}</td>
                 <td>{{ move.place }}</td>
+                <td>{{ move.operator|default:"" }}</td>
                 <td>{{ move.enteredby|default:"" }}</td>
                 <td>{{ move.notes|default:"" }}</td>
             </tr>
@@ -241,13 +242,14 @@ been used, and its history (views.wiredetail).
     <div class="table-responsive">
         <table class="table table-sm mb-0">
             <thead><tr>
-                <th scope="col">Date</th><th scope="col">Cut end</th><th scope="col">Length after</th>
+                <th scope="col">Date</th><th scope="col">Operator</th><th scope="col">Cut end</th><th scope="col">Length after</th>
                 <th scope="col">Termination</th><th scope="col">Notes</th>
             </tr></thead>
             <tbody>
             {% for c in cutbacks %}
             <tr>
                 <td>{% url 'cutbackreterminationedit' c.pk as edit_url %}<a href="{{ edit_url }}" data-form-url="{{ edit_url }}" data-title="Edit cutback" title="Edit this cutback">{{ c.date|date:"Y-m-d"|default:"No date" }}</a></td>
+                <td>{{ c.operator|default:"" }}</td>
                 <td>{{ c.get_end_display }}</td>
                 <td>{% if c.lengthaftercutback is not None %}{{ c.lengthaftercutback }} m{% endif %}</td>
                 <td>{{ c.terminationtype|default:"" }}</td>
@@ -273,12 +275,13 @@ been used, and its history (views.wiredetail).
     {% if break_tests %}
     <div class="table-responsive">
         <table class="table table-sm mb-0">
-            <thead><tr><th scope="col">Date</th><th scope="col">Tested breaking load (lbf)</th><th scope="col">Report</th><th scope="col">Notes</th></tr></thead>
+            <thead><tr><th scope="col">Date</th><th scope="col">Operator</th><th scope="col">Tested breaking load (lbf)</th><th scope="col">Report</th><th scope="col">Notes</th></tr></thead>
             <tbody>
             {% for b in break_tests %}
             <tr>
                 <td>{% url 'breaktestedit' b.pk as edit_url %}<a href="{{ edit_url }}" data-form-url="{{ edit_url }}" data-title="Edit break test" title="Edit this break test">{{ b.date|date:"Y-m-d"|default:"No date" }}</a></td>
-                <td>{{ b.testedbreakingload|default_if_none:"" }}</td>
+                <td>{{ b.operator|default:"" }}</td>
+            <td>{{ b.testedbreakingload|default_if_none:"" }}</td>
                 <td>{% if b.pdf_file %}<a href="{{ b.pdf_file.url }}" target="_blank" rel="noopener">PDF</a>{% endif %}</td>
                 <td>{{ b.notes|default:""|linebreaksbr }}</td>
             </tr>
@@ -305,12 +308,13 @@ been used, and its history (views.wiredetail).
     {% if lubrications %}
     <div class="table-responsive">
         <table class="table table-sm mb-0">
-            <thead><tr><th scope="col">Date</th><th scope="col">Lubrication type</th><th scope="col">Length lubed</th><th scope="col">Meter marks</th><th scope="col">Notes</th></tr></thead>
+            <thead><tr><th scope="col">Date</th><th scope="col">Operator</th><th scope="col">Lubrication type</th><th scope="col">Length lubed</th><th scope="col">Meter marks</th><th scope="col">Notes</th></tr></thead>
             <tbody>
             {% for l in lubrications %}
             <tr>
                 <td>{% url 'lubricationedit' l.pk as edit_url %}<a href="{{ edit_url }}" data-form-url="{{ edit_url }}" data-title="Edit lubrication" title="Edit this lubrication">{{ l.date|date:"Y-m-d"|default:"No date" }}</a></td>
-                <td>{{ l.lubricationtype|default:"" }}</td>
+                <td>{{ l.operator|default:"" }}</td>
+            <td>{{ l.lubricationtype|default:"" }}</td>
                 <td>{{ l.lubelength|default_if_none:"" }}</td>
                 <td>{% if l.lubestartmetermark is not None or l.lubeendmetermark is not None %}{{ l.lubestartmetermark|default_if_none:"?" }}–{{ l.lubeendmetermark|default_if_none:"?" }}{% endif %}</td>
                 <td>{{ l.notes|default:""|linebreaksbr }}</td>

@@ -12,6 +12,7 @@
         <tr>
             <th>Date</th>
             <th>Tension member</th>
+            <th>Operator</th>
             <th>From</th>
             <th>To</th>
             <th class="actions-col all" data-orderable="false">Actions</th>
@@ -23,6 +24,7 @@
         {# Y-m-d sorts correctly as text; the table sorts newest first. #}
         <td>{{ wirelocation.date|date:"Y-m-d" }}</td>
         <td>{{ wirelocation.wireid|default:"" }}</td>
+        <td>{{ wirelocation.operator|default:"" }}</td>
         <td>{% if wirelocation.previous %}{{ wirelocation.previous.place }}{% else %}<span class="text-muted">First move</span>{% endif %}</td>
         <td>{{ wirelocation.place }}</td>
         <td class="actions-col">
