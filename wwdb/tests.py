@@ -456,6 +456,13 @@ class NavigationTests(TestCase):
     def header_titles(self, response):
         return [section['title'] for section in response.context['sections']]
 
+    def test_logged_out_visitors_see_no_sections(self):
+        response = self.client.get(reverse('home'))
+        self.assertEqual(response.context['sections'], [])
+        self.assertNotContains(response, 'navbarSupportedContent')
+        for section in ('Equipment', 'Maintenance', 'Setup'):
+            self.assertNotContains(response, f'>{section}</a>')
+
     def test_users_see_the_sections_without_system(self):
         self.client.force_login(self.user)
         self.assertEqual(self.header_titles(self.client.get(reverse('wirelist'))), self.USER_SECTIONS)

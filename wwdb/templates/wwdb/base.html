@@ -56,6 +56,7 @@
             {% if site.vessel_name %}<span class="ml-2 align-middle">{{ site.vessel_name }}</span>{% endif %}
         </a>
 
+        {% if sections %}
         <!-- Hamburger -->
         <button class="navbar-toggler"
                 type="button"
@@ -66,6 +67,7 @@
                 aria-label="Toggle navigation">
             <span class="navbar-toggler-icon"></span>
         </button>
+        {% endif %}
 
         <!-- Start / End Cast button (logged-in users only, right-aligned) -->
         <div class="btn-container ml-auto mr-2">
@@ -83,6 +85,7 @@
             {% endif %}
         </div>
 
+        {% if sections %}
         <!-- Collapsible menu -->
         <div class="collapse navbar-collapse" id="navbarSupportedContent">
             <ul class="navbar-nav mr-auto">
@@ -94,6 +97,7 @@
                 {% endfor %}
             </ul>
         </div>
+        {% endif %}
     </nav>
     {% if user.is_authenticated and service_health_error %}
     <div class="alert alert-danger text-center mb-0 rounded-0" role="alert">

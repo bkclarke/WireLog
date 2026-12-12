@@ -2,8 +2,8 @@
 
 Each section is one header link; its pages are the tabs, and the header
 link opens the first tab. To add a page to a section, add its URL name
-here. A section marked admin_only is hidden from users who are not
-administrators (its pages refuse them anyway).
+here. Sections are shown only to logged-in users, and a section marked
+admin_only only to administrators (its pages refuse others anyway).
 
 Sections follow how the app is used: what is logged every day (Casts),
 each cruise, the equipment, its maintenance, printed reports, what is set
@@ -60,11 +60,14 @@ SECTION_OF_PAGE = {
 
 def section_nav(request):
     """Template context: `sections`, the header links in order, and
-    `current_section` (with its tabs) when the page belongs to one."""
+    `current_section` (with its tabs) when the page belongs to one.
+    Visitors who are not logged in get none: every section needs a login."""
+    user = getattr(request, 'user', None)
+    if not (user and user.is_authenticated):
+        return {'sections': [], 'current_section': None}
     match = getattr(request, 'resolver_match', None)
     url_name = match.url_name if match else None
-    user = getattr(request, 'user', None)
-    is_admin = bool(user and user.is_superuser)
+    is_admin = user.is_superuser
 
     sections = []
     current = None
