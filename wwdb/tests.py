@@ -3440,3 +3440,131 @@ class CastPositionsTests(TestCase):
         out = StringIO()
         call_command('cast_positions', 'TEST2611', '--file', str(self.dir / 'TEST2611_1min.geoCSV'), stdout=out)
         self.assertIn('1 of 1 casts have positions', out.getvalue())
+
+
+class FakeOpenVDM:
+    """urlopen for a stand-in OpenVDM: answers by path, from `pages` (path → JSON value), or
+    raises `error`."""
+
+    def __init__(self, pages, error=None):
+        self.pages, self.error, self.asked = pages, error, []
+
+    def __call__(self, request, timeout=None):
+        import io
+        import json as json_module
+        from urllib.parse import urlsplit
+        url = request.full_url if hasattr(request, 'full_url') else request
+        self.asked.append(url)
+        if self.error:
+            raise self.error
+        path = urlsplit(url).path
+        if path not in self.pages:
+            import urllib.error
+            raise urllib.error.HTTPError(url, 404, 'Not Found', {}, None)
+        body = io.BytesIO(json_module.dumps(self.pages[path]).encode())
+        body.__enter__ = lambda *a: body
+        body.__exit__ = lambda *a: False
+        return body
+
+
+OPENVDM_CURRENT = {
+    'cruiseID': 'SKQ202614S', 'cruiseName': 'Arctic moorings', 'cruisePI': 'A. Scientist',
+    'cruiseLocation': 'Chukchi Sea', 'cruiseStartDate': '2026/12/01 08:00', 'cruiseEndDate': '',
+    'cruiseStartPort': 'Seward, AK', 'cruiseEndPort': 'Nome, AK', 'warehouseConfig': {},
+}
+OPENVDM_PAGES = {
+    '/api/warehouse/getCruiseConfig': OPENVDM_CURRENT,
+    '/api/warehouse/getCruises': ['SKQ202614S', 'SKQ202613S'],
+    '/api/warehouse/getCruiseConfigFn': {'cruiseConfigFn': 'cruise_config.json'},
+    '/CruiseData/SKQ202613S/cruise_config.json': {
+        'cruiseID': 'SKQ202613S', 'cruiseName': 'Gulf transit', 'cruisePI': 'B. Scientist',
+        'cruiseStartDate': '2026/11/02 10:00', 'cruiseEndDate': '2026/11/20 17:30'},
+}
+
+
+class OpenVDMImportTests(TestCase):
+    """Import cruises from OpenVDM (#20)."""
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser('admin', password='x')
+        self.client.force_login(self.admin)
+        site = SiteSettings.load()
+        site.openvdm_url = 'http://openvdm.example/'
+        site.save()
+
+    def fake(self, pages=OPENVDM_PAGES, error=None):
+        fake = FakeOpenVDM(pages, error)
+        patcher = patch('wwdb.openvdm.urllib.request.urlopen', fake)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return fake
+
+    def test_reads_current_and_past_cruises(self):
+        from . import openvdm
+        self.fake()
+        current = openvdm.current_cruise()
+        self.assertEqual((current.number, current.chief_scientist, current.startdate, current.enddate),
+                         ('SKQ202614S', 'A. Scientist', date(2026, 12, 1), None))
+        past = openvdm.cruise('SKQ202613S')
+        self.assertEqual((past.name, past.enddate), ('Gulf transit', date(2026, 11, 20)))
+
+    def test_import_page_and_form(self):
+        Cruise.objects.create(number='SKQ202613S', startdate=date(2026, 11, 2))
+        self.fake()
+        self.assertContains(self.client.get(reverse('cruiseconfigurehome')), 'Import from OpenVDM')
+        page = self.client.get(reverse('cruise_import'))
+        self.assertContains(page, 'Current cruise: SKQ202614S')
+        self.assertContains(page, 'Add to WireLog')
+        self.assertContains(page, '>Update</a>')  # SKQ202613S is in WireLog
+        form = self.client.get(reverse('cruise_import_form'), {'id': 'SKQ202614S'})
+        self.assertEqual(form.context['form'].initial['location'], 'Chukchi Sea')
+        data = {'number': 'SKQ202614S', 'name': 'Arctic moorings', 'chief_scientist': 'A. Scientist',
+                'location': 'Chukchi Sea', 'startdate': '2026-12-01', 'enddate': '', 'start_port': 'Seward, AK',
+                'end_port': 'Nome, AK'}
+        response = self.client.post(reverse('cruise_import_form') + '?id=SKQ202614S', data, follow=True)
+        self.assertContains(response, 'Added cruise SKQ202614S from OpenVDM')
+        self.assertEqual(Cruise.objects.get(number='SKQ202614S').end_port, 'Nome, AK')
+        update = self.client.get(reverse('cruise_import_form'), {'id': 'SKQ202613S'})
+        self.assertEqual(update.context['form'].initial['enddate'], date(2026, 11, 20))  # over WireLog's blank
+        self.assertContains(update, 'Update cruise SKQ202613S from OpenVDM')
+
+    def test_unreachable_says_so(self):
+        import urllib.error
+        self.fake(error=urllib.error.URLError('Name or service not known'))
+        page = self.client.get(reverse('cruise_import'))
+        self.assertContains(page, "Can&#x27;t reach http://openvdm.example/api/warehouse/getCruiseConfig")
+
+    def test_not_json(self):
+        from . import openvdm
+        fake = self.fake()
+        fake.pages = {'/api/warehouse/getCruiseConfig': None}
+        with patch('wwdb.openvdm.json.loads', side_effect=ValueError):
+            with self.assertRaisesRegex(openvdm.OpenVDMError, "didn't send JSON"):
+                openvdm.current_cruise()
+
+    def test_no_address(self):
+        site = SiteSettings.load()
+        site.openvdm_url = ''
+        site.save()
+        self.assertNotContains(self.client.get(reverse('cruiseconfigurehome')), 'Import from OpenVDM')
+        self.assertContains(self.client.get(reverse('cruise_import')), 'No OpenVDM address')
+
+    def test_open_cruise_end_date_moves_to_today(self):
+        from . import openvdm
+        self.fake()
+        cruise = Cruise.objects.create(number='SKQ202614S', startdate=date(2026, 12, 1), enddate=date(2026, 12, 5))
+        self.assertEqual(openvdm.update_open_cruise(today=date(2026, 12, 12)), cruise)
+        cruise.refresh_from_db()
+        self.assertEqual(cruise.enddate, date(2026, 12, 12))
+        cruise.enddate = date(2026, 12, 30)  # A planned end is kept.
+        cruise.save()
+        self.assertIsNone(openvdm.update_open_cruise(today=date(2026, 12, 13)))
+
+    def test_report_header(self):
+        cruise = Cruise.objects.create(number='SKQ202614S', name='Arctic moorings', chief_scientist='A. Scientist',
+                                       start_port='Seward, AK', end_port='Nome, AK',
+                                       startdate=date(2026, 12, 1), enddate=date(2026, 12, 2))
+        page = self.client.get(reverse('cruisereport', args=[cruise.pk]))
+        self.assertContains(page, 'Seward, AK to Nome, AK')
+        csv_text = self.client.get(reverse('cruise_report_file', args=[cruise.pk])).content.decode()
+        self.assertIn('#Chief scientist: A. Scientist', csv_text)

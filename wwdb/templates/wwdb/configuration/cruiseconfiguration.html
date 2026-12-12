@@ -1,13 +1,21 @@
 {% extends "wwdb/base.html" %}
 {% block content %}
+{% for message in messages %}
+<div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %}" role="alert">{{ message }}</div>
+{% endfor %}
 <div class="table-actions">
 {% url 'cruiseadd' as add_url %}
 {% include "wwdb/includes/add_button.html" with label="Add cruise" %}
+{% if user.is_superuser and openvdm_url %}
+<a href="{% url 'cruise_import' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-cloud-download" aria-hidden="true"></i> Import from OpenVDM</a>
+{% endif %}
 </div>
 <table id="table" class="display nowrap" style="width:100%">
     <thead>
         <tr>
             <th>Cruise ID</th>
+            <th>Name</th>
+            <th>Chief scientist</th>
             <th>Start date</th>
             <th>End date</th>
             <th data-orderable="false">Report</th>
@@ -18,6 +26,8 @@
         {% for cruise in cruises %}
         <tr>
             <td>{{ cruise.number }}</td>
+            <td>{{ cruise.name }}</td>
+            <td>{{ cruise.chief_scientist }}</td>
             <td>{{ cruise.format_startdate }}</td>
             <td>{{ cruise.format_enddate }}</td>
             <td><a href="{% url 'cruisereport' cruise.pk %}" class="btn btn-primary btn-sm">View report</a></td>
@@ -38,7 +48,7 @@ $(document).ready(function () {
     $('#table').DataTable({
         responsive: true,
         scrollX: true,
-        order: [[1, 'desc']]
+        order: [[3, 'desc']]
     });
 });
 </script>

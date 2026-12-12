@@ -96,6 +96,12 @@
                 <span class="cruise-info-label">End date</span>
                 <strong>{{ cruise.enddate }}</strong>
             </div>
+            {% for label, value in report.header_facts %}
+            <div class="cruise-info-item">
+                <span class="cruise-info-label">{{ label }}</span>
+                <strong>{{ value }}</strong>
+            </div>
+            {% endfor %}
 
         </div>
 

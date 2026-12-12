@@ -25,6 +25,8 @@ urlpatterns = [
 
     #URLS related to configuration
     path('configuration/cruiseadd/', views.cruiseadd, name='cruiseadd'),
+    path('configuration/cruises/openvdm/', views.cruise_import, name='cruise_import'),
+    path('configuration/cruises/openvdm/import/', views.cruise_import_form, name='cruise_import_form'),
     path('configuration/<int:pk>/delete/', CruiseDelete.as_view(), name='cruisedelete'),
     path('configuration/cruise/<int:id>/edit/', views.cruiseedit, name='cruiseedit'),
     path('configuration/cruises/', views.cruiseconfigurehome, name='cruiseconfigurehome'),

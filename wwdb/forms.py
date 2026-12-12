@@ -856,11 +856,16 @@ class CruiseForm(ModelForm):
     """Cruises (the generic add/edit page)."""
     class Meta:
         model = Cruise
-        fields = ['number', 'startdate', 'enddate']
+        fields = ['number', 'name', 'chief_scientist', 'location', 'startdate', 'enddate', 'start_port', 'end_port']
         help_texts = {'number': 'For example EN695_Sosik: the cruise number, then the chief scientist.'}
         widgets = {
             'startdate': DatePickerInput(options={"format": "YYYY-MM-DD"}),
             'enddate': DatePickerInput(options={"format": "YYYY-MM-DD"}),
+            'name': forms.TextInput(),
+            'chief_scientist': forms.TextInput(),
+            'location': forms.TextInput(),
+            'start_port': forms.TextInput(),
+            'end_port': forms.TextInput(),
         }
 
     def clean(self):
@@ -1074,11 +1079,14 @@ class SiteSettingsForm(ModelForm):
 
     class Meta:
         model = SiteSettings
-        fields = ['vessel_name', 'institution', 'contact_email', 'nav_one_minute_path', 'report_theme_path']
+        fields = ['vessel_name', 'institution', 'contact_email', 'openvdm_url', 'nav_one_minute_path',
+                  'report_theme_path']
         widgets = {
             'vessel_name': forms.TextInput(attrs={'class': 'form-control', 'style': 'max-width: 450px'}),
             'institution': forms.TextInput(attrs={'class': 'form-control', 'style': 'max-width: 450px'}),
             'contact_email': forms.EmailInput(attrs={'class': 'form-control', 'style': 'max-width: 450px'}),
+            'openvdm_url': forms.URLInput(attrs={'class': 'form-control', 'style': 'max-width: 650px',
+                                                 'placeholder': 'http://openvdm.local'}),
             'nav_one_minute_path': forms.TextInput(attrs={'class': 'form-control', 'style': 'max-width: 650px',
                                                           'placeholder': '/mnt/cruisedata/{cruise}/OpenVDM/NAV_QA'}),
             'report_theme_path': forms.TextInput(attrs={'class': 'form-control', 'style': 'max-width: 650px',

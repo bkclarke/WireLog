@@ -108,7 +108,7 @@ def cast_table_csv(columns, rows):
 
 def cruise_csv_text(report):
     cruise = report.cruise
-    header = [('Cruise', cruise.number), ('Start date', text(cruise.startdate)),
+    header = [('Cruise', cruise.number), *report.header_facts, ('Start date', text(cruise.startdate)),
               ('End date', text(cruise.enddate)), ('Vessel', report.vessel),
               ('Institution', report.institution), '']
     for winch in report.winches:
@@ -395,11 +395,12 @@ def cruise_story(report):
 
     def story(lay, scratch):
         parts = [
-            *title_block(lay, f'Cruise report: {cruise.number}',
+            *title_block(lay, f'Cruise report: {cruise.number}' + (f' · {cruise.name}' if cruise.name else ''),
                          facts=[report.vessel, report.institution,
                                 f'{text(cruise.startdate)} to {text(cruise.enddate)}'],
                          verdict=swt_verdict(report.casts)),
-            key_values(lay, [('Start date', text(cruise.startdate)), ('End date', text(cruise.enddate)),
+            key_values(lay, [*report.header_facts,
+                             ('Start date', text(cruise.startdate)), ('End date', text(cruise.enddate)),
                              ('Vessel', report.vessel), ('Institution', report.institution),
                              ('Casts', len(report.casts)),
                              ('Casts with positions', f'{report.positioned} of {len(report.casts)}')]),

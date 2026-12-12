@@ -60,6 +60,8 @@ SECTION_OF_PAGE = {
     'wiredetail': 'equipment',
     'cruisereport': 'cruises',
     'cruise_rvss': 'cruises',
+    'cruise_import': 'cruises',
+    'cruise_import_form': 'cruises',
     'castdetail': 'casts',
     'calibrationdetail': 'maintenance',
     'calibrationedit': 'maintenance',

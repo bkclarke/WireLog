@@ -336,6 +336,15 @@ class CruiseReport:
         return rows(self.casts, CRUISE_COLUMNS)
 
     @property
+    def header_facts(self):
+        """The cruise's name, chief scientist, location and ports, those it has."""
+        c = self.cruise
+        ports = ' to '.join(p for p in (c.start_port, c.end_port) if p)
+        return [(label, value) for label, value in (
+            ('Name', c.name), ('Chief scientist', c.chief_scientist), ('Location', c.location),
+            ('Ports', ports)) if value]
+
+    @property
     def csv_columns(self):
         return headings(CRUISE_CSV_COLUMNS)
 

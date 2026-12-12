@@ -570,6 +570,12 @@ class Cruise(models.Model):
     enddate = models.DateField(db_column='EndDate', blank=True, null=True, verbose_name='End date')   
     winchnotes = models.TextField(db_column='WinchNotes', blank=True, null=True, verbose_name='Winch Notes', validators=[validate_commas])   
     scienceprovidedwinchnotes = models.TextField(db_column='ScienceProvidedWinch', blank=True, null=True, verbose_name='Science Provided Winch', validators=[validate_commas])   
+    # For the cruise report's header; filled in by Import from OpenVDM (openvdm.py).
+    name = models.TextField(blank=True, default='', verbose_name='Cruise name')
+    chief_scientist = models.TextField(blank=True, default='', verbose_name='Chief scientist')
+    location = models.TextField(blank=True, default='', verbose_name='Location')
+    start_port = models.TextField(blank=True, default='', verbose_name='Start port')
+    end_port = models.TextField(blank=True, default='', verbose_name='End port')
 
     class Meta:
         managed = True
@@ -893,6 +899,10 @@ class SiteSettings(models.Model):
                   "sees it: a file or a directory, with {cruise} for the cruise ID, e.g. "
                   "/mnt/cruisedata/{cruise}/OpenVDM/NAV_QA. Gives casts their positions. A file uploaded "
                   "on a cruise's report is used instead.")
+    openvdm_url = models.URLField(
+        max_length=300, blank=True, default='', verbose_name='OpenVDM address',
+        help_text="The ship's OpenVDM web address as WireLog's server reaches it, e.g. http://openvdm.local. "
+                  "Cruises can then be imported from it (Cruises › Import from OpenVDM).")
     report_theme_path = models.CharField(
         max_length=500, blank=True, default='', verbose_name='Report theme',
         help_text="A theme TOML (page size, fonts, logo, colors, organization) for the PDF reports, "

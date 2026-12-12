@@ -1,0 +1,49 @@
+{% extends "wwdb/base.html" %}
+{% comment %}Cruises › Import from OpenVDM (views.cruise_import, openvdm.py).{% endcomment %}
+{% block content %}
+{% for message in messages %}
+<div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %}" role="alert">{{ message }}</div>
+{% endfor %}
+<div class="d-flex flex-wrap align-items-center mb-2" style="gap: 12px">
+    <h1 class="h3 mb-0">Import from OpenVDM</h1>
+    <a class="btn btn-outline-secondary btn-sm ml-auto" href="{% url 'cruiseconfigurehome' %}">Back to cruises</a>
+</div>
+<p class="small text-muted">From <code>{{ openvdm_url|default:"(no address set)" }}</code> (Setup › Vessel). Each cruise opens in the cruise form, filled in from OpenVDM, to check before saving. A cruise already in WireLog with the same ID is updated.</p>
+
+{% if error %}
+<div class="alert alert-danger" role="alert">{{ error }}</div>
+{% else %}
+{% if current %}
+<div class="card mb-4">
+    <div class="card-header d-flex flex-wrap align-items-center" style="gap: 12px">
+        <h2 class="h5 mb-0">Current cruise: {{ current.number }}</h2>
+        {% if current_in_wirelog %}<span class="badge badge-secondary">In WireLog</span>{% endif %}
+        <a class="btn btn-primary btn-sm ml-auto" href="{% url 'cruise_import_form' %}?id={{ current.number|urlencode }}">{% if current_in_wirelog %}Update in WireLog{% else %}Add to WireLog{% endif %}</a>
+    </div>
+    <dl class="card-body row mb-0">
+        <dt class="col-sm-3 font-weight-normal text-muted">Name</dt><dd class="col-sm-9">{{ current.name|default:"—" }}</dd>
+        <dt class="col-sm-3 font-weight-normal text-muted">Chief scientist</dt><dd class="col-sm-9">{{ current.chief_scientist|default:"—" }}</dd>
+        <dt class="col-sm-3 font-weight-normal text-muted">Location</dt><dd class="col-sm-9">{{ current.location|default:"—" }}</dd>
+        <dt class="col-sm-3 font-weight-normal text-muted">Dates</dt><dd class="col-sm-9">{{ current.startdate|date:"Y-m-d"|default:"—" }} to {{ current.enddate|date:"Y-m-d"|default:"open" }}</dd>
+        <dt class="col-sm-3 font-weight-normal text-muted">Ports</dt><dd class="col-sm-9 mb-0">{{ current.start_port|default:"—" }} to {{ current.end_port|default:"—" }}</dd>
+    </dl>
+</div>
+{% endif %}
+
+<h2 class="h5">Past cruises in the warehouse</h2>
+<table class="table table-sm" style="max-width: 600px">
+    <thead><tr><th>Cruise ID</th><th></th><th></th></tr></thead>
+    <tbody>
+        {% for cruise_id, in_wirelog in past %}
+        <tr>
+            <td>{{ cruise_id }}</td>
+            <td>{% if in_wirelog %}<span class="badge badge-secondary">In WireLog</span>{% endif %}</td>
+            <td class="text-right"><a class="btn btn-outline-primary btn-sm" href="{% url 'cruise_import_form' %}?id={{ cruise_id|urlencode }}">{% if in_wirelog %}Update{% else %}Add{% endif %}</a></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="3" class="text-muted">No other cruises in OpenVDM's warehouse.</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endif %}
+{% endblock content %}

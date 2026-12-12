@@ -28,7 +28,7 @@ import io
 import csv
 import zipfile
 from urllib.parse import urlencode
-from . import cast_positions, reports, report_files, rvss_checks
+from . import cast_positions, openvdm, reports, report_files, rvss_checks
 from datetime import datetime, timedelta, time as dt_time, date
 from django.contrib.auth import logout
 import json
@@ -773,7 +773,10 @@ Classes related to starting a cruise including updating WinchOperators and Deplo
 
 def cruiseconfigurehome(request):
     """Cruises: add, edit and delete cruises, and open each one's report."""
-    return render(request, 'wwdb/configuration/cruiseconfiguration.html', {'cruises': Cruise.objects.all()})
+    return render(request, 'wwdb/configuration/cruiseconfiguration.html', {
+        'cruises': Cruise.objects.all(),
+        'openvdm_url': SiteSettings.load().openvdm_url,
+    })
 
 
 
@@ -1007,6 +1010,51 @@ def wirelocationdelete(request, id):
     wirelocation = get_object_or_404(WireLocation, pk=id)
     wirelocation.delete()
     return HttpResponse()
+
+@admin_required
+def cruise_import(request):
+    """Import from OpenVDM: the current cruise and the warehouse's cruise IDs, each to add to
+    WireLog or, if it has one with the same ID, to update."""
+    error, current, ids = None, None, []
+    try:
+        current = openvdm.current_cruise()
+        ids = openvdm.cruise_ids()
+    except openvdm.OpenVDMError as problem:
+        error = str(problem)
+    known = set(Cruise.objects.values_list('number', flat=True))
+    return render(request, 'wwdb/configuration/cruise_import.html', {
+        'error': error,
+        'current': current,
+        'current_in_wirelog': current is not None and current.number in known,
+        'past': [(i, i in known) for i in ids if current is None or i != current.number],
+        'openvdm_url': SiteSettings.load().openvdm_url,
+    })
+
+
+@admin_required
+def cruise_import_form(request):
+    """The cruise form filled in from OpenVDM's config for ?id=: a new cruise, or the WireLog
+    cruise with that ID with OpenVDM's values over its own."""
+    cruise_id = request.GET.get('id', '')
+    instance = Cruise.objects.filter(number=cruise_id).first() if cruise_id else None
+    initial = None
+    if request.method != 'POST':
+        try:
+            initial = openvdm.cruise(cruise_id).initial()
+        except openvdm.OpenVDMError as error:
+            messages.error(request, str(error))
+            return redirect('cruise_import')
+    form = CruiseForm(request.POST or None, instance=instance, initial=initial)
+    if request.method == 'POST' and form.is_valid():
+        cruise = form.save()
+        messages.success(request, f'{"Updated" if instance else "Added"} cruise {cruise.number} from OpenVDM.')
+        return redirect('cruiseconfigurehome')
+    return render(request, 'wwdb/edit_form.html', {
+        'form': form,
+        'title': f'{"Update" if instance else "Add"} cruise {cruise_id} from OpenVDM',
+        'cancel_url': reverse('cruise_import'),
+    })
+
 
 def cruiseadd(request):
     return add_object(request, CruiseForm, 'Add cruise', 'cruiseconfigurehome')

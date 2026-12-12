@@ -131,6 +131,7 @@ def make_config(cruise, winch, wire, first, last):
         raise NotReady(f'Tension member {wire}: {error}') from None
     return config.Config(
         cruise_id=str(cruise.number), winch_name=winch.name or f'winch {winch.pk}',
+        cruise_name=cruise.name, cruise_pi=cruise.chief_scientist, cruise_location=cruise.location,
         tension_member=member,
         # Not read: the readings come from MySQL (read_winch_data).
         data=config.DataSource(format='delimited', files='MySQL winch_data table'),
