@@ -5,7 +5,7 @@
 <div class="winch-entry">
     <h2>{{lubrication.date}}</h2>
     <p>{{lubrication.wire}}</p>
-    <p>{{lubrication.lubetype}}</p>
+    <p>{{ lubrication.lubricationtype|default:"" }}</p>
     <p>{{lubrication.lubelength}}</p>
     <p>{{lubrication.lubestartmetermark}}</p>
     <p>{{lubrication.lubeendmetermark}}</p>

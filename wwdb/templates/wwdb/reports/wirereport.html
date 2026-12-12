@@ -57,7 +57,7 @@
             <tr>
                 <th>Date</th>
                 <th>Wire</th>
-                <th>Lube type</th>
+                <th>Lubrication type</th>
                 <th>Length lubed</th>
                 <th>Start lube mark</th>
                 <th>End lube mark</th>
@@ -68,7 +68,7 @@
         <tr>
             <td>{{lubrication.format_date}}</a></td>
             <td>{{lubrication.wire}}</td>
-            <td>{{lubrication.lubetype}}</td>
+            <td>{{lubrication.lubricationtype|default:""}}</td>
             <td>{{lubrication.lubelength}}</td>
             <td>{{lubrication.lubestartmetermark}}</td>
             <td>{{lubrication.lubeendmetermark}}</td>

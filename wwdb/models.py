@@ -605,6 +605,20 @@ class CutbackRetermination(models.Model):
     def edit_length(self):
         self.submit_length()
 
+class LubricationType(models.Model):
+    """A lubricant a lubrication can use: the choices under Setup."""
+    id = models.AutoField(db_column='Id', primary_key=True)
+    name = models.TextField(db_column='Name', unique=True, verbose_name='Lubrication type', validators=[validate_commas])
+
+    class Meta:
+        managed = True
+        db_table = 'LubricationType'
+        ordering = ['name']
+
+    def __str__(self):
+        return str(self.name)
+
+
 class TerminationType(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)  
     name = models.TextField(db_column='Name', blank=True, null=False, verbose_name='Termination Type', validators=[validate_commas])  
@@ -683,7 +697,7 @@ class Frame(models.Model):
 class Lubrication(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)  
     wire = models.ForeignKey('Wire', models.DO_NOTHING, db_column='WireId', blank=True, null=True, verbose_name='Wire')  
-    lubetype = models.TextField(db_column='LubeType', blank=True, null=True, verbose_name='Lube type', validators=[validate_commas])  
+    lubricationtype = models.ForeignKey('LubricationType', models.DO_NOTHING, db_column='LubricationType', blank=True, null=True, related_name='lubrications', verbose_name='Lubrication type')
     date = models.DateField(db_column='Date', blank=True, null=True, verbose_name='Date', validators=[MaxValueValidator(limit_value=date.today)])  
     lubelength = models.IntegerField(db_column='LubeLength', blank=True, null=True, verbose_name='Length lubed')
     lubestartmetermark = models.IntegerField(db_column='LubeStartMeterMark', blank=True, null=True, verbose_name='Start meter mark')

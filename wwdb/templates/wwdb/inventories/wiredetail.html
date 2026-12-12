@@ -289,12 +289,12 @@ been used, and its history (views.wiredetail).
             {% if lubrications %}
             <div class="table-responsive">
                 <table class="table table-sm mb-0">
-                    <thead><tr><th scope="col">Date</th><th scope="col">Lube type</th><th scope="col">Length lubed</th><th scope="col">Meter marks</th><th scope="col">Notes</th></tr></thead>
+                    <thead><tr><th scope="col">Date</th><th scope="col">Lubrication type</th><th scope="col">Length lubed</th><th scope="col">Meter marks</th><th scope="col">Notes</th></tr></thead>
                     <tbody>
                     {% for l in lubrications %}
                     <tr>
                         <td><a href="{% url 'lubricationdetail' l.pk %}">{{ l.date|date:"Y-m-d"|default:"No date" }}</a></td>
-                        <td>{{ l.lubetype|default:"" }}</td>
+                        <td>{{ l.lubricationtype|default:"" }}</td>
                         <td>{{ l.lubelength|default_if_none:"" }}</td>
                         <td>{% if l.lubestartmetermark is not None or l.lubeendmetermark is not None %}{{ l.lubestartmetermark|default_if_none:"?" }}–{{ l.lubeendmetermark|default_if_none:"?" }}{% endif %}</td>
                         <td>{{ l.notes|default:""|linebreaksbr }}</td>

@@ -22,7 +22,7 @@ from django.utils import timezone
 
 from .forms import StartCastForm
 from .models import (
-    Breaktest, Cast, Cruise, DeploymentType, Location, Lubrication, SiteSettings,
+    Breaktest, Cast, Cruise, DeploymentType, Location, Lubrication, LubricationType, SiteSettings,
     UDPStream, Winch, Wire, WireLocation, WireRopeData,
 )
 
@@ -984,7 +984,8 @@ class LubricationFormTests(TestCase):
 
     def test_length_comes_from_the_meter_marks(self):
         response = self.client.post(self.url, {
-            'date': date.today().isoformat(), 'wire': self.wire.pk, 'lubetype': 'Corrosion inhibitor',
+            'date': date.today().isoformat(), 'wire': self.wire.pk,
+            'lubricationtype': LubricationType.objects.create(name='Corrosion inhibitor').pk,
             'lubestartmetermark': 500, 'lubeendmetermark': 2500, 'lubelength': '', 'notes': 'Line one\nLine two'})
         self.assertRedirects(response, self.page)
         lube = Lubrication.objects.get()
@@ -1060,7 +1061,7 @@ class LubricationListTests(TestCase):
         self.client.force_login(User.objects.create_user('operator', password='x'))
         response = self.client.get(reverse('lubricationlist'))
         headers = re.findall(r'<th[^>]*>([^<]+)</th>', response.content.decode())
-        self.assertEqual(headers, ['Date', 'Wire', 'Lube type', 'Length lubed (m)', 'Notes', 'Actions'])
+        self.assertEqual(headers, ['Date', 'Wire', 'Lubrication type', 'Length lubed (m)', 'Notes', 'Actions'])
 
 
 class CutbackListTests(TestCase):
@@ -1779,10 +1780,11 @@ class LubricationMeterMarkTests(TestCase):
         self.wire = Wire.objects.create(nsfid='0043', dryendtag=10)
         CutbackRetermination.objects.create(wire=self.wire, date=date(2026, 11, 1), wetendtag=8000, dryendtag=10)
         CutbackRetermination.objects.create(wire=self.wire, date=date(2026, 12, 10), wetendtag=7000, dryendtag=10)
+        self.grease = LubricationType.objects.create(name='Grease')
 
     def post(self, start, end, length='', when='2026-12-12'):
         return self.client.post(reverse('lubricationadd'), {
-            'date': when, 'wire': self.wire.pk, 'lubetype': 'Inhibitor', 'lubestartmetermark': start,
+            'date': when, 'wire': self.wire.pk, 'lubricationtype': self.grease.pk, 'lubestartmetermark': start,
             'lubeendmetermark': end, 'lubelength': length, 'notes': ''})
 
     def errors(self, response):
@@ -1811,7 +1813,8 @@ class LubricationMeterMarkTests(TestCase):
     def test_no_tags_known_means_no_range_check(self):
         bare = Wire.objects.create(nsfid='0099')
         response = self.client.post(reverse('lubricationadd'), {
-            'date': '2026-12-12', 'wire': bare.pk, 'lubestartmetermark': 0, 'lubeendmetermark': 100,
+            'date': '2026-12-12', 'wire': bare.pk, 'lubricationtype': self.grease.pk,
+            'lubestartmetermark': 0, 'lubeendmetermark': 100,
             'lubelength': '', 'notes': ''})
         self.assertEqual(response.status_code, 302)
 
@@ -1821,3 +1824,48 @@ class LubricationMeterMarkTests(TestCase):
         self.assertRegex(response.content.decode(),
                          rf'<option value="{self.wire.pk}"[^>]*data-wet="7000" data-dry="10"')
         self.assertContains(response, 'lubrication-marks.js')
+
+
+class LubricationTypeTests(TestCase):
+    """Lubrication types under Setup, which lubrications choose from."""
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.wire = Wire.objects.create(nsfid='0043')
+
+    def post(self, kind):
+        return self.client.post(reverse('lubricationadd'), {
+            'date': '2026-12-12', 'wire': self.wire.pk, 'lubricationtype': kind,
+            'lubestartmetermark': 0, 'lubeendmetermark': 100, 'lubelength': '', 'notes': ''})
+
+    def test_add_list_edit_and_use(self):
+        self.client.post(reverse('lubricationtypeadd'), {'name': 'Corrosion inhibitor'})
+        kind = LubricationType.objects.get()
+        listing = self.client.get(reverse('lubricationtypelist'))
+        self.assertContains(listing, 'Corrosion inhibitor')
+        self.assertContains(listing, 'Add lubrication type')
+        self.assertContains(listing, reverse('lubricationtypeedit', args=[kind.pk]))
+        self.client.post(reverse('lubricationtypeedit', args=[kind.pk]), {'name': 'Inhibitor'})
+        self.assertEqual(self.post(kind.pk).status_code, 302)
+        self.assertEqual(Lubrication.objects.get().lubricationtype, kind)
+        self.assertContains(self.client.get(reverse('wiredetail', args=[self.wire.pk])), 'Inhibitor')
+
+    def test_required_and_offered_in_the_form(self):
+        LubricationType.objects.create(name='Grease')
+        self.assertIn('lubricationtype', self.post('').context['form'].errors)
+        form = self.client.get(reverse('lubricationadd'))
+        self.assertContains(form, 'Select a lubrication type')
+        self.assertContains(form, '>Grease</option>', html=False)
+
+    def test_in_the_setup_menu(self):
+        self.assertContains(self.client.get(reverse('terminationtypelist')), 'Lubrication types')
+
+    def test_termination_types_share_the_page(self):
+        self.assertContains(self.client.get(reverse('terminationtypelist')), 'Add termination type')
+
+    def test_one_in_use_cannot_be_deleted(self):
+        kind = LubricationType.objects.create(name='Grease')
+        self.post(kind.pk)
+        response = self.client.post(reverse('lubricationtypedelete', args=[kind.pk]))
+        self.assertEqual(response.status_code, 409)
+        self.assertTrue(LubricationType.objects.exists())

@@ -335,11 +335,21 @@ class AddCutbackReterminationForm(TensionMemberRecordForm):
                     f'(the {other_name} end tag). In meters, this is {new_tag} m.'))
 
 
-class TerminationTypeForm(ModelForm):
+class NameForm(ModelForm):
+    """Adds and edits a Setup choice that is just a name."""
     class Meta:
-        model = TerminationType
         fields = ['name']
         widgets = {'name': forms.TextInput(attrs={'class': 'form-control'})}
+
+
+class TerminationTypeForm(NameForm):
+    class Meta(NameForm.Meta):
+        model = TerminationType
+
+
+class LubricationTypeForm(NameForm):
+    class Meta(NameForm.Meta):
+        model = LubricationType
 
 
 
@@ -394,7 +404,7 @@ class LubricationForm(TensionMemberRecordForm):
         fields = [
             'date',
             'wire',
-            'lubetype',
+            'lubricationtype',
             'lubestartmetermark',
             'lubeendmetermark',
             'lubelength',
@@ -416,7 +426,7 @@ class LubricationForm(TensionMemberRecordForm):
                 attrs={"class": "form-control", "style": "max-width: 100%;"}
             ),
             'wire': forms.Select(attrs={"class": "form-control", "style": "max-width: 100%;"}),
-            'lubetype': forms.TextInput(attrs={"class": "form-control", "placeholder": "Lube type"}),
+            'lubricationtype': forms.Select(attrs={"class": "form-control"}),
             'lubestartmetermark': forms.NumberInput(attrs={"class": "form-control"}),
             'lubeendmetermark': forms.NumberInput(attrs={"class": "form-control"}),
             'lubelength': forms.NumberInput(attrs={"class": "form-control", "min": "0"}),
@@ -425,6 +435,8 @@ class LubricationForm(TensionMemberRecordForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.fields['lubricationtype'].required = True
+        self.fields['lubricationtype'].empty_label = 'Select a lubrication type'
         self.fields['lubestartmetermark'].required = True
         self.fields['lubeendmetermark'].required = True
         # Each tension member's current tags, for static/js/lubrication-marks.js:

@@ -1263,7 +1263,7 @@ def wiredetail(request, pk):
         'cutbacks': wire.wire_cutback_retermination.select_related('terminationtype')
                         .order_by('-date', '-id'),
         'break_tests': wire.wire_break_test.order_by('-date', '-id'),
-        'lubrications': Lubrication.objects.filter(wire=wire).order_by('-date', '-id'),
+        'lubrications': Lubrication.objects.filter(wire=wire).select_related('lubricationtype').order_by('-date', '-id'),
         'move_url': reverse('wirelocationadd') + f'?wire={wire.pk}',
         'min_factor_of_safety': MIN_FACTOR_OF_SAFETY,
         'cutback_url': reverse('cutbackreterminationadd') + f'?wire={wire.pk}',
@@ -1385,7 +1385,14 @@ def admin_table_delete(request, model, pk, noun):
         )
 
     obj = get_object_or_404(model, pk=pk)
+    # Records pointing at it (the database would refuse too, but SQLite
+    # only says so when the change is committed).
+    in_use = any(
+        rel.related_model._default_manager.filter(**{rel.field.name: obj}).exists()
+        for rel in obj._meta.related_objects if rel.one_to_many or rel.one_to_one)
     try:
+        if in_use:
+            raise IntegrityError
         obj.delete()
     except IntegrityError:
         # Casts and other records point at this row, and the database
@@ -1473,9 +1480,18 @@ WINCH OPERATORS
 Classes related to create, update, view WinchOperators model
 """
 
+def name_list(request, model, noun, add, edit, delete, used_for):
+    """A Setup page listing choices that are just a name
+    (configuration/namelist.html)."""
+    return render(request, 'wwdb/configuration/namelist.html', {
+        'items': model.objects.order_by('name'), 'noun': noun, 'used_for': used_for,
+        'add_name': add, 'edit_name': edit, 'delete_name': delete})
+
+
 def terminationtypelist(request):
-    return render(request, 'wwdb/configuration/terminationtypelist.html',
-                  {'terminationtypes': TerminationType.objects.order_by('name')})
+    return name_list(request, TerminationType, 'termination type', 'terminationtypeadd',
+                     'terminationtypeedit', 'terminationtypedelete',
+                     "the choices for a cutback or retermination's termination")
 
 def terminationtypeadd(request):
     return add_object(request, TerminationTypeForm, 'Add termination type', 'terminationtypelist')
@@ -1487,6 +1503,23 @@ def terminationtypeedit(request, pk):
 @require_http_methods(['POST', 'DELETE'])
 def terminationtypedelete(request, pk):
     return admin_table_delete(request, TerminationType, pk, 'termination type')
+
+
+def lubricationtypelist(request):
+    return name_list(request, LubricationType, 'lubrication type', 'lubricationtypeadd',
+                     'lubricationtypeedit', 'lubricationtypedelete',
+                     "the choices for a lubrication's lubricant")
+
+def lubricationtypeadd(request):
+    return add_object(request, LubricationTypeForm, 'Add lubrication type', 'lubricationtypelist')
+
+def lubricationtypeedit(request, pk):
+    return edit_object(request, LubricationType, pk, LubricationTypeForm, 'Edit lubrication type',
+                       'lubricationtypelist')
+
+@require_http_methods(['POST', 'DELETE'])
+def lubricationtypedelete(request, pk):
+    return admin_table_delete(request, LubricationType, pk, 'lubrication type')
 
 def operatorlist(request):
     return render(request, 'wwdb/configuration/operatorlist.html', {'winchoperator': WinchOperator.objects.all()})
@@ -1753,7 +1786,7 @@ Classes related to create, update, view Lubrication model
 """
 
 def lubricationlist(request):
-    lubrication = Lubrication.objects.order_by('-date')
+    lubrication = Lubrication.objects.select_related('lubricationtype').order_by('-date')
 
     context = {
         'lubrication': lubrication, 

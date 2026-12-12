@@ -1,0 +1,36 @@
+{% extends "wwdb/base.html" %}
+{% comment %}A Setup page of choices that are just a name (views.name_list): {{ used_for }}.{% endcomment %}
+{% block content %}
+<div class="table-actions">
+{% url add_name as add_url %}
+{% include "wwdb/includes/add_button.html" with label="Add "|add:noun %}
+</div>
+<table id="config-table" class="display" style="width:100%">
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th class="actions-col all" data-orderable="false">Actions</th>
+        </tr>
+    </thead>
+    <tbody>
+    {% for item in items %}
+    <tr>
+        <td>{{ item.name }}</td>
+        <td class="actions-col">
+            {% url edit_name item.pk as edit_url %}
+            {% url delete_name item.pk as delete_url %}
+            {% include "wwdb/includes/row_actions.html" with edit_title="Edit "|add:noun description=item.name delete_mode="htmx" %}
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+{% include "wwdb/includes/delete_modal.html" with mode="htmx" admin_message="You must be logged in as an admin to delete a "|add:noun|add:"." %}
+
+<script>
+$(document).ready(function () {
+    $('#config-table').DataTable({responsive: true, scrollX: true, order: [[0, 'asc']]});
+});
+</script>
+{% endblock content %}

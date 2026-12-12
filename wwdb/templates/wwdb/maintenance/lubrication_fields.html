@@ -18,9 +18,10 @@ laid out like the cutback form (cutback_fields.html).
 </div>
 
 <div class="form-group mb-3">
-    {{ form.lubetype.label_tag }}
-    {{ form.lubetype }}
-    {% if form.lubetype.errors %}<div class="text-danger small">{{ form.lubetype.errors }}</div>{% endif %}
+    {{ form.lubricationtype.label_tag }}
+    {{ form.lubricationtype }}
+    {% if form.lubricationtype.errors %}<div class="text-danger small">{{ form.lubricationtype.errors }}</div>{% endif %}
+    <small class="form-text text-muted">The choices are under <a href="{% url 'lubricationtypelist' %}">Setup › Lubrication types</a>.</small>
 </div>
 
 <div class="form-row">

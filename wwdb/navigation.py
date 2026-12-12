@@ -40,6 +40,7 @@ SECTIONS = [
         ('operatorlist', 'Operators'),
         ('deploymentlist', 'Deployment types'),
         ('terminationtypelist', 'Termination types'),
+        ('lubricationtypelist', 'Lubrication types'),
         ('wireropedatalist', 'Wire types'),
         ('locationlist', 'Locations'),
     ]),
