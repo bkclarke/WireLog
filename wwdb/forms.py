@@ -786,37 +786,32 @@ class WireEditForm(ModelForm):
 
 
 class WireAddForm(ModelForm):
+    """Add tension member (inventories/wireadd.html). The dry and wet end
+    tags are entered in the same units, and stored in whole meters."""
     UNIT_CHOICES = [
         ('m', 'Meters'),
         ('ft', 'Feet'),
     ]
+    FEET_TO_METERS = 0.3048
 
-    dryendtag_units = forms.ChoiceField(
+    # Not the model's whole-number field: a tag in feet converts to meters.
+    dryendtag = forms.FloatField(
+        label="Dry end tag",
+        min_value=0,
+        widget=forms.NumberInput(attrs={"class": "form-control", "placeholder": "Dry end tag", "step": "any"})
+    )
+
+    wetendtag = forms.FloatField(
+        label="Wet end tag",
+        min_value=0,
+        widget=forms.NumberInput(attrs={"class": "form-control", "placeholder": "Wet end tag", "step": "any"})
+    )
+
+    tag_units = forms.ChoiceField(
         choices=UNIT_CHOICES,
         label="Units",
         initial='m',
-        widget=forms.Select(attrs={"class": "form-control", "style": "max-width: 150px;"})
-    )
-
-    wetendtag = forms.DecimalField(
-        label="Initial Wet End Tag (m)",
-        required=True,
-        widget=forms.NumberInput(attrs={
-            "class": "form-control",
-            "placeholder": "Enter initial wet end tag",
-            "step": "any",
-            "style": "max-width: 100%;",
-        })
-    )
-
-    wetendtag_units = forms.ChoiceField(
-        choices=UNIT_CHOICES,
-        label="Units",
-        initial='m',
-        widget=forms.Select(attrs={
-            "class": "form-control",
-            "style": "max-width: 150px;",
-        })
+        widget=forms.Select(attrs={"class": "form-control"})
     )
 
     initial_testedbreakingload = forms.IntegerField(
@@ -885,9 +880,6 @@ class WireAddForm(ModelForm):
             "notes": forms.TextInput(
                 attrs={"class": "form-control", "style": "max-width: 100%;", "placeholder": "Notes"}
             ),
-            "dryendtag": forms.NumberInput(
-                attrs={"class": "form-control", "placeholder": "Enter dry end tag", "step": "any", "style": "max-width: 100%;"}
-            ),
             "status": forms.CheckboxInput(
                 attrs={"class": "form-check-input"}
             ),
@@ -896,28 +888,14 @@ class WireAddForm(ModelForm):
             ),
         }
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        # wireadd() works out the wire's length from the wet and dry end
-        # tags, so an empty dry end tag crashed the save with a server error.
-        self.fields['dryendtag'].required = True
-
     def clean(self):
         cleaned_data = super().clean()
 
-        # Convert dry end tag to meters if entered in feet
-        dryendtag = cleaned_data.get('dryendtag')
-        dry_unit = cleaned_data.get('dryendtag_units')
-
-        if dryendtag is not None and dry_unit == 'ft':
-            cleaned_data['dryendtag'] = round(dryendtag * 0.3048)
-
-        # Convert wet end tag to meters if entered in feet
-        wetendtag = cleaned_data.get('wetendtag')
-        wet_unit = cleaned_data.get('wetendtag_units')
-
-        if wetendtag is not None and wet_unit == 'ft':
-            cleaned_data['wetendtag'] = round(wetendtag * 0.3048)
+        # Both tags are in the chosen units; store whole meters.
+        to_meters = self.FEET_TO_METERS if cleaned_data.get('tag_units') == 'ft' else 1
+        for name in ('dryendtag', 'wetendtag'):
+            if cleaned_data.get(name) is not None:
+                cleaned_data[name] = round(cleaned_data[name] * to_meters)
 
         return cleaned_data
 

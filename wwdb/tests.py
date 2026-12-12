@@ -1331,3 +1331,30 @@ class ManufacturerSerialNumberTests(TestCase):
             self.assertIn('manufacturerid', response.context['form'].fields)
             self.assertContains(response, 'Manufacturer serial number')
         self.assertContains(self.client.get(reverse('wireedit', args=[self.wire.pk])), 'value="R-12345"')
+
+
+class AddTensionMemberFormTests(TestCase):
+    """Add tension member: paired rows, one units choice for both tags."""
+
+    def setUp(self):
+        from .models import Location
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.ship = Location.objects.create(location='Ship')
+
+    def test_rows_and_one_units_choice(self):
+        form = self.client.get(reverse('wireadd')).context['form']
+        self.assertIn('tag_units', form.fields)
+        self.assertNotIn('dryendtag_units', form.fields)
+        self.assertNotIn('wetendtag_units', form.fields)
+
+    def test_both_tags_convert_from_feet(self):
+        from .models import CutbackRetermination, FactorOfSafety, Wire
+        fos = FactorOfSafety.objects.filter(factorofsafety__gte=1.5).first()
+        response = self.client.post(reverse('wireadd'), {
+            'nsfid': 'NEW-1', 'manufacturerid': 'R-1', 'location': self.ship.pk,
+            'factorofsafety': fos.factorofsafety, 'status': 'on',
+            'dryendtag': '32.8', 'wetendtag': '32808.4', 'tag_units': 'ft'})
+        self.assertEqual(response.status_code, 302, response.context and response.context['form'].errors)
+        wire = Wire.objects.get(nsfid='NEW-1')
+        self.assertEqual(wire.dryendtag, 10)  # 32.8 ft
+        self.assertEqual(CutbackRetermination.objects.get(wire=wire).wetendtag, 10000)  # 32808.4 ft
