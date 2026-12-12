@@ -1637,3 +1637,47 @@ class ReadOnlyFieldTests(TestCase):
         offenders = [str(p.relative_to(templates)) for p in templates.rglob('*.html')
                      if 'form-control-plaintext' in p.read_text(encoding='utf-8')]
         self.assertEqual(offenders, [])
+
+
+class WireMoveMustChangeSomethingTests(TestCase):
+    """A new move is refused unless it changes the winch or the location."""
+
+    def setUp(self):
+        from .models import Location, Wire, WireLocation
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.winch = Winch.objects.create(name='CTD Winch')
+        self.ship = Location.objects.create(location='Ship')
+        self.shore = Location.objects.create(location='Shore')
+        self.wire = Wire.objects.create(nsfid='0043')
+        WireLocation.objects.create(date=date(2026, 12, 1), wireid=self.wire, winch=self.winch, location=self.ship)
+
+    def move(self, when='2026-12-05', winch=None, location=None):
+        return self.client.post(reverse('wirelocationadd'), {
+            'date': when, 'wireid': self.wire.pk, 'winch': winch.pk if winch else '',
+            'location': (location or self.ship).pk, 'notes': ''})
+
+    def test_same_winch_and_location_is_refused(self):
+        from .models import WireLocation
+        response = self.move(winch=self.winch, location=self.ship)
+        self.assertContains(response, '0043 is already at CTD Winch, Ship on that date. Change the winch or the location.')
+        self.assertEqual(WireLocation.objects.count(), 1)
+
+    def test_a_new_winch_or_location_is_accepted(self):
+        from .models import WireLocation
+        self.assertEqual(self.move(winch=None, location=self.ship).status_code, 302)           # Off the winch.
+        self.assertEqual(self.move(when='2026-12-06', location=self.shore).status_code, 302)  # Ashore.
+        self.assertEqual(WireLocation.objects.count(), 3)
+
+    def test_compared_with_where_it_was_on_that_date(self):
+        # Moved ashore on the 10th; a move dated the 5th compares with the 1st.
+        from .models import WireLocation
+        WireLocation.objects.create(date=date(2026, 12, 10), wireid=self.wire, location=self.shore)
+        self.assertContains(self.move(winch=self.winch, location=self.ship), 'already at CTD Winch, Ship')
+        self.assertEqual(self.move(when='2026-12-11', location=self.ship).status_code, 302)
+
+    def test_first_move_is_always_accepted(self):
+        from .models import Wire
+        other = Wire.objects.create(nsfid='0044')
+        response = self.client.post(reverse('wirelocationadd'), {
+            'date': '2026-12-05', 'wireid': other.pk, 'winch': '', 'location': self.ship.pk, 'notes': ''})
+        self.assertEqual(response.status_code, 302)

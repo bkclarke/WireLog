@@ -5,7 +5,7 @@ from django.db import models
 from django.db.models.query_utils import select_related_descend
 from django.urls import reverse
 from django.contrib.auth.models import User
-from django.db.models import Avg, Count, Min, Sum, Max
+from django.db.models import Avg, Count, Min, Sum, Max, Q
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.core.exceptions import ValidationError
 from datetime import datetime, date
@@ -1065,6 +1065,17 @@ class WireLocation(models.Model):
         drum when there is none, and the location."""
         holder = str(self.winch) if self.winch_id else 'Storage drum'
         return f'{holder}, {self.location}' if self.location_id else holder
+
+    @staticmethod
+    def previous_for(wire, when):
+        """The tension member's move in effect on date `when`: its latest
+        move on or before it (moves dated the same day count in the order
+        entered, so a new one comes after them). Moves with no date count
+        as the earliest."""
+        moves = WireLocation.objects.filter(wireid=wire).select_related('winch', 'location')
+        if when is not None:
+            moves = moves.filter(Q(date__lte=when) | Q(date__isnull=True))
+        return moves.order_by('date', 'id').last()
 
     @staticmethod
     def with_previous(moves):

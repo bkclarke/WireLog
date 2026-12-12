@@ -675,6 +675,21 @@ class WireLocationForm(TensionMemberRecordForm):
         self.fields['location'].required = True
         self.fields['location'].help_text = 'Where it is after this move. Starts at its current location.'
 
+    def clean(self):
+        cleaned = super().clean()
+        wire, when = cleaned.get('wireid'), cleaned.get('date')
+        if wire and when and 'location' in cleaned and not self.instance.pk:
+            # A new move must change something: the winch (or storage drum)
+            # or the location, compared with where it was on that date.
+            before = WireLocation.previous_for(wire, when)
+            winch, location = cleaned.get('winch'), cleaned.get('location')
+            if (before and before.winch_id == (winch.pk if winch else None)
+                    and before.location_id == (location.pk if location else None)):
+                raise ValidationError(
+                    f'{wire} is already at {before.place} on that date. '
+                    'Change the winch or the location.')
+        return cleaned
+
 
 class LocationForm(ModelForm):
     """Setup › Locations (the generic add/edit page)."""
