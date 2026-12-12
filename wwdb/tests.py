@@ -669,3 +669,16 @@ class WireDetailTests(TestCase):
 
     def test_old_wire_report_goes_to_the_wire_page(self):
         self.assertRedirects(self.client.get(reverse('wirereport', args=[self.wire.pk])), self.url)
+
+
+class WinchModelSerialTests(TestCase):
+    def test_edit_and_show_model_and_serial_number(self):
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        winch = Winch.objects.create(name='Winch 1')
+        self.client.post(reverse('winchtableedit', args=[winch.pk]), {
+            'name': 'Winch 1', 'status': 'on', 'model': 'DT-1200', 'serial_number': 'SN-0042'})
+        winch.refresh_from_db()
+        self.assertEqual((winch.model, winch.serial_number), ('DT-1200', 'SN-0042'))
+        response = self.client.get(reverse('winchdetail', args=[winch.pk]))
+        self.assertContains(response, 'DT-1200')
+        self.assertContains(response, 'SN-0042')

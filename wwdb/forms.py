@@ -717,7 +717,7 @@ class WinchTableForm(forms.ModelForm):
 
     class Meta:
         model = Winch
-        fields = ['name', 'status', 'manufacturer', 'controller_id']
+        fields = ['name', 'status', 'manufacturer', 'model', 'serial_number', 'controller_id']
 
         widgets = {
             "name": forms.TextInput(
@@ -731,6 +731,18 @@ class WinchTableForm(forms.ModelForm):
                     "class": "form-control",
                     "style": "max-width: 450px; align: center;",
                     "placeholder": "manufacturer",
+                }),
+            "model": forms.TextInput(
+                attrs={
+                    "class": "form-control",
+                    "style": "max-width: 450px; align: center;",
+                    "placeholder": "model",
+                }),
+            "serial_number": forms.TextInput(
+                attrs={
+                    "class": "form-control",
+                    "style": "max-width: 450px; align: center;",
+                    "placeholder": "serial number",
                 }),
             "controller_id": forms.NumberInput(
                 attrs={

@@ -715,6 +715,8 @@ class Winch(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)  
     name = models.TextField(db_column='Name', null=True, verbose_name='Name', validators=[validate_commas])
     manufacturer = models.TextField(db_column='Manufacturer', blank=True, null=True, verbose_name='Manufacturer', validators=[validate_commas])  
+    model = models.TextField(blank=True, null=True, verbose_name='Model', validators=[validate_commas])
+    serial_number = models.TextField(blank=True, null=True, verbose_name='Serial number', validators=[validate_commas])
     status = models.BooleanField(db_column='Status', blank=True, null=True, default=True, verbose_name='Active',
                                  help_text='Only active winches can be chosen for new casts and wire assignments.')
     controller_id = models.PositiveIntegerField(
