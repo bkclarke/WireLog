@@ -23,6 +23,25 @@ been used, and its history (views.wiredetail).
     {% if wire.wirerope %}<span class="text-muted">{{ wire.wirerope }}</span>{% endif %}
 </div>
 
+{% with due=lubrication_due %}
+{% if due.overdue or due.soon %}
+{# UNOLS Wire Pool policy: lubricate at least every 12 months (models.LubricationDue). #}
+<div class="alert {% if due.overdue %}alert-danger{% else %}alert-warning{% endif %} d-flex flex-wrap align-items-center" role="alert" style="gap: 12px">
+    <i class="bi bi-droplet-half" aria-hidden="true"></i>
+    <div>
+        <strong>{% if due.overdue %}Lubrication overdue{% else %}Lubrication due soon{% endif %}:</strong>
+        due {{ due.due|date:"Y-m-d" }}{% if due.overdue %}, {{ due.days_overdue }} day{{ due.days_overdue|pluralize }} ago{% elif due.days_left == 0 %}, today{% else %}, in {{ due.days_left }} day{{ due.days_left|pluralize }}{% endif %},
+        {{ lubrication_interval }} months after it was {{ due.since }}{% if due.last %} ({{ due.last.date|date:"Y-m-d" }}){% endif %}.
+        <span class="d-block small">The UNOLS Wire Pool asks for lubrication at least every {{ lubrication_interval }} months.</span>
+    </div>
+    <button type="button" class="btn btn-sm {% if due.overdue %}btn-danger{% else %}btn-warning{% endif %} ml-auto"
+            data-form-url="{{ lubrication_url }}" data-title="Record lubrication on {{ wire.nsfid|default:'tension member' }}">
+        <i class="bi bi-droplet" aria-hidden="true"></i> Record lubrication
+    </button>
+</div>
+{% endif %}
+{% endwith %}
+
 <div class="row">
     <div class="col-lg-4 col-md-6 mb-4">
         <div class="card h-100">
@@ -281,6 +300,9 @@ been used, and its history (views.wiredetail).
         <div class="card h-100">
             <div class="card-header d-flex align-items-center">
                 <h2 class="h5 mb-0">Lubrications</h2>
+                {% if lubrication_due.due %}
+                <span class="small ml-2 {% if lubrication_due.overdue %}text-danger{% elif lubrication_due.soon %}text-warning{% else %}text-muted{% endif %}">Next due {{ lubrication_due.due|date:"Y-m-d" }}</span>
+                {% endif %}
                 <button type="button" class="btn btn-outline-primary btn-sm ml-auto"
                         data-form-url="{{ lubrication_url }}" data-title="Record lubrication on {{ wire.nsfid|default:'tension member' }}">
                     <i class="bi bi-droplet" aria-hidden="true"></i> Record lubrication

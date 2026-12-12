@@ -722,6 +722,47 @@ class Lubrication(models.Model):
 # would allow a safe working tension too close to the breaking load.
 MIN_FACTOR_OF_SAFETY = 1.5
 
+# The UNOLS Wire Pool maintenance policy (2015): a tension member shall be
+# lubricated at least once every 12 months. Warn this many days ahead.
+LUBRICATION_INTERVAL_MONTHS = 12
+LUBRICATION_DUE_SOON_DAYS = 30
+
+
+def add_months(day, months):
+    """`day` plus whole months, on the last day of the month if it is
+    shorter (2024-02-29 + 12 months is 2025-02-28)."""
+    import calendar
+    month = day.month - 1 + months
+    year, month = day.year + month // 12, month % 12 + 1
+    return day.replace(year=year, month=month, day=min(day.day, calendar.monthrange(year, month)[1]))
+
+
+class LubricationDue:
+    """When an active tension member is next due for lubrication: 12
+    months after its latest lubrication, or after it was acquired if it
+    has never been lubricated."""
+
+    def __init__(self, wire, today=None):
+        today = today or date.today()
+        self.last = (Lubrication.objects.filter(wire=wire, date__isnull=False)
+                     .order_by('date', 'id').last())
+        start = self.last.date if self.last else wire.dateacquired
+        self.since = 'last lubricated' if self.last else 'acquired'
+        self.due = add_months(start, LUBRICATION_INTERVAL_MONTHS) if start else None
+        self.days_left = (self.due - today).days if self.due else None
+
+    @property
+    def overdue(self):
+        return self.days_left is not None and self.days_left < 0
+
+    @property
+    def soon(self):
+        return self.days_left is not None and 0 <= self.days_left <= LUBRICATION_DUE_SOON_DAYS
+
+    @property
+    def days_overdue(self):
+        return -self.days_left if self.overdue else 0
+
 
 class FactorOfSafety(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)  

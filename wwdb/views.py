@@ -1264,6 +1264,8 @@ def wiredetail(request, pk):
                         .order_by('-date', '-id'),
         'break_tests': wire.wire_break_test.order_by('-date', '-id'),
         'lubrications': Lubrication.objects.filter(wire=wire).select_related('lubricationtype').order_by('-date', '-id'),
+        'lubrication_due': LubricationDue(wire) if wire.status else None,
+        'lubrication_interval': LUBRICATION_INTERVAL_MONTHS,
         'move_url': reverse('wirelocationadd') + f'?wire={wire.pk}',
         'min_factor_of_safety': MIN_FACTOR_OF_SAFETY,
         'cutback_url': reverse('cutbackreterminationadd') + f'?wire={wire.pk}',

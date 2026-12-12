@@ -1869,3 +1869,57 @@ class LubricationTypeTests(TestCase):
         response = self.client.post(reverse('lubricationtypedelete', args=[kind.pk]))
         self.assertEqual(response.status_code, 409)
         self.assertTrue(LubricationType.objects.exists())
+
+
+class LubricationDueTests(TestCase):
+    """The tension member page warns when lubrication is due: at least
+    every 12 months (UNOLS Wire Pool policy)."""
+
+    def setUp(self):
+        from datetime import timedelta
+        self.days = timedelta
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.wire = Wire.objects.create(nsfid='0043', dateacquired=date(2020, 1, 1))
+        self.page = reverse('wiredetail', args=[self.wire.pk])
+
+    def lube(self, when):
+        Lubrication.objects.create(wire=self.wire, date=when)
+
+    def test_overdue(self):
+        self.lube(date.today() - self.days(400))
+        response = self.client.get(self.page)
+        self.assertContains(response, 'Lubrication overdue')
+        self.assertContains(response, 'alert-danger')
+        self.assertContains(response, 'months after it was last lubricated')
+
+    def test_never_lubricated_counts_from_acquired(self):
+        response = self.client.get(self.page)
+        self.assertContains(response, 'Lubrication overdue')
+        self.assertContains(response, 'due 2021-01-01')
+        self.assertContains(response, 'after it was acquired')
+
+    def test_due_soon(self):
+        from .models import add_months
+        self.lube(add_months(date.today(), -12) + self.days(10))
+        response = self.client.get(self.page)
+        self.assertContains(response, 'Lubrication due soon')
+        self.assertContains(response, 'in 10 days')
+
+    def test_recent_lubrication_shows_only_the_next_date(self):
+        from .models import add_months
+        self.lube(date.today() - self.days(30))
+        response = self.client.get(self.page)
+        self.assertNotContains(response, 'role="alert"')
+        self.assertContains(response, 'Next due ' + add_months(date.today() - self.days(30), 12).isoformat())
+
+    def test_retired_wires_and_unknown_dates_get_no_warning(self):
+        Wire.objects.filter(pk=self.wire.pk).update(status=False)
+        self.assertNotContains(self.client.get(self.page), 'Lubrication overdue')
+        bare = Wire.objects.create(nsfid='0099')
+        self.assertNotContains(self.client.get(reverse('wiredetail', args=[bare.pk])), 'Lubrication overdue')
+
+    def test_add_months(self):
+        from .models import add_months
+        self.assertEqual(add_months(date(2024, 2, 29), 12), date(2025, 2, 28))
+        self.assertEqual(add_months(date(2026, 12, 12), 12), date(2027, 12, 12))
+        self.assertEqual(add_months(date(2026, 1, 31), 1), date(2026, 2, 28))
