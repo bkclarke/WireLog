@@ -14,6 +14,7 @@ from unittest.mock import patch
 from django.apps import apps
 from django.contrib.auth.models import User
 from django.db import transaction
+from django import forms
 from django.test import TestCase
 from django.test.html import HTMLParseError, parse_html
 from django.urls import URLPattern, URLResolver, get_resolver, reverse
@@ -1347,6 +1348,7 @@ class AddTensionMemberFormTests(TestCase):
         self.assertNotIn('dryendtag_units', form.fields)
         self.assertNotIn('wetendtag_units', form.fields)
         self.assertEqual(form.initial['dateacquired'], date.today())
+        self.assertIsInstance(form.fields['notes'].widget, forms.Textarea)
 
     def test_both_tags_convert_from_feet(self):
         from .models import CutbackRetermination, FactorOfSafety, Wire

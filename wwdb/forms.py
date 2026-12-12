@@ -771,8 +771,8 @@ class WireEditForm(ModelForm):
             "wirerope": forms.Select(
                 attrs={"class": "form-control", "style": "max-width: 100%;"}
             ),
-            "notes": forms.TextInput(
-                attrs={"class": "form-control", "style": "max-width: 100%;", "placeholder": "Notes"}
+            "notes": forms.Textarea(
+                attrs={"class": "form-control", "rows": 3, "placeholder": "Notes"}
             ),
             "dryendtag": forms.NumberInput(
                 attrs={"class": "form-control", "placeholder": "Enter dry end tag", "step": "any", "style": "max-width: 100%;"}
@@ -884,8 +884,8 @@ class WireAddForm(ModelForm):
             "wirerope": forms.Select(
                 attrs={"class": "form-control", "style": "max-width: 100%;"}
             ),
-            "notes": forms.TextInput(
-                attrs={"class": "form-control", "style": "max-width: 100%;", "placeholder": "Notes"}
+            "notes": forms.Textarea(
+                attrs={"class": "form-control", "rows": 3, "placeholder": "Notes"}
             ),
             "status": forms.CheckboxInput(
                 attrs={"class": "form-check-input"}
