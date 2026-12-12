@@ -100,27 +100,11 @@
 }
 
 .logo {
-    height: 70px;
+    height: 34px;
     width: auto;
-    margin-right: 20px;
-    padding-left: 5px;
-    padding-right: 5px;
-    padding-top: 10px;
-    padding-bottom: 10px;
     opacity: 0.9;
 }
 
-
-
-.navbar-bottom {
-    display: flex;
-    justify-content: left;
-    background-color: rgba(0, 0, 0, 0);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    height: 60px;
-    padding: 0 20px;
-}
 
 .home-btn-login {
     width: auto;
@@ -308,16 +292,16 @@ table.dataTable tbody td.dataTables_empty {
     z-index: 1020;
     display: flex;
     align-items: center;
-    padding: 0.5rem 1rem;
+    padding: 0.2rem 1rem;
     background-color: #e9ecef;
     color: #5a6169;
-    font-size: 0.875rem;
+    font-size: 0.8rem;
 }
 
 .site-footer a {
     color: inherit;
     margin-left: 0.35rem;
-    font-size: 1.1rem;
+    font-size: 1rem;
     position: relative;
     top: 1px;
 }
@@ -326,4 +310,20 @@ table.dataTable tbody td.dataTables_empty {
 .site-footer a:focus {
     color: #212529;
     text-decoration: none;
+}
+
+/* Compact header: a slim bar around a 34px logo. */
+.navbar.site-header {
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+}
+
+.site-header .navbar-brand {
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+.site-header .navbar-nav .nav-link {
+    padding-top: 0.375rem;
+    padding-bottom: 0.375rem;
 }

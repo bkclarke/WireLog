@@ -48,7 +48,7 @@
 
 
 <body class="d-flex flex-column min-vh-100">
-    <nav class="navbar {% if template_name == 'home.html' %}fixed-top{% else %}sticky-top{% endif %} navbar-expand-lg navbar-light bg-light">
+    <nav class="navbar {% if template_name == 'home.html' %}fixed-top{% else %}sticky-top{% endif %} navbar-expand-lg navbar-light bg-light site-header">
 
         <!-- Logo -->
         <a class="navbar-brand" href="{% url 'home' %}">
@@ -61,11 +61,11 @@
             {% if user.is_authenticated and template_name != 'caststart.html' and template_name != 'castend.html' %}
                 {# A cast is in progress only if the latest cast exists and has not ended. #}
                 {% if last and not last.enddate %}
-                    <a href="{% url 'cast_end' %}" class="btn btn-danger btn-lg mr-2">
+                    <a href="{% url 'cast_end' %}" class="btn btn-danger btn-sm mr-2">
                         Cast in progress – End Cast
                     </a>
                 {% else %}
-                    <a href="{% url 'caststart' %}" class="btn btn-danger btn-md mr-2">
+                    <a href="{% url 'caststart' %}" class="btn btn-danger btn-sm mr-2">
                         Start Cast
                     </a>
                 {% endif %}
@@ -115,7 +115,7 @@
     </div>
     {% endif %}
 
-    <div class="container mt-5 mb-5">
+    <div class="container mt-3 mb-4">
 
         {% if current_section %}{% include "wwdb/includes/section_tabs.html" %}{% endif %}
 
