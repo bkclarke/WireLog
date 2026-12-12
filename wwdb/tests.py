@@ -1346,6 +1346,7 @@ class AddTensionMemberFormTests(TestCase):
         self.assertIn('tag_units', form.fields)
         self.assertNotIn('dryendtag_units', form.fields)
         self.assertNotIn('wetendtag_units', form.fields)
+        self.assertEqual(form.initial['dateacquired'], date.today())
 
     def test_both_tags_convert_from_feet(self):
         from .models import CutbackRetermination, FactorOfSafety, Wire

@@ -892,6 +892,11 @@ class WireAddForm(ModelForm):
             ),
         }
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # A new tension member is acquired today unless told otherwise.
+        self.initial.setdefault('dateacquired', datetime.today().date())
+
     def clean(self):
         cleaned_data = super().clean()
 
