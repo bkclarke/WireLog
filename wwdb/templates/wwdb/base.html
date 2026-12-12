@@ -47,7 +47,7 @@
 </head>
 
 
-<body>
+<body class="d-flex flex-column min-vh-100">
     <nav class="navbar {% if template_name == 'home.html' %}fixed-top{% else %}sticky-top{% endif %} navbar-expand-lg navbar-light bg-light">
 
         <!-- Logo -->
@@ -144,10 +144,13 @@
         </div>
     </div>
 
-    <footer class="border-top py-3 text-center small text-muted">
-        WireLog was created by Bonny Clarke
-        <span aria-hidden="true">·</span>
-        <a href="https://github.com/bkclarke/WireLog" class="text-muted" target="_blank" rel="noopener">Source code on GitHub</a>
+    {# Styled after the OpenRVDAS web interface's footer (static/css/wwdb.css). #}
+    <footer class="site-footer mt-auto">
+        <span>
+            WireLog was created by Bonny Clarke
+            <a href="https://github.com/bkclarke/WireLog" target="_blank" rel="noopener"
+               title="WireLog on GitHub" aria-label="WireLog source code on GitHub"><i class="bi bi-github" aria-hidden="true"></i></a>
+        </span>
     </footer>
 
 </body>

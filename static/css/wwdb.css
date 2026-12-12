@@ -297,3 +297,33 @@ td.actions-col {
 table.dataTable tbody td.dataTables_empty {
     text-align: left;
 }
+
+/* Footer, styled after the OpenRVDAS web interface: a compact grey bar
+   along the bottom of the window, muted text on the left followed by icon
+   links. It stays in view while the page scrolls, and never covers the end
+   of the page (base.html makes <body> a column as tall as the window). */
+.site-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 1020;
+    display: flex;
+    align-items: center;
+    padding: 0.5rem 1rem;
+    background-color: #e9ecef;
+    color: #5a6169;
+    font-size: 0.875rem;
+}
+
+.site-footer a {
+    color: inherit;
+    margin-left: 0.35rem;
+    font-size: 1.1rem;
+    position: relative;
+    top: 1px;
+}
+
+.site-footer a:hover,
+.site-footer a:focus {
+    color: #212529;
+    text-decoration: none;
+}
