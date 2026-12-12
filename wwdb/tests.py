@@ -2126,3 +2126,22 @@ class HistoryDatesOpenTheEditDialogTests(TestCase):
         for name in ('breaktestdetail', 'lubricationdetail', 'cutbackreterminationdetail'):
             with self.assertRaises(NoReverseMatch):
                 reverse(name, args=[1])
+
+
+class TensionMemberPageLayoutTests(TestCase):
+    """The history tables each have a row; Move is on the Moves table."""
+
+    def test_layout(self):
+        import re
+        from .models import CutbackRetermination
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        wire = Wire.objects.create(nsfid='0043')
+        CutbackRetermination.objects.create(wire=wire, date=date(2026, 12, 1), wetendtag=8000)
+        html = self.client.get(reverse('wiredetail', args=[wire.pk])).content.decode()
+        moves = html[html.index('>Moves</h2>'):html.index('Cutbacks and reterminations</h2>')]
+        self.assertIn('data-title="Move 0043"', moves)
+        self.assertNotIn('data-title="Move 0043"', html[:html.index('>Moves</h2>')])
+        cutbacks = html[html.index('Cutbacks and reterminations</h2>'):html.index('>Break tests</h2>')]
+        self.assertEqual(re.findall(r'<th scope="col">([^<]+)</th>', cutbacks),
+                         ['Date', 'Cut end', 'Length after', 'Termination', 'Notes'])
+        self.assertNotIn('col-lg-6', html[html.index('>Recent casts</h2>'):])

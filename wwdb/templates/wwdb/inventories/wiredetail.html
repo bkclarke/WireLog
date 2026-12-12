@@ -68,13 +68,7 @@ been used, and its history (views.wiredetail).
 
     <div class="col-lg-4 col-md-6 mb-4">
         <div class="card h-100">
-            <div class="card-header d-flex align-items-center">
-                <h2 class="h5 mb-0">Where it is</h2>
-                <button type="button" class="btn btn-outline-primary btn-sm ml-auto"
-                        data-form-url="{{ move_url }}" data-title="Move {{ wire.nsfid|default:'tension member' }}">
-                    <i class="bi bi-arrow-left-right" aria-hidden="true"></i> Move
-                </button>
-            </div>
+            <h2 class="card-header h5">Where it is</h2>
             <dl class="card-body row mb-0">
                 <dt class="col-6 font-weight-normal text-muted">Winch</dt>
                 <dd class="col-6">{% if location.winch %}<a href="{% url 'winchdetail' location.winch.pk %}">{{ location.winch }}</a>{% elif location %}None (on a storage drum){% else %}—{% endif %}</dd>
@@ -203,7 +197,13 @@ been used, and its history (views.wiredetail).
 </div>
 
 <div class="card mb-4">
-    <h2 class="card-header h5">Moves</h2>
+    <div class="card-header d-flex align-items-center">
+        <h2 class="h5 mb-0">Moves</h2>
+        <button type="button" class="btn btn-outline-primary btn-sm ml-auto"
+                data-form-url="{{ move_url }}" data-title="Move {{ wire.nsfid|default:'tension member' }}">
+            <i class="bi bi-arrow-left-right" aria-hidden="true"></i> Move
+        </button>
+    </div>
     {% if moves %}
     <div class="table-responsive">
         <table class="table table-sm mb-0">
@@ -241,20 +241,16 @@ been used, and its history (views.wiredetail).
     <div class="table-responsive">
         <table class="table table-sm mb-0">
             <thead><tr>
-                <th scope="col">Date</th><th scope="col">Cut end</th><th scope="col">Wet end tag</th>
-                <th scope="col">Dry end tag</th><th scope="col">Length after</th>
-                <th scope="col">Termination</th><th scope="col">Resets count</th><th scope="col">Notes</th>
+                <th scope="col">Date</th><th scope="col">Cut end</th><th scope="col">Length after</th>
+                <th scope="col">Termination</th><th scope="col">Notes</th>
             </tr></thead>
             <tbody>
             {% for c in cutbacks %}
             <tr>
                 <td>{% url 'cutbackreterminationedit' c.pk as edit_url %}<a href="{{ edit_url }}" data-form-url="{{ edit_url }}" data-title="Edit cutback" title="Edit this cutback">{{ c.date|date:"Y-m-d"|default:"No date" }}</a></td>
                 <td>{{ c.get_end_display }}</td>
-                <td>{% if c.wetendtag is not None %}{{ c.wetendtag }} m{% endif %}</td>
-                <td>{% if c.dryendtag is not None %}{{ c.dryendtag }} m{% endif %}</td>
                 <td>{% if c.lengthaftercutback is not None %}{{ c.lengthaftercutback }} m{% endif %}</td>
                 <td>{{ c.terminationtype|default:"" }}</td>
-                <td>{{ c.resets_cast_count|yesno:"Yes,No" }}</td>
                 <td>{{ c.notes|default:""|linebreaksbr }}</td>
             </tr>
             {% endfor %}
@@ -266,72 +262,66 @@ been used, and its history (views.wiredetail).
     {% endif %}
 </div>
 
-<div class="row">
-    <div class="col-lg-6 mb-4">
-        <div class="card h-100">
-            <div class="card-header d-flex align-items-center">
-                <h2 class="h5 mb-0">Break tests</h2>
-                <button type="button" class="btn btn-outline-primary btn-sm ml-auto"
-                        data-form-url="{{ breaktest_url }}" data-title="Record break test on {{ wire.nsfid|default:'tension member' }}">
-                    <i class="bi bi-clipboard-check" aria-hidden="true"></i> Record break test
-                </button>
-            </div>
-            {% if break_tests %}
-            <div class="table-responsive">
-                <table class="table table-sm mb-0">
-                    <thead><tr><th scope="col">Date</th><th scope="col">Tested breaking load (lbf)</th><th scope="col">Report</th><th scope="col">Notes</th></tr></thead>
-                    <tbody>
-                    {% for b in break_tests %}
-                    <tr>
-                        <td>{% url 'breaktestedit' b.pk as edit_url %}<a href="{{ edit_url }}" data-form-url="{{ edit_url }}" data-title="Edit break test" title="Edit this break test">{{ b.date|date:"Y-m-d"|default:"No date" }}</a></td>
-                        <td>{{ b.testedbreakingload|default_if_none:"" }}</td>
-                        <td>{% if b.pdf_file %}<a href="{{ b.pdf_file.url }}" target="_blank" rel="noopener">PDF</a>{% endif %}</td>
-                        <td>{{ b.notes|default:""|linebreaksbr }}</td>
-                    </tr>
-                    {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            {% else %}
-            <p class="card-body text-muted mb-0">No break tests recorded.</p>
-            {% endif %}
-        </div>
+<div class="card mb-4">
+    <div class="card-header d-flex align-items-center">
+        <h2 class="h5 mb-0">Break tests</h2>
+        <button type="button" class="btn btn-outline-primary btn-sm ml-auto"
+                data-form-url="{{ breaktest_url }}" data-title="Record break test on {{ wire.nsfid|default:'tension member' }}">
+            <i class="bi bi-clipboard-check" aria-hidden="true"></i> Record break test
+        </button>
     </div>
+    {% if break_tests %}
+    <div class="table-responsive">
+        <table class="table table-sm mb-0">
+            <thead><tr><th scope="col">Date</th><th scope="col">Tested breaking load (lbf)</th><th scope="col">Report</th><th scope="col">Notes</th></tr></thead>
+            <tbody>
+            {% for b in break_tests %}
+            <tr>
+                <td>{% url 'breaktestedit' b.pk as edit_url %}<a href="{{ edit_url }}" data-form-url="{{ edit_url }}" data-title="Edit break test" title="Edit this break test">{{ b.date|date:"Y-m-d"|default:"No date" }}</a></td>
+                <td>{{ b.testedbreakingload|default_if_none:"" }}</td>
+                <td>{% if b.pdf_file %}<a href="{{ b.pdf_file.url }}" target="_blank" rel="noopener">PDF</a>{% endif %}</td>
+                <td>{{ b.notes|default:""|linebreaksbr }}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="card-body text-muted mb-0">No break tests recorded.</p>
+    {% endif %}
+</div>
 
-    <div class="col-lg-6 mb-4">
-        <div class="card h-100">
-            <div class="card-header d-flex align-items-center">
-                <h2 class="h5 mb-0">Lubrications</h2>
-                {% if lubrication_due.due %}
-                <span class="small ml-2 {% if lubrication_due.overdue %}text-danger{% elif lubrication_due.soon %}text-warning{% else %}text-muted{% endif %}">Next due {{ lubrication_due.due|date:"Y-m-d" }}</span>
-                {% endif %}
-                <button type="button" class="btn btn-outline-primary btn-sm ml-auto"
-                        data-form-url="{{ lubrication_url }}" data-title="Record lubrication on {{ wire.nsfid|default:'tension member' }}">
-                    <i class="bi bi-droplet" aria-hidden="true"></i> Record lubrication
-                </button>
-            </div>
-            {% if lubrications %}
-            <div class="table-responsive">
-                <table class="table table-sm mb-0">
-                    <thead><tr><th scope="col">Date</th><th scope="col">Lubrication type</th><th scope="col">Length lubed</th><th scope="col">Meter marks</th><th scope="col">Notes</th></tr></thead>
-                    <tbody>
-                    {% for l in lubrications %}
-                    <tr>
-                        <td>{% url 'lubricationedit' l.pk as edit_url %}<a href="{{ edit_url }}" data-form-url="{{ edit_url }}" data-title="Edit lubrication" title="Edit this lubrication">{{ l.date|date:"Y-m-d"|default:"No date" }}</a></td>
-                        <td>{{ l.lubricationtype|default:"" }}</td>
-                        <td>{{ l.lubelength|default_if_none:"" }}</td>
-                        <td>{% if l.lubestartmetermark is not None or l.lubeendmetermark is not None %}{{ l.lubestartmetermark|default_if_none:"?" }}–{{ l.lubeendmetermark|default_if_none:"?" }}{% endif %}</td>
-                        <td>{{ l.notes|default:""|linebreaksbr }}</td>
-                    </tr>
-                    {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            {% else %}
-            <p class="card-body text-muted mb-0">No lubrications recorded.</p>
-            {% endif %}
-        </div>
+<div class="card mb-4">
+    <div class="card-header d-flex align-items-center">
+        <h2 class="h5 mb-0">Lubrications</h2>
+        {% if lubrication_due.due %}
+        <span class="small ml-2 {% if lubrication_due.overdue %}text-danger{% elif lubrication_due.soon %}text-warning{% else %}text-muted{% endif %}">Next due {{ lubrication_due.due|date:"Y-m-d" }}</span>
+        {% endif %}
+        <button type="button" class="btn btn-outline-primary btn-sm ml-auto"
+                data-form-url="{{ lubrication_url }}" data-title="Record lubrication on {{ wire.nsfid|default:'tension member' }}">
+            <i class="bi bi-droplet" aria-hidden="true"></i> Record lubrication
+        </button>
     </div>
+    {% if lubrications %}
+    <div class="table-responsive">
+        <table class="table table-sm mb-0">
+            <thead><tr><th scope="col">Date</th><th scope="col">Lubrication type</th><th scope="col">Length lubed</th><th scope="col">Meter marks</th><th scope="col">Notes</th></tr></thead>
+            <tbody>
+            {% for l in lubrications %}
+            <tr>
+                <td>{% url 'lubricationedit' l.pk as edit_url %}<a href="{{ edit_url }}" data-form-url="{{ edit_url }}" data-title="Edit lubrication" title="Edit this lubrication">{{ l.date|date:"Y-m-d"|default:"No date" }}</a></td>
+                <td>{{ l.lubricationtype|default:"" }}</td>
+                <td>{{ l.lubelength|default_if_none:"" }}</td>
+                <td>{% if l.lubestartmetermark is not None or l.lubeendmetermark is not None %}{{ l.lubestartmetermark|default_if_none:"?" }}–{{ l.lubeendmetermark|default_if_none:"?" }}{% endif %}</td>
+                <td>{{ l.notes|default:""|linebreaksbr }}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="card-body text-muted mb-0">No lubrications recorded.</p>
+    {% endif %}
 </div>
 
 {% endblock content %}
