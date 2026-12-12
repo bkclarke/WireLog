@@ -35,6 +35,8 @@ SECTIONS = [
     ]),
     ('reports', 'Reports', False, [
         ('safeworkingtensions', 'Safe working tensions'),
+        ('since_last_break_test', 'Since last break test'),
+        ('maintenance_due', 'Maintenance due'),
     ]),
     ('setup', 'Setup', False, [
         ('sitesettings', 'Vessel'),

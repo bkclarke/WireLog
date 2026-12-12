@@ -1,0 +1,49 @@
+{% extends "wwdb/base.html" %}
+{% comment %}
+Maintenance due (views.maintenance_due, reports.maintenance_due): when each
+active tension member is next due for lubrication and a break test, and
+each active winch for a calibration. Overdue first.
+{% endcomment %}
+
+{% block content %}
+<h2 class="h4">Maintenance due</h2>
+<p class="small text-muted">
+    Lubrication follows each tension member's lubrication interval (UNOLS Wire Pool policy: at least every 12 months).
+    Break tests are counted every {{ break_test_months }} months and calibrations every {{ calibration_months }} months.
+    Due within {{ soon_days }} days is marked as soon.
+</p>
+
+<table id="table" class="display nowrap" style="width:100%">
+    <thead class="thead-light">
+        <tr>
+            <th>Status</th>
+            <th>Due</th>
+            <th>What</th>
+            <th>Tension member or winch</th>
+            <th>Last done</th>
+            <th>Notes</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for item in items %}
+        <tr>
+            <td data-order="{{ forloop.counter }}">
+                {% if item.status == 'overdue' %}<span class="badge badge-danger">Overdue {{ item.days_overdue }} day{{ item.days_overdue|pluralize }}</span>
+                {% elif item.status == 'soon' %}<span class="badge badge-warning">Due in {{ item.days_left }} day{{ item.days_left|pluralize }}</span>
+                {% elif item.status == 'unknown' %}<span class="badge badge-secondary">No date</span>
+                {% else %}<span class="badge badge-success">In {{ item.days_left }} days</span>{% endif %}
+            </td>
+            <td data-order="{{ item.due|date:'Y-m-d' }}">{{ item.due|date:"Y-m-d" }}</td>
+            <td>{{ item.kind }}</td>
+            <td><a href="{{ item.url }}">{{ item.subject }}</a></td>
+            <td>{{ item.last|date:"Y-m-d" }}</td>
+            <td class="small text-muted">{{ item.note }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<script>
+$(function () { window.initFixedHeaderTable('#table', { order: [[0, 'asc']], language: { emptyTable: 'No active tension members or winches.' } }); });
+</script>
+{% endblock content %}

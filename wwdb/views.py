@@ -26,6 +26,7 @@ from reportlab.platypus import Table, TableStyle, Paragraph
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 import io
 import csv
+from . import reports, report_files
 from datetime import datetime, timedelta, time as dt_time, date
 from django.contrib.auth import logout
 import json
@@ -621,299 +622,95 @@ def wirereport(request, pk):
     return redirect('wiredetail', pk)
 
 def castreport(request):
-    # Initialize form with data from GET request (if any)
-    form = CastFilterForm(request.GET)
-    casts = Cast.objects.all().order_by('-startdate')
- 
-    # Handle form submission and filtering
-    if form.is_valid():
-        casts = Cast.objects.all()
-        deploymenttype = form.cleaned_data.get('deploymenttype')
-        winch = form.cleaned_data.get('winch')
-        startdate = form.cleaned_data.get('startdate')
-        enddate = form.cleaned_data.get('enddate')
-        wire = form.cleaned_data.get('wire')
-        operator = form.cleaned_data.get('operator')
-        if deploymenttype:
-            casts = casts.filter(deploymenttype=deploymenttype)
-        if winch:
-            casts = casts.filter(winch=winch)
-        if startdate:
-            casts = casts.filter(startdate__gte=startdate)
-        if enddate:
-            # The whole end day counts; a cast still open counts by its start.
-            day_after = datetime.combine(enddate.date(), dt_time.min) + timedelta(days=1)
-            casts = casts.filter(Q(enddate__lt=day_after)
-                                 | Q(enddate__isnull=True, startdate__lt=day_after))
-        if wire:
-            casts = casts.filter(wire=wire)
-        if operator:
-            casts = casts.filter(Q(startoperator=operator) | Q(endoperator=operator))
-
-    context = {
+    """Casts: the filtered table, with UNOLS report and table downloads
+    for the same filters (reports.filter_casts)."""
+    form, casts = reports.filter_casts(request.GET)
+    return render(request, 'wwdb/reports/castreport.html', {
         'casts': casts,
         'form': form,
-       }
-    # Render the template with form and filtered products
-    return render(request, 'wwdb/reports/castreport.html', context)
+        'filter_query': request.GET.urlencode(),
+    })
 
-def build_cruise_report(pk):
 
-    cruise = get_object_or_404(Cruise, pk=pk)
+def back_to_casts(request, message):
+    """Back to the Casts page with the same filters and an error."""
+    messages.error(request, message)
+    query = request.GET.copy()
+    query.pop('format', None)
+    return redirect(f"{reverse('castreport')}?{query.urlencode()}" if query else reverse('castreport'))
 
-    # Casts started from the cruise's first day through the whole of its last.
-    casts = Cast.objects.all()
-    if cruise.startdate:
-        casts = casts.filter(startdate__gte=cruise.startdate)
-    if cruise.enddate:
-        casts = casts.filter(startdate__lt=cruise.enddate + timedelta(days=1))
-    casts = casts.order_by("startdate")
 
-    # Group casts by active winch.
-    casts_by_winch = {}
+def unols_report_file(request):
+    """The UNOLS tension member wire log for the Casts page's filters, as
+    ?format=csv (the default) or pdf."""
+    _, casts = reports.filter_casts(request.GET)
+    try:
+        report = reports.unols_report(casts)
+    except reports.ReportError as error:
+        return back_to_casts(request, str(error))
+    if request.GET.get('format') == 'pdf':
+        return report_files.unols_pdf(report)
+    return report_files.unols_csv(report)
 
-    for c in casts:
-        winch = c.active_winch
 
-        if winch not in casts_by_winch:
-            casts_by_winch[winch] = []
-
-        casts_by_winch[winch].append(c)
-
-    # Build the summary for each winch.
-    winch_reports = []
-
-    for winch, winch_casts in casts_by_winch.items():
-
-        tensions = [
-            c.maxtension for c in winch_casts
-            if c.maxtension is not None
-        ]
-
-        payouts = [
-            c.maxpayout for c in winch_casts
-            if c.maxpayout is not None
-        ]
-
-        winch_reports.append({
-            "winch": winch,
-            "cast_count": len(winch_casts),
-            "max_tension": max(tensions) if tensions else None,
-            "max_payout": max(payouts) if payouts else None,
-        })
-
-    return cruise, casts, winch_reports
+def cast_table_file(request):
+    """The Casts page's table, for its filters, as CSV."""
+    _, casts = reports.filter_casts(request.GET)
+    return report_files.cast_table_csv(reports.headings(reports.CAST_TABLE_COLUMNS),
+                                       reports.rows(casts, reports.CAST_TABLE_COLUMNS))
 
 
 def cruisereport(request, pk):
+    """A cruise's report: each winch's casts, figures and downloads."""
+    report = reports.cruise_report(get_object_or_404(Cruise, pk=pk))
+    return render(request, "wwdb/reports/cruisereport.html", {
+        "cruise": report.cruise,
+        "report": report,
+    })
 
-    cruise, cast, winch_reports = build_cruise_report(pk)
-
-    context = {
-        "cruise": cruise,
-        "cast": cast,
-        "winch_reports": winch_reports,
-    }
-
-    return render(
-        request,
-        "wwdb/reports/cruisereport.html",
-        context
-    )
 
 def cruise_report_file(request, pk):
+    """A cruise's report as ?format=csv (the default), pdf or zip (both,
+    and a UNOLS report for each tension member used)."""
+    report = reports.cruise_report(get_object_or_404(Cruise, pk=pk))
+    file_format = request.GET.get('format', 'csv')
+    if file_format == 'pdf':
+        return report_files.cruise_pdf(report)
+    if file_format == 'zip':
+        return report_files.cruise_zip(report)
+    return report_files.cruise_csv(report)
 
-    cruise, casts, winch_reports = build_cruise_report(pk)
 
-    response = HttpResponse(content_type="text/csv")
-    response['Content-Disposition'] = (
-        f'attachment; filename="cruise_report_{cruise.number}.csv"'
-    )
+def since_last_break_test(request):
+    """Each active tension member's use since its last break test; ?format=pdf
+    for the PDF."""
+    summaries = reports.since_last_break_test()
+    if request.GET.get('format') == 'pdf':
+        return report_files.since_break_test_pdf(summaries)
+    return render(request, 'wwdb/reports/since_last_break_test.html', {'summaries': summaries})
 
-    # Cruise information
-    response.write(f'#{cruise.number}\n')
-    response.write(f'#Start date: {cruise.startdate}\n')
-    response.write(f'#End date: {cruise.enddate}\n')
 
-    # Winch summary
-    response.write('#\n# Winch Report\n#\n')
+def maintenance_due(request):
+    """Lubrication, break test and calibration due dates, overdue first."""
+    return render(request, 'wwdb/reports/maintenance_due.html', {
+        'items': reports.maintenance_due(),
+        'soon_days': reports.DUE_SOON_DAYS,
+        'break_test_months': reports.BREAK_TEST_INTERVAL_MONTHS,
+        'calibration_months': reports.CALIBRATION_INTERVAL_MONTHS,
+    })
 
-    for report in winch_reports:
-
-        response.write(f'#{report["winch"]}\n')
-        response.write(f'#  Cast count: {report["cast_count"]}\n')
-        response.write(
-            f'#  Max tension: {report["max_tension"]}\n'
-        )
-        response.write(
-            f'#  Max payout: {report["max_payout"]}\n'
-        )
-        response.write('#\n')
-
-    # Individual cast data
-    writer = csv.writer(response)
-
-    writer.writerow([
-        'starttime',
-        'endtime',
-        'winch',
-        'deploymenttype',
-        'startoperator',
-        'endoperator',
-        'maxtension',
-        'maxpayout',
-        'payoutmaxtension',
-        'metermaxtension',
-        'timemaxtension',
-        'wetendtag',
-        'dryendtag',
-        'notes'
-    ])
-
-    for c in casts:
-
-        writer.writerow([
-            c.startdate,
-            c.enddate,
-            c.active_winch,
-            c.deploymenttype,
-            c.startoperator,
-            c.endoperator,
-            c.maxtension,
-            c.maxpayout,
-            c.payoutmaxtension,
-            c.metermaxtension,
-            c.timemaxtension,
-            c.wetendtag,
-            c.dryendtag,
-            c.notes
-        ])
-
-    return response
 
 """
 Postings
 """
 
 def safeworkingtensions(request):
-    wires = Wire.objects.all()
-    # Filter in Python based on the active_winch property
-    wires_with_active_winch = [wire for wire in wires if wire.active_winch is not None]
-    
-    context = {
-        'wires': wires_with_active_winch
-    }
-    
-    return render(request, 'wwdb/reports/safeworkingtensions.html', context)
+    return render(request, 'wwdb/reports/safeworkingtensions.html',
+                  {'postings': reports.safe_working_tensions()})
+
 
 def safeworkingtensions_file(request):
-
-    wires = Wire.objects.all()
-
-    buffer = io.BytesIO()
-    c = canvas.Canvas(buffer)
-
-    # Page setup
-    page_width, page_height = landscape(A4)
-    c.setPageSize((page_width, page_height))
-
-    # -------------------------------
-    # Title
-    # -------------------------------
-    c.setFont("Helvetica", 36)
-    c.drawString(1 * inch, page_height - 1.25 * inch, "Safe Working Tensions")
-
-    # Date
-    now = datetime.now()
-    date_display = now.strftime('%m/%d/%Y')
-    date_filename = now.strftime('%Y%m%d')
-
-    c.setFont("Helvetica", 12)
-    c.drawString(1 * inch, 0.75 * inch, f"Date posted: {date_display}")
-
-    # -------------------------------
-    # Table data
-    # -------------------------------
-    active_wires = [w for w in wires if w.active_winch is not None]
-
-    stylesheet = getSampleStyleSheet()
-    header_style = ParagraphStyle(
-        'HeaderStyle',
-        fontName="Helvetica-Bold",
-        fontSize=16,
-        parent=stylesheet['Normal'],
-        alignment=TA_LEFT
-    )
-
-    body_style = ParagraphStyle(
-        'BodyStyle',
-        fontName="Helvetica",
-        fontSize=14,
-        parent=stylesheet['Normal'],
-        alignment=TA_LEFT
-    )
-
-    lines = []
-
-    # Header row
-    lines.append([
-        Paragraph("Winch", header_style),
-        Paragraph("Tension member ID", header_style),
-        Paragraph("Length", header_style),
-        Paragraph("Factor of Safety", header_style),
-        Paragraph("Safe Working Tension", header_style),
-    ])
-
-    # Data rows
-    for wire in active_wires:
-        lines.append([
-            Paragraph(str(wire.active_winch.name), body_style),
-            Paragraph(str(wire.nsfid), body_style),
-            Paragraph(f"{wire.active_length:.0f}", body_style),
-            Paragraph(str(wire.factorofsafety), body_style),
-            Paragraph(f"{wire.safe_working_tension:.0f}", body_style),
-        ])
-
-    # -------------------------------
-    # Table layout
-    # -------------------------------
-    num_rows = len(lines)
-    row_heights = [50] * num_rows  # dynamic + consistent
-
-    table = Table(
-        lines,
-        colWidths=[150, 175, 80, 120, 160],
-        rowHeights=row_heights
-    )
-
-    table.setStyle([
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("ALIGN", (0, 0), (-1, -1), "LEFT"),
-        ("LINEABOVE", (0, 1), (-1, -1), 0.75, colors.grey),
-        ("BACKGROUND", (0, 0), (-1, 0), colors.whitesmoke),
-    ])
-
-    # -------------------------------
-    # Center table on page
-    # -------------------------------
-    table_width, table_height = table.wrapOn(c, page_width, page_height)
-
-    x = (page_width - table_width) / 2
-    y = (page_height - table_height) / 2
-
-    table.drawOn(c, x, y)
-
-    # -------------------------------
-    # Finalize PDF
-    # -------------------------------
-    c.save()
-    buffer.seek(0)
-
-    return FileResponse(
-        buffer,
-        as_attachment=True,
-        filename=f"safe_working_tension_{date_filename}.pdf"
-    )
+    return report_files.safe_working_tensions_pdf(reports.safe_working_tensions())
 
 
 """

@@ -1,0 +1,54 @@
+{% extends "wwdb/base.html" %}
+{% comment %}
+Since last break test (views.since_last_break_test, reports.since_last_break_test):
+each active tension member's casts since its latest break test.
+{% endcomment %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-center mb-2" style="gap: 12px">
+    <h2 class="h4 mb-0">Since last break test</h2>
+    <a class="btn btn-outline-secondary btn-sm ml-auto" href="{% url 'since_last_break_test' %}?format=pdf">Download PDF</a>
+</div>
+<p class="small text-muted">
+    Each active tension member's casts since its latest break test (all its casts if it has none).
+    The lowest factor of safety is the breaking load over the highest tension;
+    shaded rows went below the tension member's factor of safety.
+</p>
+
+<table id="table" class="display nowrap" style="width:100%">
+    <thead class="thead-light">
+        <tr>
+            <th>Tension member</th>
+            <th>Winch</th>
+            <th>Last break test</th>
+            <th>Breaking load (lbs)</th>
+            <th>Casts</th>
+            <th>Hours</th>
+            <th>Deepest payout (m)</th>
+            <th>Highest tension (lbs)</th>
+            <th>Lowest factor of safety</th>
+            <th>Factor of safety</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for s in summaries %}
+        <tr class="{% if s.below_factor_of_safety %}table-danger{% endif %}">
+            <td><a href="{{ s.url }}">{{ s.wire }}</a></td>
+            <td>{{ s.winch|default_if_none:"" }}</td>
+            <td data-order="{{ s.since|date:'Y-m-d' }}">{% if s.since %}{{ s.since|date:"Y-m-d" }}{% else %}<span class="text-muted">None on record</span>{% endif %}</td>
+            <td>{{ s.breaking_load|floatformat:0 }}</td>
+            <td>{{ s.cast_count }}</td>
+            <td>{{ s.hours }}</td>
+            <td>{{ s.deepest_payout|default_if_none:"" }}</td>
+            <td>{{ s.highest_tension|default_if_none:"" }}</td>
+            <td>{{ s.lowest_factor_of_safety|default_if_none:"" }}</td>
+            <td>{{ s.factor_of_safety|default_if_none:"" }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+<script>
+$(function () { window.initFixedHeaderTable('#table', { order: [[0, 'asc']] }); });
+</script>
+{% endblock content %}

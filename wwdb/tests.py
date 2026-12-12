@@ -456,9 +456,11 @@ class SiteSettingsTests(TestCase):
         SiteSettings(vessel_name='R/V Example', institution='Example University').save()
         self.client.force_login(self.user)
         self.assertNotContains(self.client.get(reverse('wirelist')), 'R/V Example')
-        report = self.client.get(reverse('castreport'))
-        self.assertContains(report, "csv.push('#Vessel: ' + 'R/V Example')")
-        self.assertContains(report, "csv.push('#Institution: ' + 'Example University')")
+        wire = Wire.objects.create(nsfid='NSF-1')
+        Cast.objects.create(wire=wire, startdate=datetime(2026, 12, 1, 10))
+        report = self.client.get(reverse('unols_report_file'), {'wire': wire.pk}).content.decode()
+        self.assertIn('#Vessel: R/V Example\n', report)
+        self.assertIn('#Institution: Example University\n', report)
 
     def test_winch_dialog_edits_manufacturer_not_ship(self):
         winch = Winch.objects.create(name='Winch 1')
@@ -2563,10 +2565,9 @@ class LastDayTests(TestCase):
         self.assertEqual(set(response.context['casts']), {self.ends_on_last_day, self.open})
 
     def test_cruise_report_includes_the_last_day(self):
-        from .views import build_cruise_report
+        from .reports import cruise_report
         cruise = Cruise.objects.create(number='RR2612', startdate=date(2026, 12, 1), enddate=date(2026, 12, 2))
-        _, casts, _ = build_cruise_report(cruise.pk)
-        self.assertEqual(set(casts), {self.ends_on_last_day, self.open})
+        self.assertEqual(set(cruise_report(cruise).casts), {self.ends_on_last_day, self.open})
         # These casts have no winch (#11): the report lists them under "No winch".
         response = self.client.get(reverse('cruisereport', args=[cruise.pk]))
         self.assertContains(response, 'No winch')
@@ -2618,12 +2619,18 @@ class CastTensionMemberTests(TestCase):
         cast = self.add_past_cast(20)
         self.assertEqual((cast.wire, cast.wirelength), (self.new, 6000))
 
-    def test_unols_report_counts_only_the_casts_shown(self):
-        # The report is built in the browser; its count and dates must use the filtered rows.
-        html = self.client.get(reverse('castreport')).content.decode()
-        script = html[html.index("$('#unolsButton')"):html.index("$('#tableButton')")]
-        self.assertNotIn('table.rows()', script)
-        self.assertIn("var totalRows = table.rows({ search: 'applied' }).count();", script)
+    def test_unols_report_counts_only_the_casts_chosen(self):
+        # Built on the server from the page's filters (#16), not from the table's text.
+        self.add_past_cast(3)
+        self.add_past_cast(4)
+        self.add_past_cast(20)
+        report = self.client.get(reverse('unols_report_file'), {'wire': self.old.pk}).content.decode()
+        self.assertIn('#Number of casts: 2\n', report)
+        self.assertIn('#Dates: 2026-11-03 through 2026-11-04\n', report)
+        self.assertIn(f'#Tension member: {self.old}\n', report)
+        # Casts on both tension members: back to the page, saying why.
+        response = self.client.get(reverse('unols_report_file'), follow=True)
+        self.assertContains(response, 'more than one tension member')
 
 
 class CastSafeWorkingTensionTests(CastTensionMemberTests):
@@ -2919,3 +2926,110 @@ class ReceiveTimeTests(TestCase):
         schema = open('/app/mysql/init/01-schema.sql').read() if os.path.exists('/app/mysql/init/01-schema.sql') else ''
         if schema:
             self.assertIn('`received_at` datetime(3)', schema)
+
+
+class ReportsModuleTests(TestCase):
+    """Every report built on the server from wwdb/reports.py (#16)."""
+
+    def setUp(self):
+        from .models import CutbackRetermination, FactorOfSafety
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        SiteSettings(vessel_name='R/V Example', institution='Example U').save()
+        self.winch = Winch.objects.create(name='Winch 1', manufacturer='Markey')
+        self.wire = Wire.objects.create(nsfid='NSF-1', dryendtag=0, dateacquired=date(2025, 1, 1),
+                                        factorofsafety=FactorOfSafety.objects.create(factorofsafety=5.0))
+        CutbackRetermination.objects.create(wire=self.wire, date=date(2026, 1, 1), wetendtag=8000, dryendtag=0)
+        WireLocation.objects.create(wireid=self.wire, winch=self.winch, date=date(2026, 1, 1))
+        Breaktest.objects.create(wire=self.wire, date=date(2026, 6, 1), testedbreakingload=10000)
+        ctd = DeploymentType.objects.create(name='CTD')
+        Cast.objects.create(wire=self.wire, winch=self.winch, deploymenttype=ctd, startdate=datetime(2026, 5, 1, 10),
+                            duration=600, maxtension=3000, maxpayout=4000)  # Before the break test.
+        Cast.objects.create(wire=self.wire, winch=self.winch, deploymenttype=ctd, startdate=datetime(2026, 12, 1, 10),
+                            enddate=datetime(2026, 12, 1, 12), duration=120, maxtension=1500, maxpayout=3000,
+                            safeworkingtension=2000)
+        Cast.objects.create(wire=self.wire, winch=self.winch, startdate=datetime(2026, 12, 2, 10),
+                            enddate=datetime(2026, 12, 2, 11), duration=90, maxtension=2500, maxpayout=2000,
+                            safeworkingtension=2000)
+
+    def test_since_last_break_test(self):
+        from .reports import since_last_break_test
+        [summary] = since_last_break_test()
+        self.assertEqual(summary.since, date(2026, 6, 1))
+        self.assertEqual(summary.cast_count, 2)
+        self.assertEqual(summary.hours, 3.5)
+        self.assertEqual(summary.deepest_payout, 3000)
+        self.assertEqual(summary.highest_tension, 2500)
+        self.assertEqual(summary.lowest_factor_of_safety, 4.0)
+        self.assertTrue(summary.below_factor_of_safety)
+        page = self.client.get(reverse('since_last_break_test'))
+        self.assertContains(page, 'table-danger')
+        pdf = self.client.get(reverse('since_last_break_test'), {'format': 'pdf'})
+        self.assertEqual(pdf['Content-Type'], 'application/pdf')
+        self.assertTrue(pdf.content.startswith(b'%PDF'))
+
+    def test_maintenance_due(self):
+        from .models import Calibration
+        from .reports import maintenance_due
+        Calibration.objects.create(winch=self.winch, date=date(2025, 11, 1))
+        items = {(i.kind, i.subject): i for i in maintenance_due(today=date(2026, 12, 12))}
+        self.assertEqual(items[('Calibration', 'Winch 1')].due, date(2026, 11, 1))
+        self.assertEqual(items[('Calibration', 'Winch 1')].status, 'overdue')
+        self.assertEqual(items[('Break test', str(self.wire))].due, date(2027, 6, 1))
+        self.assertEqual(items[('Break test', str(self.wire))].status, 'ok')
+        # Never lubricated: counted from when acquired, long overdue.
+        self.assertEqual(items[('Lubrication', str(self.wire))].due, date(2026, 1, 1))
+        first = maintenance_due(today=date(2026, 12, 12))[0]
+        self.assertEqual(first.status, 'overdue')
+        self.assertContains(self.client.get(reverse('maintenance_due')), 'Overdue 41 days')
+
+    def test_unols_csv_and_pdf(self):
+        response = self.client.get(reverse('unols_report_file'), {'wire': self.wire.pk})
+        report = response.content.decode()
+        self.assertIn('attachment; filename="UNOLS-NSF-1-20260501-20261202.csv"', response['Content-Disposition'])
+        self.assertTrue(report.startswith('#UNOLS TENSION MEMBER REPORT\n#Dates: 2026-05-01 through 2026-12-02\n'))
+        self.assertIn('#Number of casts: 3\n#Max tension (lbs): 3000\n#Max payout (m): 4000\n', report)
+        self.assertIn('#Casts per deployment:\n#CTD: 2\n#No deployment type: 1\n', report)
+        self.assertIn('Start time,Winch,Winch manufacturer,Tension member', report)
+        self.assertIn('2026-12-01 10:00:00,Winch 1,Markey', report)
+        pdf = self.client.get(reverse('unols_report_file'), {'wire': self.wire.pk, 'format': 'pdf'})
+        self.assertTrue(pdf.content.startswith(b'%PDF'))
+
+    def test_no_casts_goes_back_with_a_message(self):
+        response = self.client.get(reverse('unols_report_file'), {'startdate': '2030-01-01', 'format': 'pdf'},
+                                   follow=True)
+        self.assertEqual(response.redirect_chain, [(reverse('castreport') + '?startdate=2030-01-01', 302)])
+        self.assertContains(response, 'No casts to report')
+
+    def test_cast_table_csv_uses_the_filters(self):
+        report = self.client.get(reverse('cast_table_file'), {'startdate': '2026-12-01'}).content.decode()
+        lines = report.strip().split('\n')
+        self.assertTrue(lines[0].startswith('Start time,Duration (min),Winch,'))
+        self.assertEqual(len(lines), 3)
+
+    def test_casts_page_has_no_report_builder(self):
+        html = self.client.get(reverse('castreport'), {'wire': self.wire.pk}).content.decode()
+        self.assertNotIn('unolsButton', html)
+        self.assertIn(f'unols/?wire={self.wire.pk}&amp;format=pdf', html)
+
+    def test_cruise_files(self):
+        import io, zipfile
+        cruise = Cruise.objects.create(number='RR2612', startdate=date(2026, 12, 1), enddate=date(2026, 12, 2))
+        page = self.client.get(reverse('cruisereport', args=[cruise.pk]))
+        self.assertEqual(page.context['report'].winches[0].max_tension, 2500)
+        self.assertContains(page, '?format=zip')
+        csv_text = self.client.get(reverse('cruise_report_file', args=[cruise.pk])).content.decode()
+        self.assertIn('#Winch: Winch 1\n#  Cast count: 2\n#  Max tension (lbs): 2500\n', csv_text)
+        pdf = self.client.get(reverse('cruise_report_file', args=[cruise.pk]), {'format': 'pdf'})
+        self.assertTrue(pdf.content.startswith(b'%PDF'))
+        archive = zipfile.ZipFile(io.BytesIO(
+            self.client.get(reverse('cruise_report_file', args=[cruise.pk]), {'format': 'zip'}).content))
+        self.assertEqual(sorted(archive.namelist()), [
+            'UNOLS/UNOLS-NSF-1-20261201-20261202.csv', 'UNOLS/UNOLS-NSF-1-20261201-20261202.pdf',
+            'cruise_report_RR2612.csv', 'cruise_report_RR2612.pdf'])
+
+    def test_safe_working_tensions(self):
+        page = self.client.get(reverse('safeworkingtensions'))
+        [posting] = page.context['postings']
+        self.assertEqual((posting.winch, posting.wire, posting.length, posting.swt), ('Winch 1', 'NSF-1', 8000, 2000))
+        pdf = self.client.get(reverse('safeworkingtensions_file'))
+        self.assertTrue(pdf.content.startswith(b'%PDF'))

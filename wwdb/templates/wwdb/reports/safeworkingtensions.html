@@ -8,7 +8,7 @@
 <br>
 
 <button id="safeworkingtensions_file" class="btn btn-primary btn-sm">
-    Download
+    Download PDF
 </button>
 
 <br><br>
@@ -17,20 +17,20 @@
     <thead class="thead-light">
         <tr>
             <th>Winch</th>
-            <th>ID</th>
-            <th>Length</th>
-            <th>Factor of Safety</th>
-            <th>Safe Working Tension</th>
+            <th>Tension member ID</th>
+            <th>Length (m)</th>
+            <th>Factor of safety</th>
+            <th>Safe working tension (lbs)</th>
         </tr>
     </thead>
     <tbody>
-        {% for wire in wires %}
+        {% for posting in postings %}
         <tr>
-            <td>{{ wire.active_winch }}</td>
-            <td>{{ wire.nsfid }}</td>
-            <td>{{ wire.active_length|floatformat:0 }}</td>
-            <td>{{ wire.factorofsafety }}</td>
-            <td>{{ wire.safe_working_tension|floatformat:0 }}</td>
+            <td>{{ posting.winch }}</td>
+            <td>{{ posting.wire }}</td>
+            <td>{{ posting.length|floatformat:0 }}</td>
+            <td>{{ posting.factor_of_safety|default_if_none:"" }}</td>
+            <td>{{ posting.swt|floatformat:0 }}</td>
         </tr>
         {% endfor %}
     </tbody>
