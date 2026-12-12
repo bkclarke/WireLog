@@ -1040,3 +1040,33 @@ class CutbackListTests(TestCase):
         response = self.client.get(reverse('cutbackreterminationlist'))
         headers = re.findall(r'<th[^>]*>([^<]+)</th>', response.content.decode())
         self.assertEqual(headers, ['Date', 'Wire', 'Cut end', 'Length after cutback (m)', 'Notes', 'Actions'])
+
+
+class CalibrationFormTests(TestCase):
+    """A calibration's details, laid out like the cutback form."""
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.wire = Wire.objects.create(nsfid='NSF-1')
+
+    def test_defaults_and_layout(self):
+        response = self.client.get(reverse('calibrationworksheet'))
+        self.assertEqual(response.context['form'].initial['date'], date.today())
+        self.assertContains(response, 'class="form-row"', html=False)
+        self.assertContains(response, '<textarea name="notes"', html=False)
+        self.assertContains(response, 'Weight of gear (lb)')
+
+    def test_saving_goes_on_to_the_readings(self):
+        from .models import Calibration
+        response = self.client.post(reverse('calibrationworksheet'), {
+            'date': date.today().isoformat(), 'wire': self.wire.pk, 'operator': 'A. Operator',
+            'weightofgear': 250, 'notes': 'Line one\nLine two'})
+        calibration = Calibration.objects.get()
+        self.assertRedirects(response, reverse('calibrationlogsheet', args=[calibration.pk]))
+        self.assertEqual(calibration.notes, 'Line one\nLine two')
+
+    def test_edit_details_keeps_the_date(self):
+        from .models import Calibration
+        calibration = Calibration.objects.create(date=date(2026, 11, 1), wire=self.wire, operator='A')
+        form = self.client.get(reverse('calibrationeditdetails', args=[calibration.pk])).context['form']
+        self.assertEqual(form.initial['date'], date(2026, 11, 1))

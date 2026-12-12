@@ -1089,27 +1089,33 @@ class DataFilterForm(forms.Form):
     winch = forms.ModelChoiceField(queryset=Winch.objects.all())
 
 class CalibrationWorksheetForm(ModelForm):
+    """A calibration's details (step 1 of adding one, and Edit details),
+    laid out like the cutback form."""
+
+    def clean_date(self):
+        date = self.cleaned_data.get("date")
+        if not date:
+            raise ValidationError("Please enter a valid date.")
+        if date > timezone.now().date():
+            raise ValidationError("Date cannot be in the future.")
+        return date
+
     class Meta:
         model = Calibration
-        fields = ['date', 'operator', 'wire', 'weightofgear', 'notes']
+        fields = ['date', 'wire', 'operator', 'weightofgear', 'notes']
+        labels = {
+            'date': 'Date',
+            'weightofgear': 'Weight of gear (lb)',
+        }
         widgets = {
             'date': DatePickerInput(
-                options={"format": "YYYY-MM-DD"}
+                options={"format": "YYYY-MM-DD"},
+                attrs={"class": "form-control", "style": "max-width: 100%;"}
             ),
-            'notes': forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 100%;",
-                    "placeholder": "notes",
-                }
-            ),
-            'operator': forms.TextInput(
-                attrs={
-                    "class": "form-control",
-                    "style": "max-width: 100%;",
-                    "placeholder": "name",
-                }
-            ),
+            'wire': forms.Select(attrs={"class": "form-control", "style": "max-width: 100%;"}),
+            'operator': forms.TextInput(attrs={"class": "form-control", "placeholder": "Name"}),
+            'weightofgear': forms.NumberInput(attrs={"class": "form-control", "min": "0"}),
+            'notes': forms.Textarea(attrs={"class": "form-control", "rows": 3, "placeholder": "Notes"}),
         }
 
 
@@ -1133,6 +1139,9 @@ class CalibrationWorksheetForm(ModelForm):
         self.fields['date'].required = True
         self.fields['operator'].required = True
         self.fields['wire'].required = True
+        # A new calibration is dated today unless told otherwise.
+        if not self.instance.pk and 'date' not in self.initial:
+            self.initial['date'] = datetime.today().date()
 
         self.fields['wire'].label_from_instance = lambda obj: (
             f"{obj} - {obj.active_winch}" if getattr(obj, 'active_winch', None) else f"{obj}"
