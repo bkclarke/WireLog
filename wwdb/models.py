@@ -239,9 +239,13 @@ class Cast(models.Model):
 
     @property
     def active_wire(self):
-        if self.winch and self.winch.active_wire:
-            d=self.winch.active_wire
-            return d
+        """The tension member on the cast's winch when the cast started
+        (from the wire moves), or on it now for a cast without a start."""
+        if self.winch is None:
+            return None
+        if self.startdate:
+            return self.winch.wire_on(self.startdate.date())
+        return self.winch.active_wire
     
     @property
     def active_wire_length(self):
@@ -307,7 +311,12 @@ class Cast(models.Model):
         return
 
     def get_active_length(self):
-        if self.active_wire_length:
+        """The tension member's length when the cast started, from the end
+        tags in force then; its current length if those aren't known."""
+        wet, dry = self.tags_in_force()
+        if wet is not None and dry is not None:
+            self.wirelength = abs(wet - dry)
+        elif self.active_wire_length:
             self.wirelength=self.active_wire_length
         return
 
@@ -888,6 +897,22 @@ class Winch(models.Model):
         if lastwire and lastwire.active_winch == self:
             return lastwire
         return None
+
+    def wire_on(self, when):
+        """The tension member on this winch on date `when`: one whose move
+        in effect that day (WireLocation.previous_for) put it here. If the
+        records give more than one, the one moved here last. None if none."""
+        moves = self.wirelocation_set.filter(
+            Q(date__lte=when) | Q(date__isnull=True), wireid__isnull=False)
+        best = None
+        for wire_id in set(moves.values_list('wireid', flat=True)):
+            move = WireLocation.previous_for(wire_id, when)
+            if move is None or move.winch_id != self.pk:
+                continue
+            key = (move.date or date.min, move.pk)
+            if best is None or key > (best.date or date.min, best.pk):
+                best = move
+        return best.wireid if best else None
 
 class UDPStream(models.Model):
     winch = models.ForeignKey(

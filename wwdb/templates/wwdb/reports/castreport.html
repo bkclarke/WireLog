@@ -178,15 +178,6 @@
         }
 
 
-        // Function to get unique values from a foreign key field
-        function getUniqueForeignKeyValues(columnIndex) {
-            var values = {};
-            table.column(columnIndex, { search: 'applied' }).data().each(function (value) {
-                values[value] = true;
-            });
-            return Object.keys(values).join(', ');  // Join unique values with comma and space
-        }
-
         // Button click handler
         $('#unolsButton').on('click', function () {
             // Check if DataTable is initialized
@@ -194,7 +185,6 @@
                 var uniqueCount = verifyCountUniqueValues(4);
                 var uniqueValues3 = getUniqueValues(4);
                 var uniqueValueCounts = countUniqueValues(5);
-                var uniqueForeignKeyValues = getUniqueForeignKeyValues(2);
                 var getMaxValsTension = getMaxValues(8);
                 var getMaxValsPayout = getMaxValues(9);
 
@@ -202,8 +192,8 @@
                 var minDate = null;
                 var maxDate = null;
 
-                // Iterate over data to find min and max dates
-                table.rows().every(function () {
+                // Dates of the casts shown (after filtering and search), not every cast.
+                table.rows({ search: 'applied' }).every(function () {
                     var data = this.data();
                     if (data[1]) {
                         var currentDate = new Date(data[1]); // Assuming date is in the first column
@@ -218,12 +208,15 @@
                     }
                 });
 
-                if (uniqueCount > 1) {
+                if (table.rows({ search: 'applied' }).count() === 0) {
+                    alert('No casts to report. Clear the search or filters and try again.');
+                } else if (uniqueCount > 1) {
                     alert('Multiple tension members selected. Cannot download UNOLS wire report.');
                 } else {
                     // Proceed with CSV download logic
                     var data = table.rows({ search: 'applied' }).data();
-                    var totalRows = table.rows().count();
+                    // The casts in the report: those shown, not every cast.
+                    var totalRows = table.rows({ search: 'applied' }).count();
 
                     var csv = [];
 
@@ -282,7 +275,6 @@
 
                 // Proceed with CSV download logic
                 var data = table.rows({ search: 'applied' }).data();
-                var totalRows = table.rows().count();
                 // Leave the Actions column (edit/delete buttons) out of the file.
                 var exportColumns = table.columns(':not(.actions-col)').indexes().toArray();
 

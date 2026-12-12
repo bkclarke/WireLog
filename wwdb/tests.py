@@ -2569,3 +2569,57 @@ class LastDayTests(TestCase):
         # These casts have no winch (#11): the report lists them under "No winch".
         response = self.client.get(reverse('cruisereport', args=[cruise.pk]))
         self.assertContains(response, 'No winch')
+
+
+class CastTensionMemberTests(TestCase):
+    """A cast is credited to the tension member on its winch when it started (#10)."""
+
+    def setUp(self):
+        from .models import CutbackRetermination, WinchOperator
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.operator = WinchOperator.objects.create(name='A. Operator')
+        self.deployment = DeploymentType.objects.create(name='CTD')
+        self.winch = Winch.objects.create(name='Winch 1')
+        self.old = Wire.objects.create(nsfid='OLD', dryendtag=0)
+        self.new = Wire.objects.create(nsfid='NEW', dryendtag=0)
+        CutbackRetermination.objects.create(wire=self.old, date=date(2026, 10, 1), wetendtag=9000, dryendtag=0)
+        CutbackRetermination.objects.create(wire=self.old, date=date(2026, 11, 5), wetendtag=8500, dryendtag=0)
+        CutbackRetermination.objects.create(wire=self.new, date=date(2026, 10, 1), wetendtag=6000, dryendtag=0)
+        # OLD on the winch from Nov 1; NEW replaces it on Nov 15, OLD goes to storage.
+        WireLocation.objects.create(wireid=self.old, winch=self.winch, date=date(2026, 11, 1))
+        WireLocation.objects.create(wireid=self.old, winch=None, date=date(2026, 11, 15))
+        WireLocation.objects.create(wireid=self.new, winch=self.winch, date=date(2026, 11, 15))
+
+    def test_wire_on_a_date(self):
+        self.assertIsNone(self.winch.wire_on(date(2026, 10, 31)))
+        self.assertEqual(self.winch.wire_on(date(2026, 11, 10)), self.old)
+        self.assertEqual(self.winch.wire_on(date(2026, 11, 15)), self.new)
+        self.assertEqual(self.winch.wire_on(date(2026, 12, 1)), self.new)
+        self.assertEqual(self.winch.active_wire, self.new)
+
+    def add_past_cast(self, day):
+        with patch('wwdb.models.mysql.connector.connect', side_effect=OSError('down')):
+            self.client.post(reverse('caststartend'), {
+                'startdate': f'2026-11-{day:02d} 10:00:00', 'enddate': f'2026-11-{day:02d} 11:00:00',
+                'startoperator': self.operator.pk, 'endoperator': self.operator.pk,
+                'deploymenttype': self.deployment.pk, 'winch': self.winch.pk})
+        return Cast.objects.order_by('-id').first()
+
+    def test_past_cast_entered_after_a_move_goes_to_the_old_tension_member(self):
+        cast = self.add_past_cast(10)
+        self.assertEqual(cast.wire, self.old)
+        # Its length then: after the Nov 5 cutback, not today's.
+        self.assertEqual((cast.wetendtag, cast.wirelength), (8500, 8500))
+        early = self.add_past_cast(3)
+        self.assertEqual((early.wire, early.wirelength), (self.old, 9000))
+
+    def test_cast_after_the_move_goes_to_the_new_tension_member(self):
+        cast = self.add_past_cast(20)
+        self.assertEqual((cast.wire, cast.wirelength), (self.new, 6000))
+
+    def test_unols_report_counts_only_the_casts_shown(self):
+        # The report is built in the browser; its count and dates must use the filtered rows.
+        html = self.client.get(reverse('castreport')).content.decode()
+        script = html[html.index("$('#unolsButton')"):html.index("$('#tableButton')")]
+        self.assertNotIn('table.rows()', script)
+        self.assertIn("var totalRows = table.rows({ search: 'applied' }).count();", script)
