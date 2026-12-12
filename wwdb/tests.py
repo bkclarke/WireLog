@@ -298,8 +298,10 @@ class WinchPageTests(TestCase):
         self.assertEqual(headers, ['Name', 'Status', 'Manufacturer', 'Logging', 'Actions'])
         self.assertContains(response, '<td>Winch 1</td>', html=False)  # The name is not a link.
         self.assertContains(response, '[MANUFACTURER]')
+        self.assertContains(response, '<span class="text-success">Listening</span>', html=False)
+        self.assertContains(response, 'Last packet: 4 seconds ago')
         self.assertContains(response, 'Idle: not logged')
-        self.assertContains(response, 'Not logged')  # The spare winch.
+        self.assertContains(response, 'No UDP stream')  # The spare winch.
         self.assertNotContains(response, '0.0.0.0:5000')
 
     def test_winch_list_edit_button_opens_the_winch_page(self):
@@ -2205,3 +2207,26 @@ class MaintenanceOperatorTests(TestCase):
             'lubricationtype': LubricationType.objects.first().pk,
             'lubestartmetermark': 0, 'lubeendmetermark': 100, 'lubelength': '', 'notes': ''})
         self.assertIn('operator', response.context['form'].errors)
+
+
+class WinchListeningTests(TestCase):
+    """views.winch_listening: a winch's live logging state."""
+
+    def status(self, listening=True, fresh=True, error=None, enabled=True):
+        from .models import UDPStream
+        from .views import stream_status
+        winch = Winch.objects.create(name='W')
+        stream = UDPStream.objects.create(winch=winch, port=5000, enabled=enabled)
+        updated = timezone.now() - timedelta(seconds=5 if fresh else 120)
+        logger = {'updated_at': updated.isoformat(), 'error': error,
+                  'streams': [{'winch_id': winch.pk, 'port': 5000, 'listening': listening}]}
+        return [stream_status(stream, logger)], logger
+
+    def test_states(self):
+        from .views import winch_listening
+        self.assertEqual(winch_listening(*self.status()), 'listening')
+        self.assertEqual(winch_listening(*self.status(listening=False)), 'not listening')
+        self.assertEqual(winch_listening(*self.status(fresh=False)), 'not listening')  # Logger stopped.
+        self.assertEqual(winch_listening(*self.status(enabled=False)), 'off')
+        self.assertEqual(winch_listening(*self.status(error='missing')), 'unknown')
+        self.assertEqual(winch_listening([], {}), 'none')

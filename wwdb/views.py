@@ -1433,8 +1433,15 @@ def sitesettings(request):
 
 
 def winchlist(request):
-    """Winches, with a summary of each one's logging. Edit opens the winch's page."""
-    winches = Winch.objects.prefetch_related('udp_streams')
+    """Winches, with whether each one's logger is listening now (as on the
+    winch's page), its last packet and a summary of its logging settings.
+    Edit opens the winch's page."""
+    logger_status, _ = read_logger_status()
+    winches = list(Winch.objects.prefetch_related('udp_streams'))
+    for winch in winches:
+        statuses = [stream_status(stream, logger_status) for stream in winch.udp_streams.all()]
+        winch.listening = winch_listening(statuses, logger_status)
+        winch.last_packet = latest_packet_age(statuses)
     return render(request, 'wwdb/configuration/winchlist.html', {'winches': winches})
 
 
@@ -2000,18 +2007,37 @@ def read_logger_status():
     except (OSError, json.JSONDecodeError) as error:
         return {'updated_at': None, 'streams': [], 'error': str(error)}, False
     status['error'] = None
+    streams = status.get('streams') or []
+    listening = bool(streams) and all(item.get('listening', False) for item in streams)
+    return status, logger_is_fresh(status) and listening
 
-    is_fresh = False
+
+def logger_is_fresh(status):
+    """Whether the logger rewrote its status file in the last 30 seconds
+    (it does every second while running)."""
     try:
         status_time = datetime.fromisoformat(status.get('updated_at') or '')
         age_seconds = (datetime.now(status_time.tzinfo) - status_time).total_seconds()
-        is_fresh = 0 <= age_seconds <= 30
+        return 0 <= age_seconds <= 30
     except (ValueError, TypeError):
-        pass
+        return False
 
-    streams = status.get('streams') or []
-    listening = bool(streams) and all(item.get('listening', False) for item in streams)
-    return status, is_fresh and listening
+
+def winch_listening(statuses, logger_status):
+    """A winch's live logging state from its streams' statuses
+    (stream_status): 'unknown' (no logger status), 'none' (no streams),
+    'off' (all streams disabled), 'listening' (every enabled stream is
+    listening and the logger is running) or 'not listening'."""
+    if not statuses:
+        return 'none'
+    enabled = [s for s in statuses if s['stream'].enabled]
+    if not enabled:
+        return 'off'
+    if logger_status.get('error'):
+        return 'unknown'
+    if logger_is_fresh(logger_status) and all(s['runtime'].get('listening') for s in enabled):
+        return 'listening'
+    return 'not listening'
 
 
 def format_age(seconds):

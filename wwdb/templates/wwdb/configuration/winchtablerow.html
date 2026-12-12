@@ -3,11 +3,16 @@
     <td>{{ winch.name }}</td>
     <td>{{ winch.status|yesno:"Active,Inactive,Inactive" }}</td>
     <td>{{ winch.manufacturer|default:"" }}</td>
-    <td>
-        {% if winch.udp_streams.all %}
-        {% include "wwdb/configuration/winchloggingsummary.html" %}
-        {% else %}
-        <span class="text-muted">Not logged</span>
+    {# Live state, as on the winch's page (views.winch_listening), then its settings. #}
+    <td data-order="{{ winch.listening }}">
+        {% if winch.listening == 'listening' %}<span class="text-success">Listening</span>
+        {% elif winch.listening == 'not listening' %}<span class="text-danger">Not listening</span>
+        {% elif winch.listening == 'off' %}<span class="text-muted">Streams off</span>
+        {% elif winch.listening == 'unknown' %}<span class="text-warning">Status unavailable</span>
+        {% else %}<span class="text-muted">No UDP stream</span>{% endif %}
+        {% if winch.listening != 'none' %}
+        <div class="small text-muted">Last packet: {{ winch.last_packet|default:"never received" }}</div>
+        <div class="small text-muted">{% include "wwdb/configuration/winchloggingsummary.html" %}</div>
         {% endif %}
     </td>
     <td class="actions-col">

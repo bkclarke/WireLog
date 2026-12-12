@@ -1,3 +1,2 @@
-{% comment %}One-line summary of a winch's logging settings (winch list and winch page).{% endcomment %}
-<div>{% if winch.logging_inactive_mode == "periodic" %}Idle: logged every {{ winch.logging_interval_minutes }} min{% else %}Idle: not logged{% endif %}</div>
-<div class="small text-muted">{% if winch.logging_binning_enabled %}Binned every {{ winch.logging_bin_seconds }} s{% else %}No binning{% endif %}</div>
+{% comment %}A winch's logging settings in one line, under its live state in the winch list (winchtablerow.html).{% endcomment %}
+{% if winch.logging_inactive_mode == "periodic" %}Idle: logged every {{ winch.logging_interval_minutes }} min{% else %}Idle: not logged{% endif %} · {% if winch.logging_binning_enabled %}binned every {{ winch.logging_bin_seconds }} s{% else %}no binning{% endif %}
