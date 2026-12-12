@@ -17,6 +17,7 @@ SECTIONS = [
     ('casts', 'Casts', False, [
         ('castreport', 'Casts'),
         ('charts', 'Winch plots'),
+        ('live_dashboard', 'Live'),
     ]),
     ('cruises', 'Cruises', False, [
         ('cruiseconfigurehome', 'Cruises'),

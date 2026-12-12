@@ -2022,3 +2022,132 @@ def servicestatus(request):
     }
     return render(request, 'wwdb/reports/servicestatus.html', context)
 """
+
+
+"""
+LIVE DASHBOARD
+Each winch's latest reading, from the logger's status file, polled by the page
+"""
+
+# A reading older than this is shown as stale.
+LIVE_STALE_SECONDS = 5
+# How much stored history seeds each winch's trace.
+LIVE_TRACE_MINUTES = 15
+
+
+def live_winches():
+    """The winches on the dashboard: active ones with an enabled UDP stream."""
+    return (Winch.objects.filter(status=True, udp_streams__enabled=True)
+            .distinct().order_by('name'))
+
+
+def latest_readings(logger_status):
+    """Each winch's latest reading from the logger's status file
+    (winch id -> reading), the newest when it has several streams."""
+    latest = {}
+    for stream in logger_status.get('streams') or []:
+        reading = stream.get('latest')
+        winch_id = stream.get('winch_id')
+        if not reading or winch_id is None:
+            continue
+        if winch_id not in latest or reading['received_at'] > latest[winch_id]['received_at']:
+            latest[winch_id] = reading
+    return latest
+
+
+def meter_mark_at(wire, payout):
+    """The tension member's meter mark at the block for a payout: counted
+    from the wet end tag towards the dry end tag, as end of cast does."""
+    if wire is None or payout is None:
+        return None
+    wet = wire.active_wetendtag
+    dry = wire.dryendtag
+    if wet is None:
+        return None
+    return round(wet - payout if dry is None or wet > dry else wet + payout)
+
+
+def cast_peak(winch_id, start, end):
+    """(max tension, its time) in the stored readings from start to end, or
+    (None, None) when there are none or the database can't be read."""
+    try:
+        conn = mysql.connector.connect(**settings.WINCH_DATA_DB, connection_timeout=5)
+        try:
+            cursor = conn.cursor()
+            cursor.execute(
+                f'SELECT /*+ MAX_EXECUTION_TIME({MAX_QUERY_SECONDS * 1000}) */ tension, date_time '
+                'FROM winch_data WHERE winch_id = %s AND date_time BETWEEN %s AND %s '
+                'ORDER BY tension DESC LIMIT 1', (winch_id, start, end))
+            row = cursor.fetchone()
+        finally:
+            conn.close()
+    except mysql.connector.Error:
+        logger.exception('Could not read the open cast peak')
+        return None, None
+    return (row[0], row[1]) if row else (None, None)
+
+
+def live_dashboard(request):
+    """Live: a card per winch with its tension gauge, readings, a scrolling
+    trace and its open cast (casts/live.html). The page polls live_data."""
+    return render(request, 'wwdb/casts/live.html', {
+        'winches': live_winches(),
+        'stale_seconds': LIVE_STALE_SECONDS,
+        'trace_minutes': LIVE_TRACE_MINUTES,
+    })
+
+
+def live_data(request):
+    """JSON for the live dashboard: every dashboard winch's latest reading,
+    how old it is, its tension member, safe working tension, alarm setpoint
+    and open cast. With ?full=1 (the page's first load and every so often)
+    also the last LIVE_TRACE_MINUTES of stored readings and the open cast's
+    peak so far."""
+    status, _ = read_logger_status()
+    running = logger_is_fresh(status)
+    readings = latest_readings(status) if running else {}
+    full = request.GET.get('full') == '1'
+    now = datetime.now()
+    winches = []
+    for winch in live_winches():
+        wire = winch.active_wire
+        reading = readings.get(winch.id)
+        age = None
+        if reading:
+            age = (now - datetime.fromisoformat(reading['received_at'])).total_seconds()
+        calibration = (Calibration.objects.filter(winch=winch, alarmsetpoint__isnull=False)
+                       .order_by('date', 'id').last())
+        cast = (Cast.objects.filter(winch=winch, enddate__isnull=True, startdate__isnull=False)
+                .select_related('deploymenttype', 'startoperator').order_by('startdate').last())
+        entry = {
+            'id': winch.id,
+            'name': winch.name,
+            'reading': reading,
+            'age_seconds': age,
+            'meter_mark': meter_mark_at(wire, reading['payout']) if reading else None,
+            'wire': str(wire) if wire else None,
+            'swt': wire.safe_working_tension if wire else None,
+            'alarm': calibration.alarmsetpoint if calibration else None,
+            'cast': None,
+        }
+        if cast:
+            entry['cast'] = {
+                'start': cast.startdate.strftime('%Y-%m-%d %H:%M:%S'),
+                'deployment': str(cast.deploymenttype or ''),
+                'operator': str(cast.startoperator or ''),
+                'end_url': reverse('castend', args=[cast.pk]),
+            }
+        if full:
+            # Stored readings are on the winch display's clock, like the
+            # live ones, so the window ends at the latest reading's time.
+            until = datetime.fromisoformat(reading['time']) if reading else now
+            points = get_chart_data(until - timedelta(minutes=LIVE_TRACE_MINUTES), until, winch.id,
+                                    max_points=LIVE_TRACE_MINUTES * 60)
+            entry['trace'] = chart_series(points if isinstance(points, list) else [])
+            if cast:
+                peak, peak_time = cast_peak(winch.id, cast.startdate, now)
+                entry['cast']['peak'] = peak
+                entry['cast']['peak_time'] = peak_time.strftime('%Y-%m-%d %H:%M:%S') if peak_time else None
+        winches.append(entry)
+    return JsonResponse({'logger_running': running, 'now': now.isoformat(timespec='seconds'),
+                         'winches': winches})

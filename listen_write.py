@@ -258,6 +258,8 @@ def sync_udp_sockets():
  	    "last_received": None,
        	    "last_written": None,
             "last_error": None,
+            # The latest reading parsed, before the idle filter: the live dashboard's feed.
+            "latest": None,
         })
 
         print(
@@ -309,6 +311,7 @@ def write_status_file():
                 "last_received": stream["last_received"],
                 "last_written": stream["last_written"],
                 "last_error": stream["last_error"],
+                "latest": stream.get("latest"),
             }
             for stream in sockets
         ],
@@ -544,6 +547,15 @@ while True:
             # From here on, the winch is identified by its database id,
             # which is what readings are stored and looked up under.
             winch_id = stream["winch_id"]
+
+            # The live dashboard shows every reading, idle or not.
+            stream["latest"] = {
+                "time": date_time.isoformat(timespec="seconds"),
+                "received_at": datetime.now().isoformat(timespec="milliseconds"),
+                "payout": payout,
+                "speed": speed,
+                "tension": tension,
+            }
 
             # Grafana Live gets every reading, idle or not, before the
             # idle filter and binning decide what is stored in MySQL.

@@ -2771,3 +2771,79 @@ class EChartsPagesTests(TestCase):
         self.assertIn('js/echarts.wirelog.min.js', source)
         self.assertIn('echarts.init', source)
         self.assertNotIn('Plotly', source)
+
+
+class LiveDashboardTests(TestCase):
+    """The live dashboard (#14): latest readings from the logger's status file."""
+
+    def setUp(self):
+        from .models import FactorOfSafety, UDPStream, CutbackRetermination
+        self.client.force_login(User.objects.create_user('user', password='x'))
+        self.winch = Winch.objects.create(name='Winch 1')
+        UDPStream.objects.create(winch=self.winch, port=50001, enabled=True)
+        Winch.objects.create(name='No stream')
+        self.wire = Wire.objects.create(nsfid='NSF-1', dryendtag=0,
+                                        factorofsafety=FactorOfSafety.objects.create(factorofsafety=5.0))
+        Breaktest.objects.create(wire=self.wire, date=date(2026, 11, 1), testedbreakingload=10000)
+        WireLocation.objects.create(wireid=self.wire, winch=self.winch, date=date(2026, 11, 1))
+        CutbackRetermination.objects.create(wire=self.wire, date=date(2026, 11, 1), wetendtag=8000)
+
+    def status(self, received_ago=1, updated_ago=1, tension=1500.0):
+        now = datetime.now()
+        return {
+            'updated_at': (now - timedelta(seconds=updated_ago)).isoformat(), 'error': None,
+            'streams': [{'winch_id': self.winch.id, 'listening': True, 'latest': {
+                'time': '2026-12-12T10:00:00',
+                'received_at': (now - timedelta(seconds=received_ago)).isoformat(timespec='milliseconds'),
+                'payout': 1200.0, 'speed': -45.0, 'tension': tension}}],
+        }
+
+    def get(self, status, **params):
+        with patch('wwdb.views.read_logger_status', return_value=(status, True)):
+            return self.client.get(reverse('live_data'), params).json()
+
+    def test_page_lists_winches_with_an_enabled_stream(self):
+        response = self.client.get(reverse('live_dashboard'))
+        self.assertContains(response, 'Winch 1')
+        self.assertNotContains(response, 'No stream')
+        self.assertContains(response, 'js/echarts.wirelog.min.js')
+
+    def test_latest_reading_and_limits(self):
+        from .models import Calibration
+        Calibration.objects.create(winch=self.winch, date=date(2026, 11, 2), alarmsetpoint=1800)
+        data = self.get(self.status())
+        self.assertTrue(data['logger_running'])
+        [winch] = data['winches']
+        self.assertEqual(winch['reading']['tension'], 1500.0)
+        self.assertLess(winch['age_seconds'], 5)
+        self.assertEqual(winch['swt'], 2000)
+        self.assertEqual(winch['alarm'], 1800)
+        self.assertEqual(winch['meter_mark'], 6800)  # 8000 m at the wet end, 1200 m out.
+        self.assertIsNone(winch['cast'])
+        self.assertNotIn('trace', winch)
+
+    def test_no_readings_when_the_logger_stopped(self):
+        data = self.get(self.status(updated_ago=120))
+        self.assertFalse(data['logger_running'])
+        self.assertIsNone(data['winches'][0]['reading'])
+
+    def test_full_load_has_trace_and_open_cast_peak(self):
+        cast = Cast.objects.create(winch=self.winch, startdate=datetime.now() - timedelta(minutes=30),
+                                   deploymenttype=DeploymentType.objects.create(name='CTD'))
+        points = [(datetime(2026, 12, 12, 9, 59, 59),
+                   {'max_tension': 1400.0, 'min_tension': 1390.0, 'max_payout': 1199.0, 'speed': -45.0, 'count': 1})]
+        with patch('wwdb.views.get_chart_data', return_value=points) as chart_data, \
+             patch('wwdb.views.cast_peak', return_value=(2100.0, datetime(2026, 12, 12, 9, 40))):
+            data = self.get(self.status(), full='1')
+        # The trace window ends at the latest reading's time.
+        self.assertEqual(chart_data.call_args.args[1], datetime(2026, 12, 12, 10, 0))
+        winch = data['winches'][0]
+        self.assertEqual(winch['trace']['tension'][0]['value'], 1400.0)
+        self.assertEqual(winch['cast']['peak'], 2100.0)
+        self.assertEqual(winch['cast']['deployment'], 'CTD')
+        self.assertEqual(winch['cast']['end_url'], reverse('castend', args=[cast.pk]))
+
+    def test_logger_records_the_latest_reading(self):
+        source = open('/app/listen_write.py').read()
+        self.assertIn('stream["latest"] = {', source)
+        self.assertIn('"latest": stream.get("latest")', source)
