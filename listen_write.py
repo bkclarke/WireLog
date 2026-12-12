@@ -233,8 +233,8 @@ def sync_udp_sockets():
         current = existing.get(key)
 
         if current and current["winch_id"] == stream.winch_id:
-            # The winch's UDP id may have been edited; no new socket needed.
-            current["udp_id"] = stream.winch.udp_id
+            # The winch's controller ID may have been edited; no new socket needed.
+            current["controller_id"] = stream.winch.controller_id
             continue
 
         try:
@@ -249,8 +249,8 @@ def sync_udp_sockets():
         sockets.append({
             "socket": sock,
             "winch_id": stream.winch_id,
-            # The number this winch puts at the start of its messages.
-            "udp_id": stream.winch.udp_id,
+            # The ID of the winch's LCI-90 controller, which starts each message.
+            "controller_id": stream.winch.controller_id,
             "listen_address": stream.listen_address,
             "port": stream.port,
  	    "last_received": None,
@@ -504,7 +504,7 @@ while True:
                 print(f"Invalid message from {address}: {message}")
                 continue
 
-            udp_id = int(fields[0])
+            controller_id = int(fields[0])
 
             date_time = datetime.strptime(
                 fields[1],
@@ -521,10 +521,10 @@ while True:
                 print(f"Non-finite measurement from {address}: {message}")
                 continue
 
-            if udp_id != stream["udp_id"]:
+            if controller_id != stream["controller_id"]:
                 print(
-                    f"UDP id mismatch on port {stream['port']}: "
-                    f"received {udp_id}, expected {stream['udp_id']}"
+                    f"Controller ID mismatch on port {stream['port']}: "
+                    f"received {controller_id}, expected {stream['controller_id']}"
                 )
                 continue
 

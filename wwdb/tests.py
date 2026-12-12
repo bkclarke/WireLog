@@ -540,8 +540,8 @@ class NavigationTests(TestCase):
                 self.assertRedirects(self.client.get(old), new, fetch_redirect_response=False)
 
 
-class WinchUdpIdTests(TestCase):
-    """Each winch's UDP id is the number its messages start with."""
+class WinchControllerIdTests(TestCase):
+    """Each winch's controller ID is its LCI-90's ID, which starts its messages."""
 
     def setUp(self):
         self.client.force_login(User.objects.create_superuser('admin', password='x'))
@@ -549,27 +549,27 @@ class WinchUdpIdTests(TestCase):
     def test_a_new_winch_without_one_uses_its_database_id(self):
         winch = Winch.objects.create(name='Winch 1')
         winch.refresh_from_db()
-        self.assertEqual(winch.udp_id, winch.pk)
+        self.assertEqual(winch.controller_id, winch.pk)
 
-    def test_a_chosen_udp_id_is_kept(self):
-        winch = Winch.objects.create(name='Winch 1', udp_id=42)
+    def test_a_chosen_controller_id_is_kept(self):
+        winch = Winch.objects.create(name='Winch 1', controller_id=42)
         winch.refresh_from_db()
-        self.assertEqual(winch.udp_id, 42)
+        self.assertEqual(winch.controller_id, 42)
 
-    def test_the_winch_dialog_edits_the_udp_id(self):
+    def test_the_winch_dialog_edits_the_controller_id(self):
         winch = Winch.objects.create(name='Winch 1')
         url = reverse('winchtableedit', args=[winch.pk])
-        self.assertIn('udp_id', self.client.get(url).context['form'].fields)
-        self.client.post(url, {'name': 'Winch 1', 'status': 'on', 'udp_id': 42})
+        self.assertIn('controller_id', self.client.get(url).context['form'].fields)
+        self.client.post(url, {'name': 'Winch 1', 'status': 'on', 'controller_id': 42})
         winch.refresh_from_db()
-        self.assertEqual(winch.udp_id, 42)
+        self.assertEqual(winch.controller_id, 42)
         # Cleared, it goes back to the database id.
-        self.client.post(url, {'name': 'Winch 1', 'status': 'on', 'udp_id': ''})
+        self.client.post(url, {'name': 'Winch 1', 'status': 'on', 'controller_id': ''})
         winch.refresh_from_db()
-        self.assertEqual(winch.udp_id, winch.pk)
+        self.assertEqual(winch.controller_id, winch.pk)
 
-    def test_the_winch_page_shows_the_udp_id(self):
-        winch = Winch.objects.create(name='Winch 1', udp_id=42)
+    def test_the_winch_page_shows_the_controller_id(self):
+        winch = Winch.objects.create(name='Winch 1', controller_id=42)
         response = self.client.get(reverse('winchdetail', args=[winch.pk]))
-        self.assertContains(response, 'UDP id')
+        self.assertContains(response, 'Controller ID')
         self.assertContains(response, '<dd class="col-sm-7 mb-0">42 ')

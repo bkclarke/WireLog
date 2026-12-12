@@ -123,13 +123,14 @@ Open `http://<server>:8001/`, log in, and:
 Each winch must send one UDP message per reading, in this format:
 
 ```
-<UDP id>,<YYYY-MM-DD HH:MM:SS>,<payout>,<speed>,<tension>
+<controller ID>,<YYYY-MM-DD HH:MM:SS>,<payout>,<speed>,<tension>
 ```
 
-for example `1,2026-12-11 14:00:00,150,20,1800`. The first field must be
-the **UDP id** of the winch the stream belongs to, shown on the winch's
-page. It starts as the winch's database id; set it with **Edit details**
-to match what the winch already sends. To send a test reading from the
+for example `1,2026-12-11 14:00:00,150,20,1800`. The first field is the
+ID of the winch's LCI-90 controller, which is how the logger tells which
+controller sent the message. It must match the **Controller ID** of the
+winch the stream belongs to, shown on the winch's page and set with
+**Edit details**. To send a test reading from the
 server itself:
 
 ```sh
