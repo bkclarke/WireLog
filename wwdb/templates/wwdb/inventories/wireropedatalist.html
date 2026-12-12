@@ -15,11 +15,7 @@
             <th>Name</th>
             <th>Diameter (in)</th>
             <th>Construction</th>
-            <th>Cable type</th>
             <th>Manufacturer</th>
-            <th>Part number</th>
-            <th>Nominal breaking load (lbf)</th>
-            <th>Weight (lb/ft)</th>
             <th class="actions-col all" data-orderable="false">Actions</th>
         </tr>
     </thead>
@@ -29,11 +25,7 @@
         <td>{{ wire.name|default:"" }}</td>
         <td>{{ wire.diameter_display }}</td>
         <td>{{ wire.construction|default:"" }}</td>
-        <td>{{ wire.get_cabletype_display|default:"" }}</td>
         <td>{{ wire.manufacturer|default:"" }}</td>
-        <td>{{ wire.manufacturerpartnumber|default:"" }}</td>
-        <td>{{ wire.nominalbreakingload|default_if_none:"" }}</td>
-        <td>{{ wire.weightperfoot|default_if_none:"" }}</td>
         <td class="actions-col">
             {% url 'wireropedataedit' wire.pk as edit_url %}
             {% url 'wireropedatadelete' wire.pk as delete_url %}

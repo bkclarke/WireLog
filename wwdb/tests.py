@@ -714,9 +714,11 @@ class WireTypeTests(TestCase):
         self.assertTrue(m.CONSTRUCTION.match('3x19AA'))
         self.assertFalse(m.CONSTRUCTION.match('A201592'))
 
-    def test_list_shows_the_new_columns(self):
+    def test_list_shows_name_diameter_construction_and_manufacturer(self):
         response = self.client.get(reverse('wireropedatalist'))
-        for text in ('<th>Diameter (in)</th>', '<td>0.322</td>', '<td>1x19</td>', '<td>Electro-mechanical</td>'):
+        headers = re.findall(r'<th[^>]*>([^<]+)</th>', response.content.decode())
+        self.assertEqual(headers, ['Name', 'Diameter (in)', 'Construction', 'Manufacturer', 'Actions'])
+        for text in ('<td>322 EM</td>', '<td>0.322</td>', '<td>1x19</td>', '<td>Rochester</td>'):
             self.assertContains(response, text, html=False)
 
     def test_cable_type_is_a_list(self):
