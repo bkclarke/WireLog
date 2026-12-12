@@ -16,18 +16,18 @@
             {% if form.nsfid.errors %}<div class="text-danger small">{{ form.nsfid.errors }}</div>{% endif %}
         </div>
         <div class="form-group col-md-6 mb-3">
-            {{ form.wirerope.label_tag }}
-            {{ form.wirerope }}
-            <small class="form-text text-muted">More types can be added under <a href="{% url 'wireropedatalist' %}">Wire types</a>.</small>
-            {% if form.wirerope.errors %}<div class="text-danger small">{{ form.wirerope.errors }}</div>{% endif %}
+            {{ form.dateacquired.label_tag }}
+            {{ form.dateacquired }}
+            {% if form.dateacquired.errors %}<div class="text-danger small">{{ form.dateacquired.errors }}</div>{% endif %}
         </div>
     </div>
 
     <div class="form-row">
         <div class="form-group col-md-6 mb-3">
-            {{ form.dateacquired.label_tag }}
-            {{ form.dateacquired }}
-            {% if form.dateacquired.errors %}<div class="text-danger small">{{ form.dateacquired.errors }}</div>{% endif %}
+            {{ form.wirerope.label_tag }}
+            {{ form.wirerope }}
+            <small class="form-text text-muted">More types can be added under <a href="{% url 'wireropedatalist' %}">Wire types</a>.</small>
+            {% if form.wirerope.errors %}<div class="text-danger small">{{ form.wirerope.errors }}</div>{% endif %}
         </div>
         <div class="form-group col-md-6 mb-3">
             {{ form.manufacturerid.label_tag }}
@@ -52,7 +52,7 @@
     </div>
 
     <div class="form-row">
-        <div class="form-group col-md-5 mb-3">
+        <div class="form-group col-md-4 mb-3">
             {{ form.dryendtag.label_tag }}
             <img src="{% static 'img/info_icon.png' %}" alt="Help" data-toggle="tooltip" data-placement="right"
                  title="The inner tag of a wire may not start at 0. Enter the tag value at the dry end so tension events are placed accurately along the wire.">
@@ -64,7 +64,7 @@
             {{ form.wetendtag }}
             {% if form.wetendtag.errors %}<div class="text-danger small">{{ form.wetendtag.errors }}</div>{% endif %}
         </div>
-        <div class="form-group col-md-3 mb-3">
+        <div class="form-group col-md-4 mb-3">
             {{ form.tag_units.label_tag }}
             {{ form.tag_units }}
             <small class="form-text text-muted">For both tags.</small>
@@ -77,11 +77,6 @@
         {{ form.initial_testedbreakingload.label_tag }}
         {{ form.initial_testedbreakingload }}
         {{ form.initial_testedbreakingload.errors }}
-    </div>
-
-    <div class="form-group mb-3">
-        {{ form.notes.label_tag }}
-        {{ form.notes }}
     </div>
 
     <div class="form-check mb-3">
@@ -114,6 +109,12 @@
              data-placement="right"
              title="Used to calculate safe working tensions for a wire. May be changed from cruise to cruise as overboarding conditions change.">
         {{ form.factorofsafety }}
+    </div>
+
+    <div class="form-group mb-3">
+        {{ form.notes.label_tag }}
+        {{ form.notes }}
+        {% if form.notes.errors %}<div class="text-danger small">{{ form.notes.errors }}</div>{% endif %}
     </div>
 
     <input type="submit" value="Save" class="btn btn-primary">
