@@ -2500,7 +2500,7 @@ class PlotsPageTests(TestCase):
         self.winch = Winch.objects.create(name='Winch 1')
 
     def plot(self, query, data=()):
-        with patch('wwdb.views.get_data_from_external_db', return_value=list(data)) as fetch:
+        with patch('wwdb.views.get_chart_data', return_value=list(data)) as fetch:
             response = self.client.get(reverse('charts') + query)
         args = fetch.call_args.args if fetch.called else None
         return response, args
@@ -2510,7 +2510,7 @@ class PlotsPageTests(TestCase):
                                    enddate=datetime(2026, 12, 1, 11, 30))
         html = self.client.get(reverse('castreport')).content.decode()
         link = re.search(r'href="(/wwdb/reports/charts/\?[^"]+)"', html).group(1).replace('&amp;', '&')
-        with patch('wwdb.views.get_data_from_external_db', return_value=[]) as fetch:
+        with patch('wwdb.views.get_chart_data', return_value=[]) as fetch:
             response = self.client.get(link)
         self.assertEqual(fetch.call_args.args, (cast.startdate, cast.enddate, self.winch.pk))
         self.assertNotContains(response, 'alert-warning')
@@ -2541,7 +2541,7 @@ class PlotsPageTests(TestCase):
         self.assertEqual(args[:2], (datetime(2026, 11, 1), datetime(2026, 11, 15)))
 
     def test_winch_database_down_is_explained(self):
-        with patch('wwdb.views.get_data_from_external_db', return_value=None):
+        with patch('wwdb.views.get_chart_data', return_value=None):
             response = self.client.get(reverse('charts'))
         self.assertContains(response, "Can't reach the winch database")
 
@@ -2650,3 +2650,79 @@ class CastSafeWorkingTensionTests(CastTensionMemberTests):
         self.assertEqual((before.safeworkingtension, before.factorofsafety), (2000, 5.0))
         self.assertEqual((after.safeworkingtension, after.factorofsafety), (1600, 5.0))
         self.assertEqual(self.old.safe_working_tension, 1600)
+
+
+class ChartDataTests(TestCase):
+    """The plots page's data: binned in MySQL with each bin's min and max tension (#12).
+
+    The SQL itself was checked against MySQL; these tests fake the
+    connection and check what is done with its answers."""
+
+    def fake_mysql(self, *answers):
+        """A mysql.connector.connect stand-in whose cursor returns `answers`
+        in turn: one list of rows per query."""
+        from unittest.mock import MagicMock
+        cursor = MagicMock()
+        queue = list(answers)
+        current = {}
+        cursor.execute.side_effect = lambda sql, params=None: current.update(rows=queue.pop(0), sql=sql, params=params)
+        cursor.fetchone.side_effect = lambda: current['rows'][0]
+        cursor.fetchall.side_effect = lambda: current['rows']
+        conn = MagicMock()
+        conn.cursor.return_value = cursor
+        self.cursor = cursor
+        return patch('wwdb.views.mysql.connector.connect', return_value=conn)
+
+    def test_few_readings_come_back_as_they_are(self):
+        from .views import get_chart_data
+        t = datetime(2026, 12, 1, 10)
+        with self.fake_mysql([(2,)], [(t, 1500.0, 100.0, 20.0), (t + timedelta(seconds=1), 1700.0, 101.0, 21.0)]):
+            points = get_chart_data(t, t + timedelta(hours=1), 1)
+        self.assertEqual(points[1], (t + timedelta(seconds=1), {
+            'max_tension': 1700.0, 'min_tension': 1700.0, 'max_payout': 101.0, 'speed': 21.0, 'count': 1}))
+
+    def test_many_readings_are_binned_with_min_and_max_and_gaps(self):
+        from decimal import Decimal
+        from .views import get_chart_data, chart_series
+        start = datetime(2026, 12, 1)
+        end = start + timedelta(seconds=2000 * 10)  # 10-second bins for 2,000 points.
+        with self.fake_mysql([(50000,)], [(0, 900.0, 9000.0, 50.0, Decimal('12.5'), 30),
+                                          (1, 800.0, 1000.0, 51.0, Decimal('-3'), 30),
+                                          (4, 700.0, 1100.0, 52.0, None, 10)]):
+            points = get_chart_data(start, end, 1)
+        self.assertIn('GROUP BY bucket', self.cursor.execute.call_args.args[0])
+        self.assertEqual(self.cursor.execute.call_args.args[1][:2], (start, 10))
+        self.assertEqual([p[0] for p in points], [start + timedelta(seconds=s) for s in (0, 10, 20, 40)])
+        self.assertEqual(points[0][1], {'max_tension': 9000.0, 'min_tension': 900.0,
+                                        'max_payout': 50.0, 'speed': 12.5, 'count': 30})
+        self.assertEqual(points[2][1]['count'], 0)  # Bins 2 and 3 were empty: one gap marker.
+        self.assertIsNone(points[2][1]['max_tension'])
+        series = chart_series(points)
+        self.assertEqual([p['value'] for p in series['tension']], [9000.0, 1000.0, None, 1100.0])
+        self.assertEqual([p['value'] for p in series['tension_min']], [900.0, 800.0, None, 700.0])
+
+    def test_timeout_and_unreachable_database(self):
+        import mysql.connector
+        from .views import get_chart_data
+        t = datetime(2026, 12, 1)
+        timeout = mysql.connector.errors.DatabaseError(msg='maximum statement execution time exceeded', errno=3024)
+        with patch('wwdb.views.mysql.connector.connect', side_effect=timeout):
+            self.assertEqual(get_chart_data(t, t + timedelta(days=1), 1), 'timeout')
+        with patch('wwdb.views.mysql.connector.connect', side_effect=mysql.connector.errors.InterfaceError('down')):
+            self.assertIsNone(get_chart_data(t, t + timedelta(days=1), 1))
+
+    def test_zoom_endpoint_returns_min_and_max(self):
+        self.client.force_login(User.objects.create_user('user', password='x'))
+        winch = Winch.objects.create(name='Winch 1')
+        t = datetime(2026, 12, 1, 10)
+        points = [(t, {'max_tension': 9000.0, 'min_tension': 900.0, 'max_payout': 50.0, 'speed': 1.0, 'count': 3})]
+        url = reverse('chart_data_zoom')
+        query = {'start': '2026-12-01T10:00:00Z', 'end': '2026-12-01T11:00:00Z', 'winch': winch.pk}
+        with patch('wwdb.views.get_chart_data', return_value=points) as fetch:
+            data = self.client.get(url, query).json()
+        self.assertEqual(fetch.call_args.args[:2], (t, t + timedelta(hours=1)))  # Zone dropped.
+        self.assertEqual((data['tension'][0]['value'], data['tension_min'][0]['value']), (9000.0, 900.0))
+        with patch('wwdb.views.get_chart_data', return_value='timeout'):
+            response = self.client.get(url, query)
+        self.assertEqual(response.status_code, 503)
+        self.assertIn('Zoom in further', response.json()['error'])

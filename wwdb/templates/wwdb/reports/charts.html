@@ -886,20 +886,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
                                 .then(
                                     function (response) {
-
-                                        if (
-                                            !response.ok
-                                        ) {
-
-                                            throw new Error(
-                                                "HTTP " +
-                                                response.status
-                                            );
-
-                                        }
-
-                                        return response.json();
-
+                                        // The server explains a refusal in {error: ...}.
+                                        return response.json()
+                                            .catch(function () { return {}; })
+                                            .then(function (body) {
+                                                if (!response.ok && !body.error) {
+                                                    body.error = "HTTP " + response.status;
+                                                }
+                                                return body;
+                                            });
                                     }
                                 )
 

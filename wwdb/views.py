@@ -246,170 +246,105 @@ def chart_data_zoom(request):
             raise ValueError("Invalid winch ID")
 
         winch = Winch.objects.get(id=int(winch_id))
-        data_pts = get_data_from_external_db(start, end, winch.id)
-        data_pts = auto_bin_to_target(data_pts, max_points=max_points)
-
-        data_t = [
-            {"date": dt.strftime("%Y-%m-%d %H:%M:%S"), "value": v["max_tension"]}
-            for dt, v in data_pts
-        ]
-        data_p = [
-            {"date": dt.strftime("%Y-%m-%d %H:%M:%S"), "value": v["max_payout"]}
-            for dt, v in data_pts
-        ]
-        data_s = [
-            {"date": dt.strftime("%Y-%m-%d %H:%M:%S"), "value": v["speed"]}
-            for dt, v in data_pts
-        ]
-        return JsonResponse({
-            "tension": data_t,
-            "payout": data_p,
-            "speed": data_s
-        })
+        # The page sends UTC-marked times; readings are stored without a zone.
+        start, end = start.replace(tzinfo=None), end.replace(tzinfo=None)
+        data_pts = get_chart_data(start, end, winch.id, max_points=max_points)
+        if data_pts == 'timeout':
+            return JsonResponse({"error": "That range took too long to load. Zoom in further."},
+                                status=503)
+        if data_pts is None:
+            return JsonResponse({"error": "Can't reach the winch database."}, status=503)
+        return JsonResponse(chart_series(data_pts))
 
     except Exception as e:
         logger.exception("chart_data_zoom failed")
         return JsonResponse({"error": str(e)}, status=400)
 
-def bin_data(data_points, *, bin_minutes: float) -> list:
+# How long one plot query may run before MySQL stops it.
+MAX_QUERY_SECONDS = 20
 
-    if not data_points:
-        return []
 
-    bin_delta = timedelta(minutes=bin_minutes)
-    binned = []
+def get_chart_data(start_date, end_date, winch_id, max_points=MAX_POINTS, db=None):
+    """Readings for the plots page: at most about `max_points` of them.
 
-    bin_start = data_points[0][0]
-    bin_end = bin_start + bin_delta
+    Returns a list of (time, values) in time order, values being
+    max_tension, min_tension, max_payout, speed and count. When the range
+    holds no more than `max_points` readings they come back as they are
+    (min and max tension equal). Otherwise MySQL groups them into equal
+    time bins and returns each bin's lowest and highest tension, highest
+    payout and average speed, so no peak is lost and no rows are loaded
+    into Python. A bin with no readings after one with some gets a point
+    of Nones, which the page shows as a gap.
 
-    bin_tens = []
-    bin_payouts = []
-    bin_speeds = []
-
-    for dt, vals in data_points:
-        while dt >= bin_end:
-            avg_t = (
-                sum(t for t in bin_tens if t is not None)
-                / len([t for t in bin_tens if t is not None])
-                if any(t is not None for t in bin_tens) else None
-            )
-
-            avg_p = (
-                sum(p for p in bin_payouts if p is not None)
-                / len([p for p in bin_payouts if p is not None])
-                if any(p is not None for p in bin_payouts) else None
-            )
-
-            avg_s = (
-                sum(s for s in bin_speeds if s is not None)
-                / len([s for s in bin_speeds if s is not None])
-                if any(s is not None for s in bin_speeds) else None
-            )
-
-            binned.append((bin_start, {
-                'max_tension': avg_t,
-                'max_payout': avg_p,
-                'speed': avg_s
-            }))
-
-            bin_start = bin_end
-            bin_end = bin_start + bin_delta
-
-            bin_tens = []
-            bin_payouts = []
-            bin_speeds = []
-
-        bin_tens.append(vals['max_tension'])
-        bin_payouts.append(vals['max_payout'])
-        bin_speeds.append(vals['speed'])
-
-    # Final partially filled bin
-    if bin_tens:
-        avg_t = (
-            sum(t for t in bin_tens if t is not None)
-            / len([t for t in bin_tens if t is not None])
-            if any(t is not None for t in bin_tens) else None
-        )
-
-        avg_p = (
-            sum(p for p in bin_payouts if p is not None)
-            / len([p for p in bin_payouts if p is not None])
-            if any(p is not None for p in bin_payouts) else None
-        )
-
-        avg_s = (
-            sum(s for s in bin_speeds if s is not None)
-            / len([s for s in bin_speeds if s is not None])
-            if any(s is not None for s in bin_speeds) else None
-        )
-
-        binned.append((bin_start, {
-            'max_tension': avg_t,
-            'max_payout': avg_p,
-            'speed': avg_s
-        }))
-
-    return binned
-
-def auto_bin_to_target(data_points, max_points=MAX_POINTS):
-
-    n = len(data_points)
-    if n <= max_points:
-        return data_points                        # already small
-
-    # overall timespan in seconds
-    total_sec = (data_points[-1][0] - data_points[0][0]).total_seconds()
-    if total_sec <= 0:
-        return data_points[:max_points]           # degenerate, just clip
-
-    bin_sec = max(MIN_BIN_SEC, ceil(total_sec / max_points))
-    bin_minutes = bin_sec / 60.0
-
-    binned = bin_data(data_points, bin_minutes=bin_minutes)
-
-    if len(binned) > max_points:
-        step = ceil(len(binned) / max_points)
-        binned = binned[::step]
-
-    return binned
-
-def get_data_from_external_db(start_date, end_date, winch_id):
+    Returns None when the winch database can't be read, and 'timeout' when
+    the query runs past MAX_QUERY_SECONDS.
+    """
+    hint = f'/*+ MAX_EXECUTION_TIME({MAX_QUERY_SECONDS * 1000}) */'
+    where = 'WHERE winch_id = %s AND date_time BETWEEN %s AND %s'
+    params = (winch_id, start_date, end_date)
     try:
-        conn = mysql.connector.connect(
-            **settings.WINCH_DATA_DB,
-            connection_timeout=5,
-        )
-        cursor = conn.cursor()
+        conn = mysql.connector.connect(**(db or settings.WINCH_DATA_DB), connection_timeout=5)
+        try:
+            cursor = conn.cursor()
+            cursor.execute(f'SELECT {hint} COUNT(*) FROM winch_data {where}', params)
+            (count,) = cursor.fetchone()
 
-        query = """
-            SELECT date_time, tension, payout, speed
-            FROM winch_data
-            WHERE winch_id = %s
-              AND date_time BETWEEN %s AND %s
-            ORDER BY date_time
-        """
+            if count <= max_points:
+                cursor.execute(
+                    f'SELECT {hint} date_time, tension, payout, speed FROM winch_data '
+                    f'{where} ORDER BY date_time', params)
+                return [
+                    (when, {'max_tension': tension, 'min_tension': tension,
+                            'max_payout': payout, 'speed': speed, 'count': 1})
+                    for when, tension, payout, speed in cursor.fetchall()
+                ]
 
-        cursor.execute(query, (winch_id, start_date, end_date))
-        rows = cursor.fetchall()
-
-        cursor.close()
-        conn.close()
-
-        return [
-            (
-                row[0],
-                {
-                    'max_tension': row[1],
-                    'max_payout': row[2],
-                    'speed': row[3]
-                }
-            )
-            for row in rows
-        ]
-
-    except Exception as e:
-        logger.exception("Error fetching data")
+            span = (end_date - start_date).total_seconds()
+            bin_seconds = max(MIN_BIN_SEC, ceil(span / max_points))
+            cursor.execute(
+                f'SELECT {hint} FLOOR(TIMESTAMPDIFF(SECOND, %s, date_time) / %s) AS bucket, '
+                'MIN(tension), MAX(tension), MAX(payout), AVG(speed), COUNT(*) '
+                f'FROM winch_data {where} GROUP BY bucket ORDER BY bucket',
+                (start_date, bin_seconds) + params)
+            rows = cursor.fetchall()
+        finally:
+            conn.close()
+    except mysql.connector.Error as error:
+        if getattr(error, 'errno', None) == 3024:  # Maximum execution time exceeded.
+            logger.warning('Plot query timed out: %s to %s', start_date, end_date)
+            return 'timeout'
+        logger.exception('Could not read the winch database')
         return None
+
+    def number(value):
+        return float(value) if value is not None else None  # AVG gives a Decimal.
+
+    points = []
+    previous = None
+    for bucket, min_t, max_t, max_p, speed, n in rows:
+        bucket = int(bucket)
+        if previous is not None and bucket > previous + 1:
+            points.append((start_date + timedelta(seconds=(previous + 1) * bin_seconds),
+                           {'max_tension': None, 'min_tension': None,
+                            'max_payout': None, 'speed': None, 'count': 0}))
+        points.append((start_date + timedelta(seconds=bucket * bin_seconds),
+                       {'max_tension': number(max_t), 'min_tension': number(min_t),
+                        'max_payout': number(max_p), 'speed': number(speed), 'count': n}))
+        previous = bucket
+    return points
+
+
+def chart_series(points):
+    """The plots page's series from get_chart_data's points: lists of
+    {date, value} for each of tension (the maxima), tension_min, payout
+    and speed."""
+    keys = {'tension': 'max_tension', 'tension_min': 'min_tension',
+            'payout': 'max_payout', 'speed': 'speed'}
+    return {
+        name: [{'date': when.strftime('%Y-%m-%d %H:%M:%S'), 'value': values[key]}
+               for when, values in points]
+        for name, key in keys.items()
+    }
 
 
 CHART_TIME_FORMATS = ('%Y-%m-%dT%H:%M:%S', '%Y-%m-%dT%H:%M',
@@ -479,55 +414,25 @@ def charts(request):
         )
         end_date = start_date + timedelta(days=MAX_DAYS)
 
-    data_tension = []
-    data_payout = []
-    data_speed = []
+    series = chart_series([])
 
     # Get chart data
     if winch:
-        data_points = get_data_from_external_db(
-            start_date,
-            end_date,
-            winch.id
-        )
+        data_points = get_chart_data(start_date, end_date, winch.id)
 
         if data_points == 'timeout':
             error_message = (
-                "Data processing timed out. "
+                "That range took too long to load. "
                 "Please select a smaller date range."
             )
-            db_connected = False
-            data_points = []
-
         elif data_points is None:
             db_connected = False
-            data_points = []
+        else:
+            series = chart_series(data_points)
 
-        # Reduce the number of points sent to the browser
-        data_points = auto_bin_to_target(
-            data_points,
-            MAX_POINTS
-        )
-
-        for dt, vals in data_points:
-            data_tension.append({
-                'date': dt.strftime('%Y-%m-%d %H:%M:%S'),
-                'value': vals['max_tension']
-            })
-
-            data_payout.append({
-                'date': dt.strftime('%Y-%m-%d %H:%M:%S'),
-                'value': vals['max_payout']
-            })
- 
-            data_speed.append({
-                'date': dt.strftime('%Y-%m-%d %H:%M:%S'),
-                'value': vals['speed']
-            })
-
-    data_json_tension = json.dumps(data_tension)
-    data_json_payout = json.dumps(data_payout)
-    data_json_speed = json.dumps(data_speed)
+    data_json_tension = json.dumps(series['tension'])
+    data_json_payout = json.dumps(series['payout'])
+    data_json_speed = json.dumps(series['speed'])
 
     form = DataFilterForm(initial={
         'start_date': start_date.date(),
