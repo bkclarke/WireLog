@@ -1324,16 +1324,6 @@ def wiredetail(request, pk):
     })
 
 
-class WireEdit(UpdateView):
-    model = Wire
-    template_name="wwdb/inventories/wireedit.html"
-    fields=['wirerope','manufacturerid','nsfid','dateacquired','notes','status','factorofsafety']
-    
-    def get_form(self):
-        form = super().get_form()
-        form.fields['dateacquired'].widget = DateTimePickerInput()
-        return form
-
 def wireedit(request, id):
     context ={}
     obj = Wire.objects.get(id=id)

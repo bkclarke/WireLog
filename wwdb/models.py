@@ -920,7 +920,8 @@ class OwnershipStatus(models.Model):
 class Wire(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)  
     wirerope = models.ForeignKey(WireRopeData, models.DO_NOTHING, db_column='WireRopeId', blank=True, null=True, verbose_name='Wire type')    
-    manufacturerid = models.TextField(db_column='ManufacturerId', blank=True, null=True, verbose_name='Manufacturer id', validators=[validate_commas])  
+    manufacturerid = models.TextField(db_column='ManufacturerId', blank=True, null=True, verbose_name='Manufacturer serial number', validators=[validate_commas],
+                                      help_text="The cable maker's serial number for this length of cable, as on its reel tag or test certificate.")
     nsfid = models.TextField(db_column='NsfId', blank=True, null=True, verbose_name='Tension member ID', validators=[validate_commas],
                              help_text='The NSF Wire Pool ID for pool wires, or your own ID otherwise.')  
     dateacquired = models.DateField(db_column='DateAcquired', blank=True, null=True, verbose_name='Date acquired', validators=[MaxValueValidator(limit_value=date.today)])  

@@ -736,6 +736,7 @@ class WireEditForm(ModelForm):
         model = Wire
         fields = [
             'nsfid',
+            'manufacturerid',
             'wirerope',
             'dateacquired',
             'status',
@@ -752,6 +753,9 @@ class WireEditForm(ModelForm):
             ),
             "nsfid": forms.TextInput(
                 attrs={"class": "form-control", "style": "max-width: 100%;", "placeholder": "Tension member ID"}
+            ),
+            "manufacturerid": forms.TextInput(
+                attrs={"class": "form-control", "style": "max-width: 100%;", "placeholder": "Manufacturer serial number"}
             ),
             "wirerope": forms.Select(
                 attrs={"class": "form-control", "style": "max-width: 100%;"}
@@ -854,6 +858,7 @@ class WireAddForm(ModelForm):
         model = Wire
         fields = [
             'nsfid',
+            'manufacturerid',
             'wirerope',
             'dateacquired',
             'status',
@@ -870,6 +875,9 @@ class WireAddForm(ModelForm):
             ),
             "nsfid": forms.TextInput(
                 attrs={"class": "form-control", "style": "max-width: 100%;", "placeholder": "Tension member ID"}
+            ),
+            "manufacturerid": forms.TextInput(
+                attrs={"class": "form-control", "style": "max-width: 100%;", "placeholder": "Manufacturer serial number"}
             ),
             "wirerope": forms.Select(
                 attrs={"class": "form-control", "style": "max-width: 100%;"}

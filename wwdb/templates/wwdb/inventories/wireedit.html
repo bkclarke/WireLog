@@ -11,9 +11,18 @@
 <form action="" method="post" data-modal-form>
     {% csrf_token %}
 
-    <div class="form-group mb-3">
-        {{ form.nsfid.label_tag }}
-        {{ form.nsfid }}
+    <div class="form-row">
+        <div class="form-group col-md-6 mb-3">
+            {{ form.nsfid.label_tag }}
+            {{ form.nsfid }}
+            {% if form.nsfid.errors %}<div class="text-danger small">{{ form.nsfid.errors }}</div>{% endif %}
+        </div>
+        <div class="form-group col-md-6 mb-3">
+            {{ form.manufacturerid.label_tag }}
+            {{ form.manufacturerid }}
+            <small class="form-text text-muted">{{ form.manufacturerid.help_text }}</small>
+            {% if form.manufacturerid.errors %}<div class="text-danger small">{{ form.manufacturerid.errors }}</div>{% endif %}
+        </div>
     </div>
 
     <div class="form-group mb-3">

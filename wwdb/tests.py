@@ -1314,3 +1314,20 @@ class StorageDrumTests(TestCase):
         Wire.objects.create(nsfid='0099')
         html = self.client.get(reverse('wirelist')).content.decode()
         self.assertEqual(html.count('Storage drum</span>'), 0)
+
+
+class ManufacturerSerialNumberTests(TestCase):
+    """The cable maker's serial number: labelled as such, and editable."""
+
+    def setUp(self):
+        from .models import Wire
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.wire = Wire.objects.create(nsfid='0043', manufacturerid='R-12345')
+
+    def test_shown_on_the_page_and_in_both_forms(self):
+        self.assertContains(self.client.get(reverse('wiredetail', args=[self.wire.pk])), 'Manufacturer serial number')
+        for url in (reverse('wireadd'), reverse('wireedit', args=[self.wire.pk])):
+            response = self.client.get(url)
+            self.assertIn('manufacturerid', response.context['form'].fields)
+            self.assertContains(response, 'Manufacturer serial number')
+        self.assertContains(self.client.get(reverse('wireedit', args=[self.wire.pk])), 'value="R-12345"')
