@@ -15,8 +15,10 @@ from django.db import transaction
 from django.test import TestCase
 from django.urls import URLPattern, URLResolver, get_resolver, reverse
 
+from .forms import StartCastForm
 from .models import (
-    Breaktest, Cast, Location, Lubrication, Winch, Wire, WireRopeData,
+    Breaktest, Cast, DeploymentType, Location, Lubrication, Winch, Wire,
+    WireRopeData,
 )
 
 
@@ -202,3 +204,57 @@ class WireListTests(TestCase):
         Wire.objects.create(status=True, wirerope=WireRopeData.objects.create(name='No load'))
         Wire.objects.create(status=True)  # No wire rope data at all.
         self.assertEqual(self.client.get(reverse('wirelist')).status_code, 200)
+
+
+class ActiveStatusTests(TestCase):
+    """Only active deployment types and winches are offered for new casts."""
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_user('user', password='x'))
+
+    def test_new_records_are_active_by_default(self):
+        self.assertTrue(DeploymentType.objects.create(name='CTD').status)
+        self.assertTrue(Winch.objects.create(name='Winch 1').status)
+
+    def test_add_dialogs_start_ticked_and_say_what_active_means(self):
+        for name, hint in (
+            ('deploymenttableadd', 'Only active deployment types can be chosen for new casts.'),
+            ('winchtableadd', 'Only active winches can be chosen for new casts'),
+        ):
+            with self.subTest(dialog=name):
+                html = self.client.get(reverse(name)).content.decode()
+                self.assertRegex(html, r'<input[^>]*name="status"[^>]*checked')
+                self.assertIn('Active', html)
+                self.assertIn(hint, html)
+
+    def test_cast_start_offers_only_active_records(self):
+        active = DeploymentType.objects.create(name='CTD')
+        inactive = DeploymentType.objects.create(name='Coring', status=False)
+        winch = Winch.objects.create(name='Winch 1')
+        idle_winch = Winch.objects.create(name='Winch 2', status=False)
+        form = StartCastForm()
+        self.assertQuerySetEqual(form.fields['deploymenttype'].queryset, [active])
+        self.assertQuerySetEqual(form.fields['winch'].queryset, [winch])
+        self.assertNotIn(inactive, form.fields['deploymenttype'].queryset)
+        self.assertNotIn(idle_winch, form.fields['winch'].queryset)
+
+    def test_lists_show_active_or_inactive(self):
+        DeploymentType.objects.create(name='Coring', status=False)
+        Winch.objects.create(name='Winch 1')
+        self.assertContains(self.client.get(reverse('deploymentlist')), 'Inactive')
+        self.assertContains(self.client.get(reverse('winchlist')), '<td>Active</td>', html=False)
+
+    def test_migration_activates_blank_statuses(self):
+        from importlib import import_module
+        migration = import_module('wwdb.migrations.0013_active_deployments_and_winches')
+        deployment = DeploymentType.objects.create(name='Old', status=None)
+        winch = Winch.objects.create(name='Old', status=None)
+        retired = DeploymentType.objects.create(name='Retired', status=False)
+
+        from django.db import connection
+        migration.activate_blank_statuses(apps, connection.schema_editor())
+
+        deployment.refresh_from_db(); winch.refresh_from_db(); retired.refresh_from_db()
+        self.assertTrue(deployment.status)
+        self.assertTrue(winch.status)
+        self.assertFalse(retired.status)

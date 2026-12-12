@@ -583,7 +583,8 @@ class TerminationType(models.Model):
 
 class DeploymentType(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)  
-    status = models.BooleanField(db_column='Status', blank=True, null=True, verbose_name='Status')  
+    status = models.BooleanField(db_column='Status', blank=True, null=True, default=True, verbose_name='Active',
+                                 help_text='Only active deployment types can be chosen for new casts.')
     name = models.TextField(db_column='Name', null=True, verbose_name='Name', validators=[validate_commas])
     equipment = models.TextField(db_column='Equipment', blank=True, null=True, verbose_name='Equipment', validators=[validate_commas])  
     notes = models.TextField(db_column='Notes', blank=True, null=True, verbose_name='Notes', validators=[validate_commas])  
@@ -685,7 +686,8 @@ class Winch(models.Model):
     ship = models.TextField(db_column='Ship', blank=True, null=True, verbose_name='Ship', validators=[validate_commas])  
     institution = models.TextField(db_column='Institution', blank=True, null=True, verbose_name='Institution', validators=[validate_commas])  
     manufacturer = models.TextField(db_column='Manufacturer', blank=True, null=True, verbose_name='Manufacturer', validators=[validate_commas])  
-    status = models.BooleanField(db_column='Status', blank=True, null=True, verbose_name='Status')  
+    status = models.BooleanField(db_column='Status', blank=True, null=True, default=True, verbose_name='Active',
+                                 help_text='Only active winches can be chosen for new casts and wire assignments.')
 
     class Meta:
         managed = True

@@ -684,7 +684,8 @@ class CruiseTableForm(forms.ModelForm):
         }
 
 class DeploymentTableForm(forms.ModelForm):
-    status = forms.BooleanField(required=False)
+    status = forms.BooleanField(required=False, initial=True, label='Active',
+                                help_text='Only active deployment types can be chosen for new casts.')
 
     class Meta:
         model = DeploymentType
@@ -712,7 +713,8 @@ class DeploymentTableForm(forms.ModelForm):
         }
 
 class WinchTableForm(forms.ModelForm):
-    status = forms.BooleanField(required=False)
+    status = forms.BooleanField(required=False, initial=True, label='Active',
+                                help_text='Only active winches can be chosen for new casts and wire assignments.')
 
     class Meta:
         model = Winch

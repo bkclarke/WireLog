@@ -3,8 +3,8 @@
 
 {% block content %}
 <div class="winch-entry">
-    <h2>{{winch.id}}</h2>
-    <p>{{winch.locationid}}</p>
+    <h2>{{winch.name}}</h2>
+    <p>Status: {{winch.status|yesno:"Active,Inactive,Inactive"}}</p>
     <p>{{winch.ship}}</p>
     <p>{{winch.institution}}</p>
     <p>{{winch.manufacturer}}</p>

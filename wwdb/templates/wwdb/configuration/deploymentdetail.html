@@ -6,7 +6,7 @@
     <h2>{{deploymenttype.name}}</h2>
     <p>Equipment: {{deploymenttype.equipment}}</p>
     <p>Notes: {{deploymenttype.notes}}</p>
-    <p>Status: {{deploymenttype.status}}</p>
+    <p>Status: {{deploymenttype.status|yesno:"Active,Inactive,Inactive"}}</p>
 </div>
 <a href="{% url 'deploymentedit' deploymenttype.pk %}"> Edit Deployment</a>
 {% endblock content %}

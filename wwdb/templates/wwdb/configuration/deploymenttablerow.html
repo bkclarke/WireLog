@@ -3,7 +3,7 @@
 <tr>
     <td>{{ deployment.name }}</td>
     <td>{{ deployment.equipment }}</td>
-    <td>{{ deployment.status }}</td>
+    <td>{{ deployment.status|yesno:"Active,Inactive,Inactive" }}</td>
     <td>{{ deployment.notes }}</td>
     <td class="actions-col">
         {% url 'deploymenttableedit' deployment.pk as edit_url %}
