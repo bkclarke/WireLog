@@ -1032,3 +1032,11 @@ class LubricationListTests(TestCase):
         response = self.client.get(reverse('lubricationlist'))
         headers = re.findall(r'<th[^>]*>([^<]+)</th>', response.content.decode())
         self.assertEqual(headers, ['Date', 'Wire', 'Lube type', 'Length lubed (m)', 'Notes', 'Actions'])
+
+
+class CutbackListTests(TestCase):
+    def test_no_end_tag_columns(self):
+        self.client.force_login(User.objects.create_user('operator', password='x'))
+        response = self.client.get(reverse('cutbackreterminationlist'))
+        headers = re.findall(r'<th[^>]*>([^<]+)</th>', response.content.decode())
+        self.assertEqual(headers, ['Date', 'Wire', 'End', 'Length after cutback (m)', 'Notes', 'Actions'])

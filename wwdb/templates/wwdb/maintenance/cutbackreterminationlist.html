@@ -14,9 +14,7 @@
             <th>Date</th>
             <th>Wire</th>
             <th>End</th>
-            <th>Wet end tag</th>
-            <th>Dry end tag</th>
-            <th>Length after cutback</th>
+            <th>Length after cutback (m)</th>
             <th>Notes</th>
             <th class="actions-col all" data-orderable="false">Actions</th>
         </tr>
@@ -26,8 +24,6 @@
         <td>{{ cutbackretermination.format_date }}</td>
         <td>{{ cutbackretermination.wire|default:"" }}</td>
         <td>{{ cutbackretermination.get_end_display }}</td>
-        <td>{{ cutbackretermination.wetendtag|default_if_none:"" }}</td>
-        <td>{{ cutbackretermination.dryendtag|default_if_none:"" }}</td>
         <td>{{ cutbackretermination.lengthaftercutback|default_if_none:"" }}</td>
         <td>{{ cutbackretermination.notes|default:"" }}</td>
         <td class="actions-col">
