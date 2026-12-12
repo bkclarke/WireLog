@@ -292,7 +292,7 @@ table.dataTable tbody td.dataTables_empty {
     z-index: 1020;
     display: flex;
     align-items: center;
-    padding: 0.1rem 1rem;
+    padding: 0.26rem 1rem;
     background-color: #e9ecef;
     color: #5a6169;
     font-size: 0.9rem;
