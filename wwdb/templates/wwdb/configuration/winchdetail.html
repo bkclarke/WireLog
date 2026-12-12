@@ -25,17 +25,19 @@ One winch: its details, UDP streams and logging settings together
     <span class="badge badge-secondary">Inactive</span>
     {% endif %}
     <span class="text-muted small">{{ winch.status|yesno:"Can be chosen,Can't be chosen,Can't be chosen" }} for new casts and wire assignments</span>
-    {% url 'winchtableedit' winch.pk as edit_url %}
-    <button type="button" class="btn btn-outline-primary btn-sm ml-auto"
-            data-form-url="{{ edit_url }}" data-title="Edit winch">
-        <i class="bi bi-pencil" aria-hidden="true"></i> Edit details
-    </button>
 </div>
 
 <div class="row">
     <div class="col-md-6 mb-4">
         <div class="card h-100">
-            <h2 class="card-header h5">Details</h2>
+            <div class="card-header d-flex align-items-center">
+                <h2 class="h5 mb-0">Details</h2>
+                {% url 'winchtableedit' winch.pk as edit_url %}
+                <button type="button" class="btn btn-outline-primary btn-sm ml-auto"
+                        data-form-url="{{ edit_url }}" data-title="Edit winch">
+                    <i class="bi bi-pencil" aria-hidden="true"></i> Edit details
+                </button>
+            </div>
             <dl class="card-body row mb-0">
                 <dt class="col-sm-5 font-weight-normal text-muted">Manufacturer</dt>
                 <dd class="col-sm-7">{{ winch.manufacturer|default:"—" }}</dd>
