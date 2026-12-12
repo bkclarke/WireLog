@@ -147,7 +147,7 @@ document.addEventListener('DOMContentLoaded', function () {
         return [timeText(params[0].value[0]),
                 'Tension: ' + tension,
                 'Payout: ' + round(by['Payout'], 1) + ' m',
-                'Speed: ' + round(by['Speed'], 2) + ' m/s'].join('<br>');
+                'Speed: ' + round(by['Speed'], 2) + ' m/min'].join('<br>');
     }
 
     function render() {
@@ -212,7 +212,7 @@ document.addEventListener('DOMContentLoaded', function () {
             yAxis: [
                 { type: 'value', name: 'Tension (lbs)', position: 'left', scale: true },
                 { type: 'value', name: 'Payout (m)', position: 'right', scale: true, splitLine: { show: false } },
-                { type: 'value', name: 'Speed (m/s)', position: 'right', offset: 75, splitLine: { show: false } },
+                { type: 'value', name: 'Speed (m/min)', position: 'right', offset: 75, splitLine: { show: false } },
             ],
             graphic: hasData ? [] : [{ type: 'text', left: 'center', top: 'middle', silent: true,
                 style: { text: 'No data for winch ' + winchName + ' in this range', fill: '#888', fontSize: 16 } }],

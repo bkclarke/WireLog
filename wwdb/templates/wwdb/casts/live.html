@@ -70,7 +70,8 @@ file every second, so a reading is one to two seconds old when shown.
     .live-trace { height: 200px; margin-top: 8px; }
     .live-tile { border: 1px solid #dee2e6; border-radius: .25rem; padding: 8px 10px; margin-bottom: 8px; min-height: 92px; }
     .live-label { font-size: .8rem; color: #6c757d; }
-    .live-value { font-size: 1.6rem; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+    .live-value { font-size: 1.6rem; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .live-unit { font-size: .55em; font-weight: 400; color: #6c757d; margin-left: .2em; }
     .live-sub { font-size: .8rem; color: #6c757d; }
     .live-banner { display: none; padding: 6px 20px; font-weight: 600; }
     .live-banner.over { display: block; background: #dc3545; color: #fff; }
@@ -227,10 +228,21 @@ document.addEventListener('DOMContentLoaded', function () {
             banner.textContent = 'Above the alarm setpoint: ' + fmt(tension, 0) + ' lbs (alarm ' + fmt(info.alarm, 0) + ')';
         }
 
-        card.field('payout').textContent = r ? fmt(r.payout, 1) + ' m' : '–';
-        card.field('speed').textContent = r ? fmt(Math.abs(r.speed), 1) + ' m/s' : '–';
+        // A tile's value, its unit smaller beside it; '–' without one
+        function show(name, value, unit) {
+            var el = card.field(name);
+            el.textContent = value == null ? '–' : value;
+            if (value != null) {
+                var u = document.createElement('span');
+                u.className = 'live-unit';
+                u.textContent = unit;
+                el.appendChild(u);
+            }
+        }
+        show('payout', r ? fmt(r.payout, 1) : null, 'm');
+        show('speed', r ? fmt(Math.abs(r.speed), 1) : null, 'm/min');
         card.field('direction').textContent = r ? card.direction : '';
-        card.field('mark').textContent = info.meter_mark == null ? '–' : fmt(info.meter_mark, 0) + ' m';
+        show('mark', info.meter_mark == null ? null : fmt(info.meter_mark, 0), 'm');
         card.field('age').textContent = info.age_seconds == null ? '–' : Math.max(0, Math.round(info.age_seconds)) + ' s ago';
         card.field('time').textContent = r ? r.time.replace('T', ' ') : '';
 
