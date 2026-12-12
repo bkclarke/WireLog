@@ -463,6 +463,17 @@ class NavigationTests(TestCase):
         for section in ('Equipment', 'Maintenance', 'Setup'):
             self.assertNotContains(response, f'>{section}</a>')
 
+    def test_log_in_and_log_out_are_in_the_top_nav(self):
+        login_link = f'<a href="{reverse("login")}" class="btn btn-outline-secondary btn-sm">Log in</a>'
+        logout_link = f'<a href="{reverse("logout")}" class="btn btn-outline-secondary btn-sm">Log out</a>'
+        self.assertContains(self.client.get(reverse('home')), login_link, html=True)
+        # Not on the login page itself, where it would link to the same page.
+        self.assertNotContains(self.client.get(reverse('login')), 'Log in</a>')
+        self.client.force_login(self.user)
+        response = self.client.get(reverse('home'))
+        self.assertContains(response, logout_link, html=True)
+        self.assertNotContains(response, 'fixed-bottom')
+
     def test_users_see_the_sections_without_system(self):
         self.client.force_login(self.user)
         self.assertEqual(self.header_titles(self.client.get(reverse('wirelist'))), self.USER_SECTIONS)

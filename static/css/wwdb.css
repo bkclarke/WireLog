@@ -1,7 +1,3 @@
-.login-control {
-    display: block;
-    float: right;
-}
 
 
 .top-button-container {
@@ -115,10 +111,6 @@
 }
 
 
-.nav-item-bottom {
-    font-size: 0.8rem;
-    font-weight: 400;
-}
 
 .navbar-bottom {
     display: flex;
