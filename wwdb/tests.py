@@ -151,7 +151,7 @@ class AdminOnlyTests(TestCase):
             with self.subTest(url=url):
                 self.client.force_login(self.user)
                 self.assertEqual(self.client.get(url).status_code, 403)
-                self.assertEqual(self.client.post(url, {'name': 'Changed', 'controller_id': 9}).status_code, 403)
+                self.assertEqual(self.client.post(url, {'name': 'Changed', 'model': 'X'}).status_code, 403)
                 self.client.force_login(self.admin)
                 self.assertEqual(self.client.get(url).status_code, 200)
         winch.refresh_from_db()
@@ -414,14 +414,15 @@ class WinchPageTests(TestCase):
         url = f"{reverse('udpstream_add')}?winch={self.winch.pk}"
         self.assertEqual(self.client.get(url).context['form']['winch'].value(), str(self.winch.pk))
         response = self.client.post(url, {'winch': self.winch.pk, 'listen_address': '0.0.0.0',
-                                          'port': 5001, 'enabled': 'on'})
+                                          'port': 5001, 'message_format': 'lci90', 'enabled': 'on'})
         self.assertRedirects(response, self.page)
         self.assertTrue(UDPStream.objects.filter(winch=self.winch, port=5001).exists())
 
     def test_editing_and_deleting_a_stream_return_to_its_winch_page(self):
         self.client.force_login(self.admin)
         response = self.client.post(reverse('udpstream_edit', args=[self.stream.pk]),
-                                    {'winch': self.winch.pk, 'listen_address': '0.0.0.0', 'port': 5002})
+                                    {'winch': self.winch.pk, 'listen_address': '0.0.0.0', 'port': 5002,
+                                     'message_format': 'lci90'})
         self.assertRedirects(response, self.page)
         response = self.client.post(reverse('udpstream_delete', args=[self.stream.pk]))
         self.assertRedirects(response, self.page)
@@ -587,39 +588,162 @@ class NavigationTests(TestCase):
                 self.assertRedirects(self.client.get(old), new, fetch_redirect_response=False)
 
 
-class WinchControllerIdTests(TestCase):
-    """Each winch's controller ID is its LCI-90's ID, which starts its messages."""
+class FeetAndKilonewtons:
+    """A test-only format, unlike the LCI-90 in every way the registry allows: several readings
+    a message, no time, no speed, no device ID, feet and kilonewtons: "<payout ft>;<tension kN>|...".
+    Built from no real monitor."""
+
+    key, name, has_device_id, device_id_help = 'test-ftkn', 'Test ft/kN', False, ''
+
+    def parse(self, text):
+        from wwdb.formats import FEET_TO_METERS, KILONEWTONS_TO_POUNDS, MessageFormat, ParseError, Reading
+        readings = []
+        for part in text.split('|'):
+            fields = part.split(';')
+            if len(fields) != 2:
+                raise ParseError(f'expected payout;tension, got {part!r}')
+            readings.append(Reading(payout=MessageFormat.number(fields[0], 'payout') * FEET_TO_METERS,
+                                    tension=MessageFormat.number(fields[1], 'tension') * KILONEWTONS_TO_POUNDS))
+        return readings
+
+    def encode(self, reading, device_id=None):
+        from wwdb.formats import FEET_TO_METERS, KILONEWTONS_TO_POUNDS
+        return f'{reading.payout / FEET_TO_METERS:.2f};{reading.tension / KILONEWTONS_TO_POUNDS:.3f}'
+
+
+class MessageFormatTests(TestCase):
+    """Message formats are built in, one per monitor model; each stream picks one (#25)."""
 
     def setUp(self):
+        from wwdb import formats
         self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.lci = formats.get('lci90')
+        patcher = patch.dict(formats.FORMATS, {FeetAndKilonewtons.key: FeetAndKilonewtons()})
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
-    def test_a_new_winch_without_one_uses_its_database_id(self):
-        winch = Winch.objects.create(name='Winch 1')
-        winch.refresh_from_db()
-        self.assertEqual(winch.controller_id, winch.pk)
+    def test_lci90_reads_each_field(self):
+        reading, = self.lci.parse('7,2026-12-11 14:00:00,150.5,-20.0,1800')
+        self.assertEqual((reading.device_id, reading.time, reading.payout, reading.speed, reading.tension),
+                         ('7', datetime(2026, 12, 11, 14), 150.5, -20.0, 1800.0))
 
-    def test_a_chosen_controller_id_is_kept(self):
-        winch = Winch.objects.create(name='Winch 1', controller_id=42)
-        winch.refresh_from_db()
-        self.assertEqual(winch.controller_id, 42)
+    def test_lci90_refuses_what_the_logger_always_refused(self):
+        from wwdb.formats import ParseError
+        for message, reason in (
+                ('1,2026-12-11 14:00:00,150,20', 'expected 5 comma-separated fields, got 4'),
+                ('1,2026-12-11 14:00:00,150,20,1800,9', 'got 6'),
+                ('A,2026-12-11 14:00:00,150,20,1800', 'controller ID is not a whole number'),
+                ('1,11/12/2026 14:00,150,20,1800', 'time is not YYYY-MM-DD HH:MM:SS'),
+                ('1,2026-12-11 14:00:00,x,20,1800', 'payout is not a number'),
+                ('1,2026-12-11 14:00:00,150,nan,1800', 'speed is not finite'),
+                ('1,2026-12-11 14:00:00,150,20,inf', 'tension is not finite')):
+            with self.subTest(message=message), self.assertRaisesMessage(ParseError, reason):
+                self.lci.parse(message)
 
-    def test_the_winch_dialog_edits_the_controller_id(self):
-        winch = Winch.objects.create(name='Winch 1')
-        url = reverse('winchtableedit', args=[winch.pk])
-        self.assertIn('controller_id', self.client.get(url).context['form'].fields)
-        self.client.post(url, {'name': 'Winch 1', 'status': 'on', 'controller_id': 42})
-        winch.refresh_from_db()
-        self.assertEqual(winch.controller_id, 42)
-        # Cleared, it goes back to the database id.
-        self.client.post(url, {'name': 'Winch 1', 'status': 'on', 'controller_id': ''})
-        winch.refresh_from_db()
-        self.assertEqual(winch.controller_id, winch.pk)
+    def test_lci90_encodes_what_it_reads(self):
+        from wwdb.formats import Reading
+        message = self.lci.encode(Reading(payout=150.04, speed=20, tension=1800.4,
+                                          time=datetime(2026, 12, 11, 14)), '3')
+        self.assertEqual(message, '3,2026-12-11 14:00:00,150.0,20.0,1800')
+        self.assertEqual(self.lci.parse(message)[0].payout, 150.0)
 
-    def test_the_winch_page_shows_the_controller_id(self):
-        winch = Winch.objects.create(name='Winch 1', controller_id=42)
-        response = self.client.get(reverse('winchdetail', args=[winch.pk]))
-        self.assertContains(response, 'Controller ID')
-        self.assertContains(response, '<dd class="col-sm-7">42 ')
+    def test_the_device_id_must_match_and_names_the_format(self):
+        from wwdb.formats import ParseError, StreamDecoder
+        decoder = StreamDecoder(self.lci, '01')
+        when = datetime(2026, 12, 11, 14, 0, 5)
+        self.assertEqual(decoder.decode(b'1,2026-12-11 14:00:00,150,20,1800\n', when),
+                         [(datetime(2026, 12, 11, 14), 150.0, 20.0, 1800.0)])
+        with self.assertRaisesMessage(ParseError, 'LCI-90: device ID 2, expected 01'):
+            decoder.decode(b'2,2026-12-11 14:00:00,150,20,1800', when)
+        with self.assertRaisesMessage(ParseError, 'LCI-90: expected 5 comma-separated fields'):
+            decoder.decode(b'hello', when)
+        with self.assertRaisesMessage(ParseError, 'LCI-90: not text'):
+            decoder.decode(b'\xff\xfe', when)
+        # No device ID on the stream: any controller
+        self.assertEqual(len(StreamDecoder(self.lci, '').decode(b'9,2026-12-11 14:00:00,1,0,0', when)), 1)
+
+    def test_a_format_without_time_speed_or_id_in_other_units(self):
+        from wwdb.formats import StreamDecoder
+        decoder = StreamDecoder(FeetAndKilonewtons(), device_id='ignored')
+        first = datetime(2026, 12, 11, 14)
+        (time, payout, speed, tension), = decoder.decode(b'1000;10', first)
+        self.assertEqual(time, first)  # the receive time
+        self.assertAlmostEqual(payout, 304.8)
+        self.assertAlmostEqual(tension, 2248.0894)
+        self.assertEqual(speed, 0)  # nothing to work it out from yet
+        # Half a second on, 2 ft further out: 1.2192 m/s = 73.152 m/min. Two readings in one message.
+        readings = decoder.decode(b'1002;10|1004;10', first + timedelta(seconds=0.5))
+        self.assertEqual(len(readings), 2)
+        self.assertAlmostEqual(readings[0][2], 73.152)
+
+    def test_streams_choose_a_format_and_keep_a_device_id_only_when_it_has_one(self):
+        winch = Winch.objects.create(name='CTD')
+        url = f"{reverse('udpstream_add')}?winch={winch.pk}"
+        choices = dict(self.client.get(url).context['form'].fields['message_format'].choices)
+        self.assertEqual(choices['lci90'], 'LCI-90')
+        self.assertEqual(choices['test-ftkn'], 'Test ft/kN')
+        self.client.post(url, {'winch': winch.pk, 'listen_address': '0.0.0.0', 'port': 5001,
+                               'message_format': 'lci90', 'device_id': ' 4 ', 'enabled': 'on'})
+        self.client.post(url, {'winch': winch.pk, 'listen_address': '0.0.0.0', 'port': 5002,
+                               'message_format': 'test-ftkn', 'device_id': '4', 'enabled': 'on'})
+        self.assertEqual([(s.message_format, s.device_id) for s in winch.udp_streams.order_by('port')],
+                         [('lci90', '4'), ('test-ftkn', '')])
+        response = self.client.post(url, {'winch': winch.pk, 'listen_address': '0.0.0.0', 'port': 5003,
+                                          'message_format': 'nmea', 'enabled': 'on'})
+        self.assertContains(response, 'Select a valid choice.')
+        # The winch page and Logging status show it; reports name the monitor from it
+        page = self.client.get(reverse('winchdetail', args=[winch.pk])).content.decode()
+        self.assertIn('<td>LCI-90</td>', page)
+        self.assertNotIn('Controller ID', page)
+        self.assertIn('LCI-90 <span class="text-muted small">(device 4)</span>',
+                      self.client.get(reverse('logging_status')).content.decode())
+        self.assertEqual(winch.monitoring_system, 'LCI-90, Test ft/kN')
+        winch.tension_monitoring_system = 'LCI-90i'
+        self.assertEqual(winch.monitoring_system, 'LCI-90i')
+
+    def test_the_logger_and_simulator_use_the_formats(self):
+        source = open('/app/listen_write.py').read()
+        self.assertIn('readings = stream["decoder"].decode(data, received_at)', source)
+        self.assertIn('stream["last_error"] = stream["parse_error"] = str(error)', source)
+        self.assertNotIn('controller_id', source)
+        from wwdb.management.commands.simulate_winch import Command
+        parser = Command().create_parser('manage.py', 'simulate_winch')
+        self.assertEqual(parser.parse_args(['--format', 'test-ftkn']).format, 'test-ftkn')
+
+
+class StreamFormatMigrationTests(TransactionTestCase):
+    """Migration 0041: every stream is an LCI-90 with its winch's controller ID (#25)."""
+
+    def test_streams_get_the_lci90_and_their_winchs_controller_id(self):
+        from django.db import connection
+        from django.db.migrations.executor import MigrationExecutor
+        before, after = [('wwdb', '0040_load_cells')], [('wwdb', '0041_stream_message_format')]
+        executor = MigrationExecutor(connection)
+        executor.migrate(before)
+        try:
+            old = executor.loader.project_state(before).apps
+            Winch_ = old.get_model('wwdb', 'Winch')
+            chosen = Winch_.objects.create(name='CTD', controller_id=42)
+            default = Winch_.objects.create(name='Trawl')
+            Winch_.objects.filter(pk=default.pk).update(controller_id=None)
+            Stream = old.get_model('wwdb', 'UDPStream')
+            Stream.objects.create(winch=chosen, port=5000)
+            Stream.objects.create(winch=default, port=5001)
+            executor = MigrationExecutor(connection)
+            executor.migrate(after)
+            new = executor.loader.project_state(after).apps
+            streams = new.get_model('wwdb', 'UDPStream').objects.order_by('port')
+            self.assertEqual([(s.message_format, s.device_id) for s in streams],
+                             [('lci90', '42'), ('lci90', str(default.pk))])
+            # And back
+            executor = MigrationExecutor(connection)
+            executor.migrate(before)
+            old = executor.loader.project_state(before).apps
+            self.assertEqual(old.get_model('wwdb', 'Winch').objects.get(name='CTD').controller_id, 42)
+        finally:
+            executor = MigrationExecutor(connection)
+            executor.loader.build_graph()
+            executor.migrate(executor.loader.graph.leaf_nodes())
 
 
 class WireMoveTests(TestCase):

@@ -968,9 +968,6 @@ class Winch(models.Model):
     serial_number = models.TextField(blank=True, null=True, verbose_name='Serial number', validators=[validate_commas])
     status = models.BooleanField(db_column='Status', blank=True, null=True, default=True, verbose_name='Active',
                                  help_text='Only active winches can be chosen for new casts and wire assignments.')
-    controller_id = models.PositiveIntegerField(
-        null=True, blank=True, verbose_name='Controller ID',
-        help_text="The ID set on this winch's LCI-90 controller. The controller puts it at the start of each message, which is how the logger tells which controller sent it. Leave blank to use the winch's database id.")
 
     class Meta:
         managed = True
@@ -978,16 +975,17 @@ class Winch(models.Model):
         verbose_name_plural = "Winch"
         ordering = ['name']
 
-    def save(self, *args, **kwargs):
-        super().save(*args, **kwargs)
-        # A winch with no controller ID of its own expects its database id,
-        # which exists only once the winch is saved.
-        if self.controller_id is None:
-            self.controller_id = self.pk
-            type(self).objects.filter(pk=self.pk).update(controller_id=self.pk)
-
     def get_absolute_url(self):
         return reverse('winchdetail', kwargs={'pk':self.pk})
+
+    @property
+    def monitoring_system(self):
+        """The tension monitoring system for reports: as entered, else the message format of
+        its enabled UDP streams (#25)."""
+        if self.tension_monitoring_system:
+            return self.tension_monitoring_system
+        names = sorted({s.format.name for s in self.udp_streams.filter(enabled=True)})
+        return ', '.join(names)
 
     def __str__(self):
         return str(self.name)
@@ -1159,6 +1157,14 @@ class UDPStream(models.Model):
         default=True,
         verbose_name='Enabled'
     )
+    # What the monitor on this stream sends (wwdb/formats), and which device it is (#25)
+    message_format = models.CharField(
+        max_length=40, default='lci90', verbose_name='Message format',
+        help_text="The winch monitor's model. Each sends its own message format.")
+    device_id = models.CharField(
+        max_length=40, blank=True, verbose_name='Device ID',
+        help_text='For formats whose messages name the device, e.g. the LCI-90\'s controller ID. '
+                  'Messages from another device are refused. Leave blank to accept any.')
 
     class Meta:
         ordering = ['winch', 'port']
@@ -1167,6 +1173,18 @@ class UDPStream(models.Model):
 
     def __str__(self):
         return f"{self.winch} - UDP {self.port}"
+
+    @property
+    def format(self):
+        from wwdb import formats
+        return formats.FORMATS.get(self.message_format) or formats.get(formats.DEFAULT)
+
+    def clean(self):
+        from wwdb import formats
+        if self.message_format not in formats.FORMATS:
+            raise ValidationError({'message_format': 'Choose a message format.'})
+        if not self.format.has_device_id:
+            self.device_id = ''
         
 
 class WinchOperator(models.Model):

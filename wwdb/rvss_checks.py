@@ -115,7 +115,7 @@ def monitoring(winch, until):
     if where and 'load cell' not in where.lower():
         where = f'load cell {where}'  # say what it is, on the report
     return config.Monitoring(
-        system=', '.join(part for part in (winch.tension_monitoring_system, where) if part),
+        system=', '.join(part for part in (winch.monitoring_system, where) if part),
         display_rate=winch.tension_display_rate,
         last_calibration=calibration.date if calibration else None,
         accuracy=calibration.tensionmonitoringaccuracy if calibration else None,

@@ -7,7 +7,6 @@ from dotenv import load_dotenv
 import time
 import json
 import tempfile
-import math
 
 # ============================================================
 # DJANGO SETUP
@@ -30,6 +29,7 @@ import django
 django.setup()
 
 from wwdb.models import UDPStream, Winch
+from wwdb import formats
 from wwdb.grafana_live import GrafanaLiveWriter
 from wwdb.auto_casts import AutoCasts
 
@@ -237,8 +237,9 @@ def sync_udp_sockets():
         current = existing.get(key)
 
         if current and current["winch_id"] == stream.winch_id:
-            # The winch's controller ID may have been edited; no new socket needed.
-            current["controller_id"] = stream.winch.controller_id
+            # Its format or device ID may have been edited; no new socket needed.
+            if (current["message_format"], current["device_id"]) != (stream.message_format, stream.device_id):
+                current.update(stream_decoding(stream))
             continue
 
         try:
@@ -253,8 +254,8 @@ def sync_udp_sockets():
         sockets.append({
             "socket": sock,
             "winch_id": stream.winch_id,
-            # The ID of the winch's LCI-90 controller, which starts each message.
-            "controller_id": stream.winch.controller_id,
+            # What the monitor sends, and which device it is (wwdb/formats)
+            **stream_decoding(stream),
             "listen_address": stream.listen_address,
             "port": stream.port,
  	    "last_received": None,
@@ -299,6 +300,16 @@ def sync_udp_sockets():
 
     if not configured_streams:
         print("No enabled UDP streams configured.")
+
+def stream_decoding(stream):
+    """A stream's format, device ID and decoder, for its socket's entry."""
+    return {
+        "message_format": stream.message_format,
+        "device_id": stream.device_id,
+        "decoder": formats.StreamDecoder(stream.format, stream.device_id),
+        "parse_error": None,
+    }
+
 
 def write_status_file():
     """Write current logger and per-stream status as JSON."""
@@ -558,126 +569,107 @@ while True:
 
 
         try:
-            message = data.decode("utf-8").strip()
-            fields = message.split(",")
-
-            if len(fields) != 5:
-                print(f"Invalid message from {address}: {message}")
+            # When the logger got it, on the server's clock: stored beside
+            # the display's time, whose clock may be off (see clock_offset).
+            received_at = datetime.now()
+            try:
+                readings = stream["decoder"].decode(data, received_at)
+            except formats.ParseError as error:
+                # Kept until a good message arrives, for Logging status and the winch page
+                stream["last_error"] = stream["parse_error"] = str(error)
+                print(f"Invalid message on port {stream['port']} from {address}: {error}")
                 continue
-
-            controller_id = int(fields[0])
-
-            date_time = datetime.strptime(
-                fields[1],
-                "%Y-%m-%d %H:%M:%S"
-            )
-
-            payout = float(fields[2])
-            speed = float(fields[3])
-            tension = float(fields[4])
-
-            # Reject invalid numeric values.
-            if not all(math.isfinite(value) for value in
-                       (payout, speed, tension)):
-                print(f"Non-finite measurement from {address}: {message}")
-                continue
-
-            if controller_id != stream["controller_id"]:
-                print(
-                    f"Controller ID mismatch on port {stream['port']}: "
-                    f"received {controller_id}, expected {stream['controller_id']}"
-                )
-                continue
+            if stream["parse_error"] and stream["last_error"] == stream["parse_error"]:
+                stream["last_error"] = None
+            stream["parse_error"] = None
 
             # From here on, the winch is identified by its database id,
             # which is what readings are stored and looked up under.
             winch_id = stream["winch_id"]
 
-            # When the logger got it, on the server's clock: stored beside
-            # the display's time, whose clock may be off (see clock_offset).
-            received_at = datetime.now()
+            # Most formats send one reading per message; some several.
+            for date_time, payout, speed, tension in readings:
+                # The live dashboard shows every reading, idle or not.
+                stream["latest"] = {
+                    "time": date_time.isoformat(timespec="seconds"),
+                    "received_at": received_at.isoformat(timespec="milliseconds"),
+                    "payout": payout,
+                    "speed": speed,
+                    "tension": tension,
+                }
 
-            # The live dashboard shows every reading, idle or not.
-            stream["latest"] = {
-                "time": date_time.isoformat(timespec="seconds"),
-                "received_at": received_at.isoformat(timespec="milliseconds"),
-                "payout": payout,
-                "speed": speed,
-                "tension": tension,
-            }
+                # Grafana Live gets every reading, idle or not, before the
+                # idle filter and binning decide what is stored in MySQL.
+                if grafana_live:
+                    grafana_live.write_reading(
+                        winch_id,
+                        winch_logging_settings.get(winch_id, {}).get(
+                            "name", f"winch_{winch_id}"),
+                        payout,
+                        speed,
+                        tension,
+                    )
 
-            # Grafana Live gets every reading, idle or not, before the
-            # idle filter and binning decide what is stored in MySQL.
-            if grafana_live:
-                grafana_live.write_reading(
+                # Automatic casts see every reading too, on the server's clock
+                # like the cast's start and end.
+                auto_casts.reading(winch_id, received_at, payout)
+
+                # Determine whether this measurement represents activity.
+                active = check_winch_activity(
+                    winch_id, tension, speed, now
+                )
+
+                periodic = False
+
+                if not active:
+                    if not should_log_inactive(winch_id, now):
+                        continue
+
+                    periodic = True
+
+                # Tension stays at index 4: binning keeps each bin's highest.
+                record = (
                     winch_id,
-                    winch_logging_settings.get(winch_id, {}).get(
-                        "name", f"winch_{winch_id}"),
+                    date_time,
                     payout,
                     speed,
                     tension,
+                    received_at,
                 )
 
-            # Automatic casts see every reading too, on the server's clock
-            # like the cast's start and end.
-            auto_casts.reading(winch_id, received_at, payout)
+                settings = winch_logging_settings.get(winch_id, {})
 
-            # Determine whether this measurement represents activity.
-            active = check_winch_activity(
-                winch_id, tension, speed, now
-            )
-
-            periodic = False
-
-            if not active:
-                if not should_log_inactive(winch_id, now):
-                    continue
-
-                periodic = True
-
-            # Tension stays at index 4: binning keeps each bin's highest.
-            record = (
-                winch_id,
-                date_time,
-                payout,
-                speed,
-                tension,
-                received_at,
-            )
-
-            settings = winch_logging_settings.get(winch_id, {})
-
-            # Send eligible measurements to the binning system.
-            if settings.get("binning_enabled", False):
-                add_record_to_bin(
-                    winch_id,
-                    record,
-                    now,
-                    periodic=periodic
-                )
-
-                print(
-                    f"Queued winch {winch_id}: "
-                    f"payout={payout}, speed={speed}, tension={tension}"
-                )
-
-            else:
-                # Write immediately when binning is disabled.
-                if write_record_to_mysql(record):
-                    stream["last_written"] = datetime.now().isoformat(
-                        timespec="seconds"
+                # Send eligible measurements to the binning system.
+                if settings.get("binning_enabled", False):
+                    add_record_to_bin(
+                        winch_id,
+                        record,
+                        now,
+                        periodic=periodic
                     )
-                    stream["last_error"] = None
-
-                    # Reset the inactive logging interval after every successful write.
-                    get_winch_logging_state(winch_id)["last_periodic_log"] = now
 
                     print(
-                        f"Logged winch {winch_id}: "
+                        f"Queued winch {winch_id}: "
                         f"payout={payout}, speed={speed}, tension={tension}"
                     )
+
                 else:
-                    stream["last_error"] = "MySQL write failed"
+                    # Write immediately when binning is disabled.
+                    if write_record_to_mysql(record):
+                        stream["last_written"] = datetime.now().isoformat(
+                            timespec="seconds"
+                        )
+                        stream["last_error"] = None
+
+                        # Reset the inactive logging interval after every successful write.
+                        get_winch_logging_state(winch_id)["last_periodic_log"] = now
+
+                        print(
+                            f"Logged winch {winch_id}: "
+                            f"payout={payout}, speed={speed}, tension={tension}"
+                        )
+                    else:
+                        stream["last_error"] = "MySQL write failed"
 
         except (ValueError, UnicodeDecodeError) as error:
             print(

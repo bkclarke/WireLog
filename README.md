@@ -135,18 +135,21 @@ the operator lists and can't be edited or deleted.
 To try it without a winch, `python manage.py simulate_winch` sends a simulated
 feed; its module docstring has the commands.
 
-Each winch must send one UDP message per reading, in this format:
+Each UDP stream names its winch monitor's **message format** and, when the
+format has one, its **device ID**: messages from another device are refused.
+Formats are built in, one per controller model (`wwdb/formats/`); the
+module's docstring says how to add one. Parse errors show, naming the
+format, on System › Logging status and the winch's page.
+
+The one built-in format so far is the LCI-90's, one UDP message per reading:
 
 ```
 <controller ID>,<YYYY-MM-DD HH:MM:SS>,<payout>,<speed>,<tension>
 ```
 
-for example `1,2026-12-11 14:00:00,150,20,1800`. The first field is the
-ID of the winch's LCI-90 controller, which is how the logger tells which
-controller sent the message. It must match the **Controller ID** of the
-winch the stream belongs to, shown on the winch's page and set with
-**Edit details**. To send a test reading from the
-server itself:
+for example `1,2026-12-11 14:00:00,150,20,1800`: payout in m, speed in
+m/min, tension in lbs. The first field is the LCI-90's controller ID, the
+stream's device ID. To send a test reading from the server itself:
 
 ```sh
 echo "1,$(date -u '+%Y-%m-%d %H:%M:%S'),150,20,1800" | nc -u -w1 127.0.0.1 5000

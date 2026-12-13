@@ -37,6 +37,7 @@
                     <th>Winch</th>
                     <th>Listen Address</th>
                     <th>UDP Port</th>
+                    <th>Format</th>
                     <th>Enabled</th>
                     <th>Listener</th>
                     <th>Last Packet Received</th>
@@ -52,6 +53,7 @@
                     <td>{{ item.stream.winch }}</td>
                     <td>{{ item.stream.listen_address }}</td>
                     <td>{{ item.stream.port }}</td>
+                    <td>{{ item.stream.format.name }}{% if item.stream.device_id %} <span class="text-muted small">(device {{ item.stream.device_id }})</span>{% endif %}</td>
                     <td>{{ item.stream.enabled|yesno:"Yes,No" }}</td>
                     <td>
                         {% if item.runtime.listening %}

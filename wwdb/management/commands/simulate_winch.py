@@ -43,6 +43,7 @@ from django.conf import settings
 from django.db.models import Q
 from django.core.management.base import BaseCommand, CommandError
 
+from wwdb import formats
 from wwdb.models import (
     Breaktest, Calibration, Cast, Cruise, CutbackRetermination, DeploymentType, FactorOfSafety,
     TerminationType, Winch, Wire, WireLocation, WireRopeData,
@@ -132,6 +133,9 @@ class Command(BaseCommand):
         parser.add_argument('--soak', type=float, default=60, help='Seconds at depth (default 60)')
         parser.add_argument('--demo-setup', action='store_true', help='Give the winch demo limits and a cruise')
         parser.add_argument('--auto-casts', action='store_true', help='Start and end a cast for each deployment')
+        parser.add_argument('--format', choices=sorted(formats.FORMATS),
+                            help="Message format to send (default the stream's; see wwdb/formats)")
+        parser.add_argument('--device-id', help="Device ID in each message (default the stream's)")
         parser.add_argument('--clean', action='store_true', help='Delete everything the simulator made')
 
     def handle(self, *args, **opts):
@@ -144,6 +148,9 @@ class Command(BaseCommand):
         port = opts['port'] or (stream.port if stream else None)
         if port is None:
             raise CommandError(f'{winch.name} has no enabled UDP stream: add one on its page, or give --port.')
+        opts['format'] = formats.get(opts['format'] or (stream.message_format if stream else formats.DEFAULT))
+        if opts['device_id'] is None:
+            opts['device_id'] = (stream.device_id if stream else '') or str(winch.pk)
         records = load_records()
         if 'first_reading_id' not in records:
             records['first_reading_id'] = self.max_reading_id() + 1
@@ -170,7 +177,7 @@ class Command(BaseCommand):
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         period = 1 / opts['rate']
         self.stdout.write(
-            f"Sending {winch.name} (controller {winch.controller_id}) to {opts['host']}:{port} at "
+            f"Sending {winch.name} as {opts['format'].name} (device {opts['device_id']}) to {opts['host']}:{port} at "
             f"{opts['rate']:g} Hz: casts to {opts['depth']:g} m at {opts['speed']:g} m/min, "
             f"{profile.length / 60:.1f} min each. Tension member: {wire or 'none'}.")
         start = time.monotonic()
@@ -197,8 +204,8 @@ class Command(BaseCommand):
                 tension += snatch_size * math.sin(math.pi * (snatch_until - t) / 2.5)
             tension += random.gauss(0, 8)
             now = datetime.now(timezone.utc)
-            message = (f'{winch.controller_id},{now:%Y-%m-%d %H:%M:%S},{payout:.1f},{speed:.1f},'
-                       f'{max(tension, 0):.0f}')
+            message = opts['format'].encode(
+                formats.Reading(payout=payout, speed=speed, tension=tension, time=now), opts['device_id'])
             sock.sendto(message.encode(), (opts['host'], port))
 
             if opts['auto_casts'] and phase != phase_was:

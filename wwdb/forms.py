@@ -1,4 +1,6 @@
 from django import forms
+
+from wwdb import formats
 from .models import *
 from bootstrap_datepicker_plus.widgets import DatePickerInput, DateTimePickerInput
 from django.forms.widgets import HiddenInput
@@ -593,12 +595,11 @@ class WinchTableForm(ModelForm):
 
     class Meta:
         model = Winch
-        fields = ['name', 'status', 'manufacturer', 'model', 'serial_number', 'controller_id',
+        fields = ['name', 'status', 'manufacturer', 'model', 'serial_number',
                   'tension_monitoring_system', 'tension_display_rate']
 
         widgets = {
-            'controller_id': forms.NumberInput(attrs={'min': '0'}),
-            'tension_monitoring_system': forms.TextInput(attrs={'placeholder': 'e.g. LCI-90i'}),
+            'tension_monitoring_system': forms.TextInput(attrs={'placeholder': 'Blank: its UDP streams\' format, e.g. LCI-90'}),
             'tension_display_rate': forms.NumberInput(attrs={'min': '0', 'step': 'any', 'placeholder': 'Hz'}),
         }
 
@@ -1204,14 +1205,34 @@ class LoadCellMoveForm(ModelForm):
 
 
 class UDPStreamForm(ModelForm):
+    """Where the logger listens for a winch, and what the monitor there sends (#25)."""
+    message_format = forms.ChoiceField(label='Message format', choices=formats.choices,
+                                       help_text="The winch monitor's model. Each sends its own message format.")
+
     class Meta:
         model = UDPStream
         fields = [
             'winch',
             'listen_address',
             'port',
+            'message_format',
+            'device_id',
             'enabled',
         ]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # What the device ID is, for each format that has one
+        each = ' '.join(f'{f.name}: {f.device_id_help}' for f in formats.FORMATS.values() if f.has_device_id)
+        self.fields['device_id'].help_text = f'{each} Messages from another device are refused. ' \
+                                             'Leave blank to accept any.'
+
+    def clean_device_id(self):
+        device_id = (self.cleaned_data.get('device_id') or '').strip()
+        chosen = formats.FORMATS.get(self.cleaned_data.get('message_format') or self.data.get('message_format'))
+        if chosen is not None and not chosen.has_device_id:
+            return ''
+        return device_id
 
     def clean_port(self):
         port = self.cleaned_data.get('port')
