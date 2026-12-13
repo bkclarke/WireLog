@@ -64,6 +64,13 @@ def save_records(records):
 
 
 def remember(records, kind, pk):
+    """Add a record to the list --clean reads. Merged with the file as it is now, so a
+    record another run added meanwhile (e.g. --demo-setup while one is sending) is kept."""
+    for kind_on_disk, pks in load_records().items():
+        if isinstance(pks, list):
+            records[kind_on_disk] = sorted(set(records.get(kind_on_disk, [])) | set(pks))
+        else:
+            records.setdefault(kind_on_disk, pks)
     records.setdefault(kind, [])
     if pk not in records[kind]:
         records[kind].append(pk)
