@@ -802,6 +802,10 @@ def castreport(request):
         'casts': casts,
         'form': form,
         'open_casts': open_casts,
+        'incomplete_casts': [cast for cast in Cast.objects.filter(
+            Q(startoperator__is_automatic=True) | Q(endoperator__is_automatic=True))
+            .select_related('startoperator', 'endoperator', 'deploymenttype', 'winch').order_by('-startdate')
+            if not cast.is_open and cast.missing_details],
         'filtered': any(request.GET.get(name) for name in form.fields),
         'filter_query': request.GET.urlencode(),
     })
@@ -1493,9 +1497,14 @@ def operatortableadd(request):
 
 @require_http_methods(['POST', 'DELETE'])
 def operatortabledelete(request, winchoperator_pk):
+    if WinchOperator.objects.filter(pk=winchoperator_pk, is_automatic=True).exists():
+        return JsonResponse({'success': False,
+                             'message': "Winch Wench is WireLog's own operator, for automatic casts: it can't be deleted."},
+                            status=400)
     return admin_table_delete(request, WinchOperator, winchoperator_pk, 'operator')
 
 def operatortableedit(request, winchoperator_pk):
+    get_object_or_404(WinchOperator, pk=winchoperator_pk, is_automatic=False)
     return edit_object(request, WinchOperator, winchoperator_pk, WinchOperatorTableForm, 'Edit operator',
                        'operatorlist')
 

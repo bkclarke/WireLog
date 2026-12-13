@@ -209,6 +209,17 @@ One winch: its details, UDP streams and logging settings together
                 {% include "wwdb/includes/field.html" with field=form.logging_bin_seconds cols="col-md-6" label="Bin duration (seconds)" %}
                 {% include "wwdb/includes/field.html" with field=form.cast_times_by_receive_time cols="col-md-12" label="Match casts by the logger's receive time" %}
             </div>
+            <h3 class="h6 mt-3">Automatic casts</h3>
+            <p class="text-muted small">The logger starts and ends casts from the payout, as the operator Winch Wench,
+                using the same rules as the RVSS checks. Start cast and End cast still work. Check automatic casts
+                afterwards and put in who ran the winch.</p>
+            <div class="form-row">
+                {% include "wwdb/includes/field.html" with field=form.auto_start_casts cols="col-md-6" %}
+                {% include "wwdb/includes/field.html" with field=form.auto_end_casts cols="col-md-6" %}
+                {% include "wwdb/includes/field.html" with field=form.auto_cast_payout cols="col-md-4" %}
+                {% include "wwdb/includes/field.html" with field=form.auto_cast_idle_seconds cols="col-md-4" %}
+                {% include "wwdb/includes/field.html" with field=form.auto_cast_deployment_type cols="col-md-4" %}
+            </div>
             {% endwith %}
             {% if user.is_superuser %}
             <button type="submit" class="btn btn-primary">Save logging settings</button>

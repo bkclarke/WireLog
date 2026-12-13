@@ -12,9 +12,11 @@ tension, so every band of the live dashboard's gauge shows.
                    demo termination), a break test, a calibration (alarm 3500 lbs)
                    and a cruise covering today, so the gauge, reports and RVSS checks have limits
     --auto-casts   starts and ends a cast in WireLog for each simulated deployment, as the
-                   operator would with Start cast and End cast
+                   operator would with Start cast and End cast. Not needed when the winch starts
+                   and ends casts itself (Winch Wench, in its logging settings): left to it then
     --clean        stops nothing, sends nothing: deletes everything the simulator made (the demo
-                   records, its casts, and the readings it logged into MySQL)
+                   records, its casts and Winch Wench's on the demo tension member, and the
+                   readings it logged into MySQL)
 
 What it makes is listed in persistent/simulator_records.json, which --clean reads.
 Run it in a container of its own, so restarting web doesn't stop it:
@@ -38,6 +40,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import mysql.connector
 from django.conf import settings
+from django.db.models import Q
 from django.core.management.base import BaseCommand, CommandError
 
 from wwdb.models import (
@@ -117,7 +120,8 @@ class Command(BaseCommand):
         parser.add_argument('--rate', type=float, default=10, help='Readings a second (default 10)')
         parser.add_argument('--depth', type=float, default=600, help='Deepest payout, m (default 600)')
         parser.add_argument('--speed', type=float, default=60, help='Winch speed, m/min (default 60)')
-        parser.add_argument('--idle', type=float, default=90, help='Seconds on deck between casts (default 90)')
+        parser.add_argument('--idle', type=float, default=180,
+                            help="Seconds on deck between casts (default 180: past automatic casts' 120 s time on deck)")
         parser.add_argument('--soak', type=float, default=60, help='Seconds at depth (default 60)')
         parser.add_argument('--demo-setup', action='store_true', help='Give the winch demo limits and a cruise')
         parser.add_argument('--auto-casts', action='store_true', help='Start and end a cast for each deployment')
@@ -143,6 +147,10 @@ class Command(BaseCommand):
         for cast in Cast.objects.filter(pk__in=records.get('casts', []), enddate__isnull=True):
             self.stdout.write(f'Ending cast {cast.pk}, left open when the simulator last stopped.')
             self.end_cast(cast)
+        if opts['auto_casts'] and (winch.auto_start_casts or winch.auto_end_casts):
+            self.stdout.write('The winch starts or ends casts automatically (Winch Wench): '
+                              '--auto-casts left to it.')
+            opts['auto_casts'] = False
         self.run(winch, opts, port, records)
 
     # -- The feed
@@ -302,7 +310,10 @@ class Command(BaseCommand):
                             ('wire_moves', WireLocation),
                             ('calibrations', Calibration), ('sheaves', Sheave), ('wires', Wire),
                             ('wire_types', WireRopeData), ('cruises', Cruise)):
-            count, _ = model.objects.filter(pk__in=records.get(kind, [])).delete()
+            found = model.objects.filter(pk__in=records.get(kind, []))
+            if model is Cast:  # and those Winch Wench made on the demo tension member
+                found = Cast.objects.filter(Q(pk__in=records.get(kind, [])) | Q(wire__in=records.get('wires', [])))
+            count, _ = found.delete()
             if count:
                 self.stdout.write(f'Deleted {count} {kind.replace("_", " ")}.')
         if 'first_reading_id' in records:

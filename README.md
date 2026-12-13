@@ -120,6 +120,21 @@ Open `http://<server>:8001/`, log in, and:
    **Logging settings**. Only administrators can change either.
 4. Check the **Logging status** and **Service status** tabs under **System**.
 
+**Automatic casts (optional).** In a winch's **Logging settings**, the logger can
+start and end casts from the payout as the operator **Winch Wench**. It follows
+the same rules as the RVSS checks:
+- **Start:** past the deploy payout (10 m) for a minute. The cast's start goes back
+  5 minutes, for the lift off the deck.
+- **End:** back under the deploy payout for the time on deck (120 s). A tow-yo or a
+  soak near the surface stays one cast.
+
+Start cast and End cast still work. The Casts page lists automatic casts that still
+need an operator or a deployment type. Winch Wench is built in: it isn't offered in
+the operator lists and can't be edited or deleted.
+
+To try it without a winch, `python manage.py simulate_winch` sends a simulated
+feed; its module docstring has the commands.
+
 Each winch must send one UDP message per reading, in this format:
 
 ```

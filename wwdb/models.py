@@ -376,6 +376,26 @@ class Cast(models.Model):
         return self.startdate is not None and self.enddate is None
 
     @property
+    def automatic(self):
+        """Started or ended by WireLog (auto_casts.py), as Winch Wench."""
+        return any(op is not None and op.is_automatic for op in (self.startoperator, self.endoperator))
+
+    @property
+    def missing_details(self):
+        """What an automatic cast still needs from an operator, e.g. ['start operator',
+        'deployment type']: empty once filled in, or for a cast run by hand."""
+        if not self.automatic:
+            return []
+        missing = []
+        if self.startoperator is None or self.startoperator.is_automatic:
+            missing.append('start operator')
+        if not self.is_open and (self.endoperator is None or self.endoperator.is_automatic):
+            missing.append('end operator')
+        if self.deploymenttype is None:
+            missing.append('deployment type')
+        return missing
+
+    @property
     def wire_in(self):
         if self.wirelength and self.payoutmaxtension:
             wirein=self.wirelength-self.payoutmaxtension
@@ -1019,6 +1039,27 @@ class Winch(models.Model):
                   "stored receive times are still found by the display's time."
     )
 
+    # Automatic casts (auto_casts.py): the logger starts and ends casts from the payout, as
+    # winch-data-processing finds deployments, crediting them to the automatic operator.
+    auto_start_casts = models.BooleanField(
+        default=False, verbose_name='Start casts automatically',
+        help_text='When the payout passes the deploy payout and no cast is open, the logger starts one, '
+                  'from 5 minutes before (for the lift), as Winch Wench.')
+    auto_end_casts = models.BooleanField(
+        default=False, verbose_name='End casts automatically',
+        help_text="When the payout has been back under the deploy payout for the time on deck, the logger "
+                  "ends the open cast (started by hand or not), as Winch Wench.")
+    auto_cast_payout = models.FloatField(
+        default=10.0, validators=[MinValueValidator(0.1)], verbose_name='Deploy payout (m)',
+        help_text='Past this payout the package is deployed. RVSS checks use 10 m.')
+    auto_cast_idle_seconds = models.PositiveIntegerField(
+        default=120, validators=[MinValueValidator(10)], verbose_name='Time on deck to end (s)',
+        help_text='A dip back under the deploy payout shorter than this stays in the cast. RVSS checks use 120 s.')
+    auto_cast_deployment_type = models.ForeignKey(
+        'DeploymentType', models.SET_NULL, blank=True, null=True, related_name='+',
+        verbose_name='Deployment type of automatic casts',
+        help_text='Blank: left for the operator to fill in.')
+
     @property
     def active_wire(self):
         """The wire on this winch: the wire in its latest location record,
@@ -1083,6 +1124,19 @@ class WinchOperator(models.Model):
     id = models.AutoField(db_column='Id', primary_key=True, blank=True, null=False)
     name = models.TextField(db_column='Name', verbose_name='Name', validators=[validate_commas])
     status = models.BooleanField(db_column='Status', blank=True, null=True, default=True, verbose_name='Active')
+    # WireLog itself, for casts it starts or ends (auto_casts.py): "Winch Wench". Inactive, so
+    # it's never offered for a cast, and it can't be edited or deleted.
+    is_automatic = models.BooleanField(default=False, editable=False)
+
+    AUTOMATIC_NAME = 'Winch Wench'
+
+    @classmethod
+    def automatic(cls):
+        """The automatic operator, made if it's missing."""
+        operator = cls.objects.filter(is_automatic=True).first()
+        if operator is None:
+            operator = cls.objects.create(name=cls.AUTOMATIC_NAME, status=False, is_automatic=True)
+        return operator
 
     class Meta:
         managed = True

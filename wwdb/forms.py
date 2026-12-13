@@ -1028,6 +1028,11 @@ class WinchLoggingForm(ModelForm):
             'logging_binning_enabled',
             'logging_bin_seconds',
             'cast_times_by_receive_time',
+            'auto_start_casts',
+            'auto_end_casts',
+            'auto_cast_payout',
+            'auto_cast_idle_seconds',
+            'auto_cast_deployment_type',
         ]
 
         widgets = {
@@ -1052,7 +1057,18 @@ class WinchLoggingForm(ModelForm):
             'cast_times_by_receive_time': forms.CheckboxInput(
                 attrs={'class': 'form-check-input'}
             ),
+            'auto_start_casts': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'auto_end_casts': forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+            'auto_cast_payout': forms.NumberInput(attrs={'class': 'form-control', 'min': '0.1', 'step': 'any'}),
+            'auto_cast_idle_seconds': forms.NumberInput(attrs={'class': 'form-control', 'min': '10'}),
+            'auto_cast_deployment_type': forms.Select(attrs={'class': 'form-control'}),
         }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['auto_cast_deployment_type'].queryset = active_or_current(
+            DeploymentType, self.instance, 'auto_cast_deployment_type')
+        self.fields['auto_cast_deployment_type'].empty_label = 'None: the operator fills it in'
 
     def clean(self):
         cleaned_data = super().clean()

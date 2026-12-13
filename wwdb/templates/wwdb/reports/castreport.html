@@ -15,13 +15,26 @@ are on its own page (views.castdetail); the downloads have every column.
 <div class="alert alert-warning d-flex flex-wrap align-items-center" role="alert" style="gap: 12px">
     <span class="mr-auto">
         <strong>Cast in progress</strong> on {{ cast.winch|default:"no winch" }}
-        since {{ cast.startdate|date:"Y-m-d H:i" }}{% if cast.deploymenttype %} · {{ cast.deploymenttype }}{% endif %}
+        since {{ cast.startdate|date:"Y-m-d H:i" }}{% if cast.automatic %} · started by Winch Wench{% endif %}{% if cast.deploymenttype %} · {{ cast.deploymenttype }}{% endif %}
         · max tension so far <strong>{% if cast.peak_so_far is not None %}{{ cast.peak_so_far|floatformat:0 }} lbs{% else %}–{% endif %}</strong>
     </span>
     <a class="btn btn-outline-secondary btn-sm" href="{% url 'castdetail' cast.pk %}">View</a>
     <a class="btn btn-danger btn-sm" href="{% url 'castend' cast.pk %}">End cast</a>
 </div>
 {% endfor %}
+
+{% if incomplete_casts %}
+<div class="alert alert-info" role="status">
+    <strong>{{ incomplete_casts|length }} automatic cast{{ incomplete_casts|length|pluralize }}</strong> still
+    need{{ incomplete_casts|length|pluralize:"s," }} details from an operator:
+    <ul class="mb-0">
+        {% for cast in incomplete_casts|slice:":10" %}
+        <li><a href="{% url 'castdetail' cast.pk %}">{{ cast.winch|default:"No winch" }}, {{ cast.startdate|date:"Y-m-d H:i" }}</a>: {{ cast.missing_details|join:", " }}</li>
+        {% endfor %}
+        {% if incomplete_casts|length > 10 %}<li>and {{ incomplete_casts|length|add:"-10" }} more</li>{% endif %}
+    </ul>
+</div>
+{% endif %}
 
 <div class="table-actions">
 {% url 'caststartend' as add_url %}

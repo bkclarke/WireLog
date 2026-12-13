@@ -31,6 +31,7 @@ django.setup()
 
 from wwdb.models import UDPStream, Winch
 from wwdb.grafana_live import GrafanaLiveWriter
+from wwdb.auto_casts import AutoCasts
 
 
 # ============================================================
@@ -217,6 +218,7 @@ def sync_udp_sockets():
 
     # Refresh per-winch logging settings.
     winch_logging_settings = load_winch_logging_settings()
+    auto_casts.load()
 
     configured_streams = load_udp_streams()
     desired = {
@@ -515,6 +517,9 @@ winch_logging_state = {}
 # Current logging settings for each winch.
 winch_logging_settings = {}
 
+# Casts started and ended from the payout, as Winch Wench (wwdb/auto_casts.py).
+auto_casts = AutoCasts()
+
 # Load the initial configuration and open its sockets.
 sync_udp_sockets()
 
@@ -612,6 +617,10 @@ while True:
                     speed,
                     tension,
                 )
+
+            # Automatic casts see every reading too, on the server's clock
+            # like the cast's start and end.
+            auto_casts.reading(winch_id, received_at, payout)
 
             # Determine whether this measurement represents activity.
             active = check_winch_activity(

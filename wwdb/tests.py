@@ -24,7 +24,7 @@ from django.utils import timezone
 from .forms import StartCastForm
 from .models import (
     Breaktest, Cast, Cruise, DeploymentType, Location, Lubrication, LubricationType, SiteSettings,
-    UDPStream, Winch, Wire, WireLocation, WireRopeData,
+    UDPStream, Winch, WinchOperator, Wire, WireLocation, WireRopeData,
 )
 
 
@@ -312,7 +312,7 @@ class WinchPageTests(TestCase):
         data = {
             'logging_tension_threshold': 10, 'logging_speed_threshold': 2,
             'logging_inactive_mode': 'periodic', 'logging_interval_minutes': 15,
-            'logging_bin_seconds': 1,
+            'logging_bin_seconds': 1, 'auto_cast_payout': 10, 'auto_cast_idle_seconds': 120,
         }
         data.update(changes)
         return data
@@ -3661,3 +3661,143 @@ class CruisePackageTests(TestCase):
         out = StringIO()
         call_command('write_cruise_package', 'SKQ202614S', stdout=out)
         self.assertIn('SKQ202614S:', out.getvalue())
+
+
+class AutoCastsTests(TestCase):
+    """Casts started and ended from the payout, as Winch Wench (#22)."""
+
+    T0 = datetime(2026, 12, 12, 10, 0, 0)
+
+    def setUp(self):
+        from .auto_casts import Settings
+        self.settings = Settings(auto_start=True, auto_end=True, payout=10.0, idle_seconds=120)
+        self.winch = Winch.objects.create(name='CTD', auto_start_casts=True, auto_end_casts=True)
+
+    def feed(self, payouts, step=1.0, detector=None, settings=None):
+        """Readings `step` s apart from T0; the actions, as (seconds, action, its time)."""
+        from .auto_casts import Detector
+        detector = detector or Detector()
+        actions = []
+        for i, payout in enumerate(payouts):
+            when = self.T0 + timedelta(seconds=i * step)
+            action = detector.reading(settings or self.settings, when, payout)
+            if action:
+                actions.append((i * step, *action))
+        return actions
+
+    @staticmethod
+    def cast_profile(depth=100.0, soak=30, deck=200):
+        """On deck, down at 60 m/min, soak, up, on deck: one reading a second."""
+        down = [i * 1.0 for i in range(int(depth) + 1)]
+        return [0.0] * 10 + down + [depth] * soak + down[::-1] + [0.0] * deck
+
+    def test_winch_wench_is_made_by_the_migration(self):
+        wench = WinchOperator.objects.get(is_automatic=True)
+        self.assertEqual(wench.name, 'Winch Wench')
+        self.assertFalse(wench.status)  # never offered in the dropdowns
+        self.assertEqual(WinchOperator.automatic(), wench)
+        self.assertNotIn(('Winch Wench', 'Winch Wench'), StartCastForm().fields['startoperator'].choices)
+
+    def test_a_cast_starts_after_a_minute_out_and_ends_after_the_time_on_deck(self):
+        actions = self.feed(self.cast_profile())
+        self.assertEqual([a[1] for a in actions], ['start', 'end'])
+        crossed = self.T0 + timedelta(seconds=21)  # 11 m, the first reading over 10 m
+        self.assertEqual(actions[0][2], crossed - timedelta(minutes=5))
+        self.assertEqual(actions[0][0], 21 + 60)
+        back = 10 + 101 + 30 + 90  # the first reading at 10 m on the way up
+        self.assertEqual(actions[1][0], back + 120)
+
+    def test_short_dips_and_spooling_are_not_casts(self):
+        # Out for 30 s: spooling or a deck test
+        self.assertEqual(self.feed([0] * 5 + [15] * 30 + [0] * 300), [])
+        # A tow-yo coming up to 5 m for a minute stays one cast (60 m/min throughout)
+        down = [float(m) for m in range(51)]
+        profile = [0.0] * 5 + down + [50.0] * 60 + down[:4:-1] + [5.0] * 60 + down[5:] + down[::-1] + [0.0] * 200
+        self.assertEqual([a[1] for a in self.feed(profile)], ['start', 'end'])
+
+    def test_a_counter_jump_or_a_cast_under_way_at_startup_starts_nothing(self):
+        # A stale counter zeroed then jumping back: 664 m in a second is not the wire
+        self.assertEqual(self.feed([0.0] * 5 + [664.5] * 100), [])
+        # Picked up deployed: no start, but the cast open on the winch can still be ended
+        actions = self.feed([300.0] * 10 + [5.0] * 200)
+        self.assertEqual([a[1] for a in actions], ['end'])
+
+    def test_settings_turn_each_half_off(self):
+        from .auto_casts import Settings
+        start_only = Settings(auto_start=True, auto_end=False)
+        end_only = Settings(auto_start=False, auto_end=True)
+        self.assertEqual([a[1] for a in self.feed(self.cast_profile(), settings=start_only)], ['start'])
+        self.assertEqual([a[1] for a in self.feed(self.cast_profile(), settings=end_only)], ['end'])
+
+    def test_start_and_end_a_cast_as_winch_wench(self):
+        from .auto_casts import end_cast, start_cast
+        ctd = DeploymentType.objects.create(name='CTD Cast')
+        self.winch.auto_cast_deployment_type = ctd
+        self.winch.save()
+        Cast.objects.create(winch=self.winch, startdate=self.T0 - timedelta(minutes=30),
+                            enddate=self.T0 - timedelta(minutes=2))
+        cast = start_cast(self.winch.pk, self.T0 - timedelta(minutes=5))
+        # Not before the last cast ended
+        self.assertEqual(cast.startdate, self.T0 - timedelta(minutes=2))
+        self.assertTrue(cast.startoperator.is_automatic)
+        self.assertEqual(cast.deploymenttype, ctd)
+        self.assertTrue(cast.automatic)
+        self.assertEqual(cast.missing_details, ['start operator'])
+        # A cast is open: no second one
+        self.assertIsNone(start_cast(self.winch.pk, self.T0))
+
+        with patch('wwdb.models.mysql.connector.connect', side_effect=OSError('down')), \
+                patch('wwdb.cruise_package.refresh_after_cast') as refresh:
+            ended = end_cast(self.winch.pk, self.T0 + timedelta(minutes=20))
+        refresh.assert_called_once()
+        self.assertEqual(ended.pk, cast.pk)
+        self.assertEqual(ended.enddate, self.T0 + timedelta(minutes=20))
+        self.assertTrue(ended.endoperator.is_automatic)
+        self.assertEqual(ended.missing_details, ['start operator', 'end operator'])
+        self.assertIsNone(end_cast(self.winch.pk, self.T0 + timedelta(minutes=30)))
+
+    def test_a_cast_started_by_hand_is_left_to_auto_end_only(self):
+        from .auto_casts import start_cast
+        operator = WinchOperator.objects.create(name='Pat')
+        by_hand = Cast.objects.create(winch=self.winch, startdate=self.T0, startoperator=operator)
+        self.assertIsNone(start_cast(self.winch.pk, self.T0))
+        self.assertFalse(by_hand.automatic)
+        self.assertEqual(by_hand.missing_details, [])
+
+    def test_casts_page_and_cast_page_ask_for_the_details(self):
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        wench = WinchOperator.automatic()
+        cast = Cast.objects.create(winch=self.winch, startdate=self.T0, enddate=self.T0 + timedelta(minutes=20),
+                                   startoperator=wench, endoperator=wench)
+        import mysql.connector
+        down = mysql.connector.Error('down')
+        with patch('wwdb.models.mysql.connector.connect', side_effect=down), \
+                patch('wwdb.views.mysql.connector.connect', side_effect=down):
+            page = self.client.get(reverse('castreport')).content.decode()
+            detail = self.client.get(reverse('castdetail', args=[cast.pk])).content.decode()
+        self.assertIn('1 automatic cast</strong> still', page)
+        self.assertIn('start operator, end operator, deployment type', page)
+        self.assertIn('Winch Wench started this cast from the payout', detail)
+        self.assertIn(reverse('castedit', args=[cast.pk]), detail)
+
+    def test_winch_wench_cannot_be_edited_or_deleted(self):
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        wench = WinchOperator.automatic()
+        self.assertEqual(self.client.get(reverse('operatortableedit', args=[wench.pk])).status_code, 404)
+        response = self.client.post(reverse('operatortabledelete', args=[wench.pk]))
+        self.assertEqual(response.status_code, 400)
+        self.assertTrue(WinchOperator.objects.filter(pk=wench.pk).exists())
+        listing = self.client.get(reverse('operatorlist')).content.decode()
+        self.assertIn('Built in', listing)
+
+    def test_logging_settings_save_the_automatic_cast_settings(self):
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.client.post(reverse('winch_logging_edit', args=[self.winch.pk]), {
+            'logging_tension_threshold': 0, 'logging_speed_threshold': 0, 'logging_inactive_mode': 'ignore',
+            'logging_interval_minutes': 5, 'logging_bin_seconds': 1,
+            'auto_start_casts': 'on', 'auto_cast_payout': 20, 'auto_cast_idle_seconds': 300})
+        self.winch.refresh_from_db()
+        self.assertTrue(self.winch.auto_start_casts)
+        self.assertFalse(self.winch.auto_end_casts)
+        self.assertEqual(self.winch.auto_cast_payout, 20)
+        self.assertEqual(self.winch.auto_cast_idle_seconds, 300)
