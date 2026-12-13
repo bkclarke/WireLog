@@ -23,7 +23,6 @@ from pathlib import Path
 
 from django.conf import settings
 
-from .models import SiteSettings
 
 UPLOAD_DIR = settings.BASE_DIR / 'persistent' / 'nav'
 MAX_GAP = timedelta(minutes=3)
@@ -132,9 +131,9 @@ def uploaded_path(cruise):
 
 
 def configured_path(cruise):
-    """The file the vessel setting points at for the cruise, or None if there's no setting.
+    """The file WIRELOG_NAV_ONE_MINUTE_PATH points at for the cruise, or None if there's no setting.
     Raises NavFileError when the setting names nothing that's there."""
-    pattern = SiteSettings.load().nav_one_minute_path.strip()
+    pattern = settings.WIRELOG_NAV_ONE_MINUTE_PATH.strip()
     if not pattern:
         return None
     path = Path(pattern.replace('{cruise}', str(cruise.number)))
@@ -163,7 +162,7 @@ def find_file(cruise):
     except NavFileError as error:
         return None, str(error)
     if path is None:
-        return None, 'No file uploaded, and no navigation file set in Setup › Vessel.'
+        return None, 'No file uploaded, and no navigation file set (WIRELOG_NAV_ONE_MINUTE_PATH in .env).'
     return path, 'setting'
 
 

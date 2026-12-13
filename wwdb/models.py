@@ -922,26 +922,8 @@ class SiteSettings(models.Model):
     contact_email = models.EmailField(
         blank=True, default='', verbose_name='Contact email',
         help_text='Who to contact about the wire logs and RVSS reports, e.g. the marine technicians.')
-    nav_one_minute_path = models.CharField(
-        max_length=500, blank=True, default='', verbose_name='Navigation one-minute file',
-        help_text="Where nav-qa-processing writes each cruise's <CRUISE>_1min.geoCSV, as WireLog's server "
-                  "sees it: a file or a directory, with {cruise} for the cruise ID, e.g. "
-                  "/mnt/cruisedata/{cruise}/OpenVDM/NAV_QA. Gives casts their positions. A file uploaded "
-                  "on a cruise's report is used instead.")
-    openvdm_url = models.URLField(
-        max_length=300, blank=True, default='', verbose_name='OpenVDM address',
-        help_text="The ship's OpenVDM web address as WireLog's server reaches it, e.g. http://openvdm.local. "
-                  "The cruise form can then fill a cruise in from it (Fill in from OpenVDM).")
-    cruise_package_dir = models.CharField(
-        max_length=500, blank=True, default='', verbose_name='Cruise package directory',
-        help_text="Where WireLog writes each cruise's report files, in a folder named by the cruise ID, for an "
-                  "OpenVDM collection system transfer to collect, as WireLog's server sees it, e.g. "
-                  "/app/persistent/cruise_package (./persistent/cruise_package on the host). Blank: off.")
-    report_theme_path = models.CharField(
-        max_length=500, blank=True, default='', verbose_name='Report theme',
-        help_text="A theme TOML (page size, fonts, logo, colors, organization) for the PDF reports, "
-                  "as WireLog's server sees it: the same file nav-qa-processing and winch-data-processing "
-                  "read. Blank for the standard look.")
+    # The OpenVDM address and the cruise package, navigation and report theme paths are
+    # installation settings, in .env (settings.py).
 
     class Meta:
         verbose_name = 'Site settings'

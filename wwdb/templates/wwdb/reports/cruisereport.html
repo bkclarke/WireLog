@@ -148,7 +148,7 @@
         {{ report.positioned }} of {{ report.casts|length }} casts have positions.
         {% if nav_path %}
         <span class="text-muted small">One-minute file: <code>{{ nav_path.name }}</code>
-            ({% if nav_source == 'uploaded' %}uploaded{% else %}from Setup › Vessel{% endif %})</span>
+            ({% if nav_source == 'uploaded' %}uploaded{% else %}from WIRELOG_NAV_ONE_MINUTE_PATH{% endif %})</span>
         {% else %}
         <span class="text-muted small">{{ nav_source }}</span>
         {% endif %}
@@ -239,7 +239,7 @@
     </form>
     {% endif %}
     {% else %}
-    <p class="small text-muted">Off: set a cruise package directory in Setup › Vessel for OpenVDM to collect this cruise's reports.</p>
+    <p class="small text-muted">Off: set WIRELOG_CRUISE_PACKAGE_DIR in .env for OpenVDM to collect this cruise's reports.</p>
     {% endif %}
 
 </div>

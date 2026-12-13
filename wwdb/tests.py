@@ -17,7 +17,7 @@ from django.apps import apps
 from django.contrib.auth.models import User
 from django.db import transaction
 from django import forms
-from django.test import SimpleTestCase, TestCase, TransactionTestCase
+from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.test.html import HTMLParseError, parse_html
 from django.urls import URLPattern, URLResolver, get_resolver, reverse
 from django.utils import timezone
@@ -3540,20 +3540,17 @@ class CastPositionsTests(TestCase):
 
     def test_setting_with_cruise_placeholder_finds_the_file(self):
         from .cast_positions import find_file
-        site = SiteSettings.load()
-        site.nav_one_minute_path = str(self.dir).replace('TEST2611', '{cruise}')
-        site.save()
-        self.assertEqual(find_file(self.cruise), (self.dir / 'TEST2611_1min.geoCSV', 'setting'))
-        site.nav_one_minute_path = str(self.dir / 'missing')
-        site.save()
-        path, why = find_file(self.cruise)
+        with self.settings(WIRELOG_NAV_ONE_MINUTE_PATH=str(self.dir).replace('TEST2611', '{cruise}')):
+            self.assertEqual(find_file(self.cruise), (self.dir / 'TEST2611_1min.geoCSV', 'setting'))
+        with self.settings(WIRELOG_NAV_ONE_MINUTE_PATH=str(self.dir / 'missing')):
+            path, why = find_file(self.cruise)
         self.assertIsNone(path)
         self.assertIn("isn't there", why)
 
     def test_load_positions_and_show_them(self):
-        site = SiteSettings.load()
-        site.nav_one_minute_path = str(self.dir)
-        site.save()
+        overrider = override_settings(WIRELOG_NAV_ONE_MINUTE_PATH=str(self.dir))
+        overrider.enable()
+        self.addCleanup(overrider.disable)
         page = self.client.get(reverse('cruisereport', args=[self.cruise.pk]))
         self.assertContains(page, 'TEST2611_1min.geoCSV')
         response = self.client.post(reverse('cruise_positions', args=[self.cruise.pk]), follow=True)
@@ -3585,18 +3582,19 @@ class CastPositionsTests(TestCase):
     def test_report_theme_must_load(self):
         theme = self.dir / 'theme.toml'
         theme.write_text('organization = "R/V Test"\n[colors]\nprimary = "#123456"\n')
-        data = {'vessel_name': 'Test', 'institution': '', 'contact_email': '', 'nav_one_minute_path': '',
-                'report_theme_path': str(theme)}
-        self.assertEqual(self.client.post(reverse('sitesettings'), data).status_code, 302)
         from .report_files import page_layout, report_theme
-        self.assertEqual(report_theme().colors.primary, '#123456')
-        lay = page_layout()
-        self.assertGreater(lay.page[0], lay.page[1])  # landscape
-        pdf = self.client.get(reverse('cruise_report_file', args=[self.cruise.pk]), {'format': 'pdf'})
-        self.assertTrue(pdf.content.startswith(b'%PDF'))
-        theme.write_text('colour = "red"\n')
-        response = self.client.post(reverse('sitesettings'), data)
-        self.assertContains(response, "The theme can&#x27;t be used", status_code=400)
+        with self.settings(WIRELOG_REPORT_THEME_PATH=str(theme)):
+            self.assertEqual(report_theme().colors.primary, '#123456')
+            lay = page_layout()
+            self.assertGreater(lay.page[0], lay.page[1])  # landscape
+            pdf = self.client.get(reverse('cruise_report_file', args=[self.cruise.pk]), {'format': 'pdf'})
+            self.assertTrue(pdf.content.startswith(b'%PDF'))
+            # A theme that won't load: the standard look, and Setup › Vessel says why
+            theme.write_text('colour = "red"\n')
+            self.assertEqual(report_theme().colors.primary, DEFAULT_THEME_PRIMARY())
+            page = self.client.get(reverse('sitesettings'))
+            self.assertContains(page, "Can&#x27;t be used, so reports have the standard look")
+            self.assertContains(page, str(theme))
 
     def test_command(self):
         from io import StringIO
@@ -3652,9 +3650,9 @@ class OpenVDMImportTests(TestCase):
     def setUp(self):
         self.admin = User.objects.create_superuser('admin', password='x')
         self.client.force_login(self.admin)
-        site = SiteSettings.load()
-        site.openvdm_url = 'http://openvdm.example/'
-        site.save()
+        overrider = override_settings(OPENVDM_URL='http://openvdm.example')
+        overrider.enable()
+        self.addCleanup(overrider.disable)
 
     def fake(self, pages=OPENVDM_PAGES, error=None):
         fake = FakeOpenVDM(pages, error)
@@ -3720,12 +3718,11 @@ class OpenVDMImportTests(TestCase):
             with self.assertRaisesRegex(openvdm.OpenVDMError, "didn't send JSON"):
                 openvdm.current_cruise()
 
+    @override_settings(OPENVDM_URL='')
     def test_no_address(self):
-        site = SiteSettings.load()
-        site.openvdm_url = ''
-        site.save()
         self.assertNotContains(self.client.get(reverse('cruiseadd')), 'Fill in from OpenVDM')
-        self.assertIn('No OpenVDM address', self.client.get(reverse('cruise_openvdm_cruises')).json()['error'])
+        self.assertIn('No OpenVDM address: set OPENVDM_URL in .env.',
+                      self.client.get(reverse('cruise_openvdm_cruises')).json()['error'])
 
     def test_open_cruise_end_date_moves_to_today(self):
         from . import openvdm
@@ -3759,9 +3756,9 @@ class CruisePackageTests(TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
-        site = SiteSettings.load()
-        site.cruise_package_dir = str(self.root)
-        site.save()
+        overrider = override_settings(WIRELOG_CRUISE_PACKAGE_DIR=str(self.root))
+        overrider.enable()
+        self.addCleanup(overrider.disable)
         self.winch = Winch.objects.create(name='CTD')
         self.wire = Wire.objects.create(nsfid='NSF-1')
         self.cruise = Cruise.objects.create(number='SKQ202614S', startdate=date(2026, 12, 1), enddate=date(2026, 12, 12))
@@ -3804,10 +3801,8 @@ class CruisePackageTests(TestCase):
         self.cruise.number = '../escape'
         with self.assertRaisesRegex(PackageError, "can't be a folder name"):
             write_cruise(self.cruise)
-        site = SiteSettings.load()
-        site.cruise_package_dir = ''
-        site.save()
-        with self.assertRaisesRegex(PackageError, 'No cruise package directory'):
+        with self.settings(WIRELOG_CRUISE_PACKAGE_DIR=''), \
+                self.assertRaisesRegex(PackageError, 'No cruise package directory: set WIRELOG_CRUISE_PACKAGE_DIR'):
             write_cruise(Cruise(number='X'))
 
     def test_write_now_button(self):
@@ -4421,6 +4416,28 @@ class EnvDistTests(SimpleTestCase):
         self.assertEqual(str(settings.DATABASES['default']['NAME']), '/data/w.db')
         self.assertEqual(settings.LOGGING['handlers']['file']['filename'], self.ROOT / 'persistent' / 'wirelog.log')
         self.assertEqual(settings.OPENVDM_TIMEOUT, 2.5)
+
+
+def DEFAULT_THEME_PRIMARY():
+    from winch_data_processing.theme import DEFAULT_THEME
+    return DEFAULT_THEME.colors.primary
+
+
+class InstallationSettingsTests(TestCase):
+    """OpenVDM and the shared files are set in .env and shown, read-only, on Setup › Vessel."""
+
+    def test_setup_shows_them_and_only_edits_the_vessel(self):
+        from .forms import SiteSettingsForm
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.assertEqual(list(SiteSettingsForm().fields), ['vessel_name', 'institution', 'contact_email'])
+        with self.settings(OPENVDM_URL='http://openvdm.local', WIRELOG_CRUISE_PACKAGE_DIR='/nowhere/package',
+                           WIRELOG_NAV_ONE_MINUTE_PATH='', WIRELOG_REPORT_THEME_PATH=''):
+            page = self.client.get(reverse('sitesettings')).content.decode()
+        self.assertIn('<code>http://openvdm.local</code>', page)
+        self.assertIn('<code class="small">WIRELOG_CRUISE_PACKAGE_DIR</code>', page)
+        self.assertIn('Not found.', page)  # the package directory isn't there
+        self.assertEqual(page.count('Not set'), 2)
+        self.assertNotIn('name="openvdm_url"', page)
 
 
 def fresh_from(environ):

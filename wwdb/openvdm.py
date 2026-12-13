@@ -11,7 +11,7 @@ OpenVDM's read API needs no login. Used here:
   `<url>/CruiseData/<cruiseID>/<file>`, with the same keys: so a past cruise reads like the
   current one.
 
-The address is Setup › Vessel's OpenVDM address, as WireLog's server reaches it.
+The address is OPENVDM_URL in .env, as WireLog's server reaches it.
 """
 
 import json
@@ -23,7 +23,7 @@ from datetime import date, datetime
 
 from django.conf import settings
 
-from .models import Cruise, SiteSettings
+from .models import Cruise
 
 TIMEOUT = settings.OPENVDM_TIMEOUT  # [s] each request (.env OPENVDM_TIMEOUT)
 MAX_BYTES = 5_000_000
@@ -60,9 +60,9 @@ class OpenVDMCruise:
 
 def base_url():
     """The OpenVDM address, without a trailing slash. Raises OpenVDMError without one."""
-    url = SiteSettings.load().openvdm_url.strip().rstrip('/')
+    url = settings.OPENVDM_URL.strip().rstrip('/')
     if not url:
-        raise OpenVDMError('No OpenVDM address: set it in Setup › Vessel.')
+        raise OpenVDMError('No OpenVDM address: set OPENVDM_URL in .env.')
     if urllib.parse.urlsplit(url).scheme not in ('http', 'https'):
         raise OpenVDMError(f'The OpenVDM address {url} must start with http:// or https://.')
     return url
@@ -79,7 +79,7 @@ def get_json(path, url=None):
         raise OpenVDMError(f'{address} answered {error.code} {error.reason}.') from None
     except (urllib.error.URLError, TimeoutError, OSError) as error:
         reason = getattr(error, 'reason', error)
-        raise OpenVDMError(f"Can't reach {address}: {reason}. Check the address in Setup › Vessel, and "
+        raise OpenVDMError(f"Can't reach {address}: {reason}. Check OPENVDM_URL in .env, and "
                            "that WireLog's server is on a network that reaches OpenVDM.") from None
     if len(body) > MAX_BYTES:
         raise OpenVDMError(f'{address} sent more than {MAX_BYTES // 1_000_000} MB.')

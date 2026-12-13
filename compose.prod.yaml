@@ -10,6 +10,8 @@ services:
       - "${WIRELOG_WEB_ADDRESS:-127.0.0.1}:${WIRELOG_WEB_PORT:-8001}:8000"
     volumes:
       - ./persistent:/app/persistent
+      # OpenVDM's cruise data, read-only (OPENVDM_CRUISEDATA_DIR in .env)
+      - ${OPENVDM_CRUISEDATA_DIR:-./persistent/cruisedata}:/mnt/cruisedata:ro
     env_file:
       - .env
     restart: unless-stopped

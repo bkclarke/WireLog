@@ -20,4 +20,24 @@
     <p class="small text-muted mb-0">Only administrators can change these settings.</p>
     {% endif %}
 </form>
+
+<div class="card mt-4" style="max-width: 900px">
+    <div class="card-header">
+        <h2 class="h5 mb-0">OpenVDM and files</h2>
+    </div>
+    <div class="card-body">
+        <p class="small text-muted">Set in the installation's <code>.env</code> file, as WireLog's containers see
+            them (see <code>.env.dist</code>), and applied with <code>docker compose up -d</code>. Blank: off.</p>
+        <dl class="row mb-0">
+            {% for variable, label, value, purpose, problem in installation %}
+            <dt class="col-sm-4 font-weight-normal">{{ label }}<br><code class="small">{{ variable }}</code></dt>
+            <dd class="col-sm-8">
+                {% if value %}<code>{{ value }}</code>{% else %}<span class="text-muted">Not set</span>{% endif %}
+                {% if problem %}<div class="small text-danger">{{ problem }}</div>{% endif %}
+                <div class="small text-muted">{{ purpose }}</div>
+            </dd>
+            {% endfor %}
+        </dl>
+    </div>
+</div>
 {% endblock content %}

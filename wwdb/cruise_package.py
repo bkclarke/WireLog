@@ -3,7 +3,7 @@
 OpenVDM collects files from other machines with collection system transfers: each pulls a source
 directory (over rsync, SMB or SSH, or from a local directory), which may name the cruise as
 {cruiseID}, into a destination directory in the cruise. WireLog writes each cruise's files into
-`<cruise package directory>/<cruise ID>/` (Setup › Vessel), for a transfer whose source is that
+`<cruise package directory>/<cruise ID>/` (WIRELOG_CRUISE_PACKAGE_DIR in .env), for a transfer whose source is that
 directory's `{cruiseID}`: see the README's "Deliver reports to OpenVDM".
 
 What's written (`write_cruise`):
@@ -25,7 +25,9 @@ import shutil
 from datetime import datetime
 from pathlib import Path
 
-from .models import Cruise, SiteSettings
+from django.conf import settings
+
+from .models import Cruise
 
 MANIFEST = '.wirelog_files'
 
@@ -36,7 +38,7 @@ class PackageError(Exception):
 
 def package_root():
     """The cruise package directory, or None when it isn't set."""
-    path = SiteSettings.load().cruise_package_dir.strip()
+    path = settings.WIRELOG_CRUISE_PACKAGE_DIR.strip()
     return Path(path) if path else None
 
 
@@ -52,7 +54,7 @@ def folder_name(cruise):
 def cruise_dir(cruise):
     root = package_root()
     if root is None:
-        raise PackageError('No cruise package directory: set it in Setup › Vessel.')
+        raise PackageError('No cruise package directory: set WIRELOG_CRUISE_PACKAGE_DIR in .env.')
     return root / folder_name(cruise)
 
 

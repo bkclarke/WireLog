@@ -173,8 +173,20 @@ WIRELOG_LIVE_TRACE_MINUTES = env_float('WIRELOG_LIVE_TRACE_MINUTES', 15)
 # Data plots: the longest span one plot covers [days], and how long its query may run [s]
 WIRELOG_CHART_MAX_DAYS = env_int('WIRELOG_CHART_MAX_DAYS', 14)
 WIRELOG_CHART_QUERY_SECONDS = env_int('WIRELOG_CHART_QUERY_SECONDS', 20)
-# OpenVDM: how long each request may take [s] (its address is in Setup › Vessel)
+# OpenVDM and the files WireLog shares with it. Paths are as WireLog's containers see them.
+# Blank: that part is off. Setup › Vessel shows them, read-only.
+# The ship's OpenVDM web address, e.g. http://openvdm.local: the cruise form fills in from it
+OPENVDM_URL = env('OPENVDM_URL').rstrip('/')
+# How long each request to it may take [s]
 OPENVDM_TIMEOUT = env_float('OPENVDM_TIMEOUT', 8)
+# Where each cruise's report files are written, in a folder named by the cruise ID, for an
+# OpenVDM collection system transfer to collect
+WIRELOG_CRUISE_PACKAGE_DIR = env('WIRELOG_CRUISE_PACKAGE_DIR')
+# nav-qa-processing's <CRUISE>_1min.geoCSV, a file or a directory, {cruise} for the cruise ID:
+# gives casts their positions
+WIRELOG_NAV_ONE_MINUTE_PATH = env('WIRELOG_NAV_ONE_MINUTE_PATH')
+# A theme TOML for the PDF reports (the one nav-qa-processing and winch-data-processing read)
+WIRELOG_REPORT_THEME_PATH = env('WIRELOG_REPORT_THEME_PATH')
 
 
 # Password validation

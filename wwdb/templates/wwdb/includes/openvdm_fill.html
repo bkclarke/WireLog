@@ -1,7 +1,6 @@
 {% comment %}
 The cruise form's "Fill in from OpenVDM" (static/js/openvdm-fill.js): choose one of OpenVDM's
-cruises and fill the form in from it, to check before saving. Shown when Setup › Vessel has an
-OpenVDM address. The chooser has no name, so it is never saved with the form.
+cruises and fill the form in from it, to check before saving. Shown when .env sets OPENVDM_URL. The chooser has no name, so it is never saved with the form.
 {% endcomment %}
 <div class="openvdm-fill border rounded px-3 py-2 mb-3 bg-light"
      data-openvdm-fill
@@ -16,5 +15,5 @@ OpenVDM address. The chooser has no name, so it is never saved with the form.
         </select>
         <button type="button" class="btn btn-outline-primary btn-sm text-nowrap" data-openvdm-fill-button disabled>Fill in</button>
     </div>
-    <small class="form-text text-muted" data-openvdm-status>From {{ openvdm_url }} (Setup › Vessel).</small>
+    <small class="form-text text-muted" data-openvdm-status>From {{ openvdm_url }}.</small>
 </div>

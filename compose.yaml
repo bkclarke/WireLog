@@ -11,6 +11,8 @@ services:
       - "${WIRELOG_WEB_ADDRESS:-0.0.0.0}:${WIRELOG_WEB_PORT:-8001}:8000"
     volumes:
       - ./:/app
+      # OpenVDM's cruise data, read-only (OPENVDM_CRUISEDATA_DIR in .env)
+      - ${OPENVDM_CRUISEDATA_DIR:-./persistent/cruisedata}:/mnt/cruisedata:ro
     env_file:
       - .env
     environment:

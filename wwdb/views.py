@@ -16,6 +16,7 @@ import pandas as pd
 from django.db.models import Count, F, Q
 from django.db.models import Avg, Count, Min, Sum, Max
 import logging
+import os
 from .filters import *
 from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import landscape, letter, A4
@@ -1216,8 +1217,7 @@ def cruise_openvdm_config(request):
 
 def cruise_form_extra():
     """The cruise form's "Fill in from OpenVDM" panel, when an OpenVDM address is set."""
-    url = SiteSettings.load().openvdm_url
-    return {'openvdm_url': url} if url else {}
+    return {'openvdm_url': settings.OPENVDM_URL} if settings.OPENVDM_URL else {}
 
 
 def cruiseadd(request):
@@ -1503,9 +1503,35 @@ def admin_table_delete(request, model, pk, noun):
     return HttpResponse()
 
 
+def installation_settings():
+    """Setup › Vessel's read-only list of the OpenVDM and file settings from .env: (variable,
+    label, value, what it's for, a problem with it or '')."""
+    from .report_files import load_report_theme
+    theme_problem = ''
+    if settings.WIRELOG_REPORT_THEME_PATH:
+        from winch_data_processing.theme import ThemeError
+        try:
+            load_report_theme(settings.WIRELOG_REPORT_THEME_PATH)
+        except ThemeError as error:
+            theme_problem = f"Can't be used, so reports have the standard look: {error}"
+    package = settings.WIRELOG_CRUISE_PACKAGE_DIR
+    return [
+        ('OPENVDM_URL', 'OpenVDM address', settings.OPENVDM_URL,
+         'The cruise form fills a cruise in from it.', ''),
+        ('WIRELOG_CRUISE_PACKAGE_DIR', 'Cruise package directory', package,
+         "Each cruise's report files are written here, for OpenVDM to collect.",
+         'Not found.' if package and not os.path.isdir(package) else ''),
+        ('WIRELOG_NAV_ONE_MINUTE_PATH', 'Navigation one-minute file', settings.WIRELOG_NAV_ONE_MINUTE_PATH,
+         "nav-qa-processing's file for each cruise ({cruise} is its ID): gives casts their positions. "
+         "A file uploaded on a cruise's report is used instead.", ''),
+        ('WIRELOG_REPORT_THEME_PATH', 'Report theme', settings.WIRELOG_REPORT_THEME_PATH,
+         'Page size, fonts, logo and colors for the PDF reports.', theme_problem),
+    ]
+
+
 def sitesettings(request):
-    """Setup > Vessel: the vessel name and operating institution.
-    Admins edit them; everyone else sees them read-only."""
+    """Setup > Vessel: the vessel name and operating institution, which admins edit (everyone
+    else sees them read-only), and the OpenVDM and file settings from .env, read-only."""
     settings_obj = SiteSettings.load()
     if request.method == 'POST':
         if not request.user.is_superuser:
@@ -1520,7 +1546,8 @@ def sitesettings(request):
     if not request.user.is_superuser:
         for field in form.fields.values():
             field.disabled = True
-    return render(request, 'wwdb/configuration/sitesettings.html', {'form': form},
+    return render(request, 'wwdb/configuration/sitesettings.html',
+                  {'form': form, 'installation': installation_settings()},
                   status=400 if form.errors else 200)
 
 

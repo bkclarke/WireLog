@@ -4,7 +4,7 @@ Only layout here: every figure comes from reports.py, so a file always
 matches its page. PDFs are drawn with ReportLab, landscape, in
 winch-data-processing's layout (fonts, styles, table colours, the verdict
 banner under the title, SVG figures) and its report theme: the vessel's theme
-TOML (Setup › Vessel), which nav-qa-processing reads too, or the standard look.
+TOML (WIRELOG_REPORT_THEME_PATH in .env), which nav-qa-processing reads too, or the standard look.
 """
 
 import csv
@@ -28,7 +28,7 @@ from reportlab.platypus import (
     Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
 )
 
-from .models import SiteSettings
+from django.conf import settings
 from .reports import text
 
 logger = logging.getLogger(__name__)
@@ -45,7 +45,7 @@ def load_report_theme(path):
 def report_theme():
     """The vessel's report theme, or the standard look if there's none or it can't be read."""
     from winch_data_processing.theme import DEFAULT_THEME, ThemeError
-    path = SiteSettings.load().report_theme_path.strip()
+    path = settings.WIRELOG_REPORT_THEME_PATH.strip()
     if not path:
         return DEFAULT_THEME
     try:

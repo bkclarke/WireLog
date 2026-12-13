@@ -71,8 +71,9 @@ To configure by hand instead of running `setup.sh`: `cp .env.dist .env`,
 `chmod 600 .env`, and fill in `DJANGO_SECRET_KEY`, `MYSQL_PASSWORD` and
 `MYSQL_ROOT_PASSWORD`.
 
-Settings kept in the database (the ship's name, the OpenVDM address, the
-cruise package directory) are set in the web interface under **Setup**.
+What reports say about the vessel (its name, institution and contact) is
+set in the web interface under **Setup › Vessel**. That page also shows the
+OpenVDM and file settings from `.env`, read-only.
 
 ### 4. Start WireLog
 
@@ -215,12 +216,29 @@ shows what was sent and the last error under `grafana_live`.
 WireLog can write each cruise's reports into a folder that one of
 OpenVDM's collection system transfers collects into the cruise package.
 
-1. In **Setup › Vessel**, set **Cruise package directory** to
-   `/app/persistent/cruise_package`. That is `persistent/cruise_package`
-   in the WireLog folder on the host. While you're there, set the
-   **OpenVDM address** (e.g. `http://openvdm.local`). The Add cruise form
-   then offers **Fill in from OpenVDM**, so cruise IDs match OpenVDM's
-   `{cruiseID}`.
+1. In `.env`, set:
+
+   ```
+   WIRELOG_CRUISE_PACKAGE_DIR=/app/persistent/cruise_package
+   OPENVDM_URL=http://openvdm.local
+   ```
+
+   The package directory is `persistent/cruise_package` in the WireLog
+   folder on the host. With the OpenVDM address, the Add cruise form offers
+   **Fill in from OpenVDM**, so cruise IDs match OpenVDM's `{cruiseID}`.
+
+   For cast positions from nav-qa-processing, mount OpenVDM's cruise data
+   and point WireLog at the one-minute files in it:
+
+   ```
+   OPENVDM_CRUISEDATA_DIR=/mnt/openvdm/CruiseData
+   WIRELOG_NAV_ONE_MINUTE_PATH=/mnt/cruisedata/{cruise}/OpenVDM/NAV_QA
+   ```
+
+   `OPENVDM_CRUISEDATA_DIR` is the folder on the host where the CruiseData
+   share is mounted; the web container sees it, read-only, at
+   `/mnt/cruisedata`. Then run `docker compose up -d`. Setup › Vessel shows
+   what WireLog is using.
 2. Make the folder readable from the OpenVDM server. Use any one of:
    - **rsync** (an rsync daemon on WireLog's host), in `/etc/rsyncd.conf`:
 
