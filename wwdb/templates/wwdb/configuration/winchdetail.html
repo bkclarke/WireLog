@@ -59,21 +59,39 @@ One winch: its details, UDP streams and logging settings together
 
     <div class="col-md-6 mb-4">
         <div class="card h-100">
-            <h2 class="card-header h5">Logging now</h2>
+            <h2 class="card-header h5">Logging status</h2>
             <dl class="card-body row mb-0">
-                <dt class="col-sm-5 font-weight-normal text-muted">Logger</dt>
+                {# This winch, as on the winch list (views.winch_listening) #}
+                <dt class="col-sm-5 font-weight-normal text-muted">This winch</dt>
                 <dd class="col-sm-7">
+                    {% if listening == 'listening' %}<span class="text-success">Listening</span>
+                    {% elif listening == 'not listening' %}<span class="text-danger">Not listening</span>
+                    {% elif listening == 'off' %}<span class="text-muted">Streams off</span>
+                    {% elif listening == 'unknown' %}<span class="text-warning">Status unavailable</span>
+                    {% else %}<span class="text-muted">Not set up: no UDP stream</span>{% endif %}
+                </dd>
+                {# The service that listens for every winch #}
+                <dt class="col-sm-5 font-weight-normal text-muted">Logger service</dt>
+                <dd class="col-sm-7{% if listening == 'none' %} mb-0{% endif %}">
                     {% if logger_status.error %}<span class="text-danger">Status unavailable</span>
                     {% elif logger_active %}<span class="text-success">Running</span>
                     {% else %}<span class="text-danger">Not running or not listening</span>{% endif %}
                 </dd>
+                {% if listening != 'none' %}
                 <dt class="col-sm-5 font-weight-normal text-muted">Last packet</dt>
                 <dd class="col-sm-7">{{ last_packet|default:"Never received" }}</dd>
                 <dt class="col-sm-5 font-weight-normal text-muted">Last database write</dt>
                 <dd class="col-sm-7">{{ last_written|default:"Never" }}</dd>
                 <dt class="col-sm-5 font-weight-normal text-muted">Last error</dt>
                 <dd class="col-sm-7 mb-0">{% if last_error %}<span class="text-danger">{{ last_error }}</span>{% else %}None reported{% endif %}</dd>
+                {% endif %}
             </dl>
+            {% if listening == 'none' %}
+            <div class="card-body pt-0 d-flex flex-wrap align-items-center" style="gap: 12px">
+                <span class="mr-auto text-muted small">Add a UDP stream so the logger listens for this winch.</span>
+                {% if user.is_superuser %}<a class="btn btn-success btn-sm" href="{{ stream_add_url }}">Add stream</a>{% endif %}
+            </div>
+            {% endif %}
             {% if user.is_superuser %}
             <div class="card-footer bg-transparent border-0 pt-0 small">
                 <a href="{% url 'logging_status' %}">All winches on System › Logging status</a>
@@ -83,6 +101,8 @@ One winch: its details, UDP streams and logging settings together
     </div>
 </div>
 
+{# Only once the winch has a stream: until then the Logging status card offers to add one. #}
+{% if stream_statuses %}
 <div class="card mb-4">
     <div class="card-header d-flex flex-wrap align-items-center" style="gap: 12px">
         <h2 class="h5 mb-0">UDP streams</h2>
@@ -130,8 +150,6 @@ One winch: its details, UDP streams and logging settings together
                         </td>
                         {% endif %}
                     </tr>
-                    {% empty %}
-                    <tr><td colspan="6" class="text-muted">No UDP streams: this winch's readings are not logged.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -139,6 +157,7 @@ One winch: its details, UDP streams and logging settings together
         <p class="small text-muted mt-3 mb-0">Two enabled streams can't share an address and port. Changes reach the logger within a few seconds.</p>
     </div>
 </div>
+{% endif %}
 
 <div class="card mb-4">
     <div class="card-header d-flex flex-wrap align-items-center" style="gap: 12px">
@@ -193,7 +212,7 @@ One winch: its details, UDP streams and logging settings together
 <div class="card mb-4">
     <div class="card-header d-flex flex-wrap align-items-center" style="gap: 12px">
         <h2 class="h5 mb-0">Logging settings</h2>
-        <span class="text-muted small">Which readings are written to the database, for every stream above</span>
+        <span class="text-muted small">Which readings are written to the database, for all of this winch's streams</span>
     </div>
     <div class="card-body">
         <form method="post" action="{% url 'winch_logging_edit' winch.pk %}">

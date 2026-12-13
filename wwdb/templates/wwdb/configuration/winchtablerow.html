@@ -1,6 +1,16 @@
 <!--wwdb/templates/configuration/winchtablerow.html-->
 <tr>
     <td>{{ winch.name }}</td>
+    {# Installed now (Winch.active_wire): a cast on this winch is credited to it. #}
+    <td data-order="{{ winch.installed|default:'' }}">
+        {% if winch.installed %}
+        <a href="{% url 'wiredetail' winch.installed.pk %}">{{ winch.installed }}</a>
+        {% if winch.installed_since %}<div class="small text-muted">Since {{ winch.installed_since|date:"Y-m-d" }}</div>{% endif %}
+        {% else %}
+        <span class="text-muted">None installed</span>
+        {% if user.is_authenticated %}<div class="small"><a href="{% url 'wirelocationadd' %}?winch={{ winch.pk }}">Record a wire move</a></div>{% endif %}
+        {% endif %}
+    </td>
     <td>{{ winch.status|yesno:"Active,Inactive,Inactive" }}</td>
     <td>{{ winch.manufacturer|default:"" }}</td>
     {# Live state, as on the winch's page (views.winch_listening), then its settings. #}

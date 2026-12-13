@@ -308,6 +308,27 @@ class WinchPageTests(TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
+    def test_logging_status_says_whether_this_winch_is_set_up(self):
+        self.client.force_login(self.admin)
+        page = self.client.get(self.page).content.decode()
+        self.assertIn('Logging status', page)
+        self.assertNotIn('Logging now', page)
+        self.assertIn('<span class="text-success">Listening</span>', page)
+        self.assertIn('Logger service', page)
+        self.assertIn('text-muted">Last packet</dt>', page)
+        # A new winch with no stream: not set up, and no blank rows
+        new = Winch.objects.create(name='New winch')
+        page = self.client.get(reverse('winchdetail', args=[new.pk])).content.decode()
+        self.assertIn('Not set up: no UDP stream', page)
+        self.assertIn('Add a UDP stream so the logger listens for this winch.', page)
+        self.assertIn(f"{reverse('udpstream_add')}?winch={new.pk}", page)
+        self.assertNotIn('text-muted">Last packet</dt>', page)
+        # Only one place to add the first stream: no empty UDP streams card
+        self.assertNotIn('<h2 class="h5 mb-0">UDP streams</h2>', page)
+        self.assertEqual(page.count(f"{reverse('udpstream_add')}?winch={new.pk}"), 1)
+        winch_page = self.client.get(self.page).content.decode()
+        self.assertIn('<h2 class="h5 mb-0">UDP streams</h2>', winch_page)
+
     def logging_data(self, **changes):
         data = {
             'logging_tension_threshold': 10, 'logging_speed_threshold': 2,
@@ -317,12 +338,12 @@ class WinchPageTests(TestCase):
         data.update(changes)
         return data
 
-    def test_winch_list_shows_name_status_manufacturer_and_logging(self):
+    def test_winch_list_shows_name_tension_member_status_manufacturer_and_logging(self):
         Winch.objects.create(name='Spare winch')  # No UDP stream.
         self.client.force_login(self.user)
         response = self.client.get(reverse('winchlist'))
         headers = re.findall(r'<th[^>]*>([^<]+)</th>', response.content.decode())
-        self.assertEqual(headers, ['Name', 'Status', 'Manufacturer', 'Logging', 'Actions'])
+        self.assertEqual(headers, ['Name', 'Tension member', 'Status', 'Manufacturer', 'Logging', 'Actions'])
         self.assertContains(response, '<td>Winch 1</td>', html=False)  # The name is not a link.
         self.assertContains(response, '[MANUFACTURER]')
         self.assertContains(response, '<span class="text-success">Listening</span>', html=False)
@@ -3926,3 +3947,11 @@ class TensionMemberInstalledTests(TestCase):
         self.assertEqual((trawl['wire'], trawl['deploy_payout']), (None, 10.0))
         response = self.client.get(reverse('live_dashboard'))
         self.assertContains(response, 'Paying out with no tension member installed on this winch')
+
+    def test_winch_list_shows_the_installed_tension_member(self):
+        page = self.client.get(reverse('winchlist')).content.decode()
+        self.assertIn('<th>Tension member</th>', page)
+        self.assertIn(f'<a href="{reverse("wiredetail", args=[self.wire.pk])}">0043</a>', page)
+        self.assertIn('Since 2026-06-01', page)
+        self.assertIn('None installed', page)  # the trawl winch
+        self.assertIn(f"{reverse('wirelocationadd')}?winch={self.trawl.pk}", page)

@@ -1401,6 +1401,10 @@ def winchlist(request):
         statuses = [stream_status(stream, logger_status) for stream in winch.udp_streams.all()]
         winch.listening = winch_listening(statuses, logger_status)
         winch.last_packet = latest_packet_age(statuses)
+        # The tension member installed now, and the move that put it there
+        winch.installed = winch.active_wire
+        winch.installed_since = (WireLocation.previous_for(winch.installed, None).date
+                                 if winch.installed else None)
     return render(request, 'wwdb/configuration/winchlist.html', {'winches': winches})
 
 
@@ -1427,6 +1431,7 @@ def render_winch_page(request, winch, logging_form=None):
         'winch': winch,
         'wire': winch.active_wire,
         'stream_statuses': statuses,
+        'listening': winch_listening(statuses, logger_status),
         'last_packet': latest_packet_age(statuses),
         'last_written': max((s['runtime'].get('last_written') or '' for s in statuses),
                             default='') or None,
