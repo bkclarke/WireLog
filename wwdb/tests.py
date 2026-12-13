@@ -1349,6 +1349,9 @@ class CastFormTests(TestCase):
         self.retired = WinchOperator.objects.create(name='B. Retired', status=False)
         self.winch = Winch.objects.create(name='Winch 1')
         self.deployment = DeploymentType.objects.create(name='CTD')
+        # A cast needs a tension member installed on its winch (#23)
+        self.wire = Wire.objects.create(nsfid='0043')
+        WireLocation.objects.create(wireid=self.wire, winch=self.winch, date=date(2026, 1, 1))
 
     def test_start_cast_layout_and_blank_time_means_now(self):
         from .models import Cast
@@ -1526,10 +1529,10 @@ class RetiredTensionMemberTests(TestCase):
 
     def test_forms_offer_only_active_ones(self):
         from .forms import (AddCutbackReterminationForm, BreaktestForm, CalibrationWorksheetForm,
-                            LubricationForm, ManualCastForm, WireLocationForm)
+                            LubricationForm, WireLocationForm)
         for form_class, field in ((AddCutbackReterminationForm, 'wire'), (BreaktestForm, 'wire'),
                                   (LubricationForm, 'wire'), (CalibrationWorksheetForm, 'wire'),
-                                  (ManualCastForm, 'wire'), (WireLocationForm, 'wireid')):
+                                  (WireLocationForm, 'wireid')):
             with self.subTest(form_class.__name__):
                 queryset = form_class().fields[field].queryset
                 self.assertIn(self.active, queryset)
@@ -2983,7 +2986,8 @@ class ReportsModuleTests(TestCase):
         self.assertEqual(items[('Lubrication', str(self.wire))].due, date(2026, 1, 1))
         first = maintenance_due(today=date(2026, 12, 12))[0]
         self.assertEqual(first.status, 'overdue')
-        self.assertContains(self.client.get(reverse('maintenance_due')), 'Overdue 41 days')
+        overdue = (date.today() - date(2026, 11, 1)).days  # the page counts to today
+        self.assertContains(self.client.get(reverse('maintenance_due')), f'Overdue {overdue} days')
 
     def test_unols_csv_and_pdf(self):
         response = self.client.get(reverse('unols_report_file'), {'wire': self.wire.pk})
@@ -3672,6 +3676,8 @@ class AutoCastsTests(TestCase):
         from .auto_casts import Settings
         self.settings = Settings(auto_start=True, auto_end=True, payout=10.0, idle_seconds=120)
         self.winch = Winch.objects.create(name='CTD', auto_start_casts=True, auto_end_casts=True)
+        self.wire = Wire.objects.create(nsfid='0043')
+        WireLocation.objects.create(wireid=self.wire, winch=self.winch, date=date(2026, 1, 1))
 
     def feed(self, payouts, step=1.0, detector=None, settings=None):
         """Readings `step` s apart from T0; the actions, as (seconds, action, its time)."""
@@ -3768,7 +3774,7 @@ class AutoCastsTests(TestCase):
         self.client.force_login(User.objects.create_superuser('admin', password='x'))
         wench = WinchOperator.automatic()
         cast = Cast.objects.create(winch=self.winch, startdate=self.T0, enddate=self.T0 + timedelta(minutes=20),
-                                   startoperator=wench, endoperator=wench)
+                                   startoperator=wench, endoperator=wench, wire=self.wire)
         import mysql.connector
         down = mysql.connector.Error('down')
         with patch('wwdb.models.mysql.connector.connect', side_effect=down), \
@@ -3801,3 +3807,122 @@ class AutoCastsTests(TestCase):
         self.assertFalse(self.winch.auto_end_casts)
         self.assertEqual(self.winch.auto_cast_payout, 20)
         self.assertEqual(self.winch.auto_cast_idle_seconds, 300)
+
+
+class TensionMemberInstalledTests(TestCase):
+    """A tension member is used only while installed on a winch, one at a time (#23)."""
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.operator = WinchOperator.objects.create(name='A. Operator')
+        self.ctd_cast = DeploymentType.objects.create(name='CTD')
+        self.ctd = Winch.objects.create(name='CTD Winch')
+        self.trawl = Winch.objects.create(name='Trawl Winch')  # no tension member
+        self.dock = Location.objects.create(location='Dock')
+        self.wire = Wire.objects.create(nsfid='0043')
+        self.spare = Wire.objects.create(nsfid='0099')
+        WireLocation.objects.create(wireid=self.wire, winch=self.ctd, location=self.dock, date=date(2026, 6, 1))
+        WireLocation.objects.create(wireid=self.spare, location=self.dock, date=date(2026, 6, 1))
+
+    def past_cast(self, winch, start='2026-12-01 10:00:00', end='2026-12-01 11:00:00', url='caststartend', **more):
+        return self.client.post(reverse(url), {
+            'startdate': start, 'enddate': end, 'startoperator': self.operator.pk,
+            'endoperator': self.operator.pk, 'winch': winch.pk, 'deploymenttype': self.ctd_cast.pk, **more})
+
+    def test_start_cast_refuses_a_winch_with_no_tension_member_and_says_so(self):
+        page = self.client.get(reverse('caststart')).content.decode()
+        self.assertIn('CTD Winch: 0043', page)
+        self.assertIn('Trawl Winch: no tension member', page)
+        response = self.client.post(reverse('caststart'), {'startoperator': self.operator.pk, 'deploymenttype': self.ctd_cast.pk, 'winch': self.trawl.pk})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Cast.objects.exists())
+        self.assertContains(response, 'Trawl Winch has no tension member installed.')
+        self.assertContains(response, 'No tension member on Trawl Winch.')
+        self.assertContains(response, f"{reverse('wirelocationadd')}?winch={self.trawl.pk}")
+        # The wire move form comes up with the winch filled in
+        move_form = self.client.get(reverse('wirelocationadd'), {'winch': self.trawl.pk})
+        self.assertEqual(move_form.context['form']['winch'].value(), self.trawl.pk)
+        response = self.client.post(reverse('caststart'), {'startoperator': self.operator.pk, 'deploymenttype': self.ctd_cast.pk, 'winch': self.ctd.pk})
+        self.assertEqual(Cast.objects.get().wire, self.wire)
+
+    def test_past_and_manual_casts_need_one_on_their_date(self):
+        response = self.past_cast(self.ctd, '2026-05-01 10:00:00', '2026-05-01 11:00:00')
+        self.assertContains(response, 'CTD Winch has no tension member installed on 2026-05-01.')
+        with patch('wwdb.models.mysql.connector.connect', side_effect=OSError('down')):
+            self.past_cast(self.ctd)
+        self.assertEqual(Cast.objects.get().wire, self.wire)
+        # The manual form has no tension member to choose: it's the winch's
+        response = self.past_cast(self.ctd, url='castmanualenter', maxtension=1000, maxpayout=500)
+        self.assertEqual(Cast.objects.latest('pk').wire, self.wire)
+        response = self.past_cast(self.trawl, url='castmanualenter', maxtension=1000, maxpayout=500)
+        self.assertContains(response, 'Trawl Winch has no tension member installed on 2026-12-01.')
+
+    def test_edit_cast_refuses_a_move_to_a_winch_with_none_but_old_records_stay_editable(self):
+        cast = Cast.objects.create(winch=self.ctd, wire=self.wire, startoperator=self.operator,
+                                   startdate=datetime(2026, 12, 1, 10), enddate=datetime(2026, 12, 1, 11))
+        data = {'startdate': '2026-12-01 10:00:00', 'enddate': '2026-12-01 11:00:00',
+                'startoperator': self.operator.pk, 'endoperator': self.operator.pk, 'winch': self.trawl.pk,
+                'deploymenttype': self.ctd_cast.pk}
+        response = self.client.post(reverse('castedit', args=[cast.pk]), data)
+        self.assertContains(response, 'Trawl Winch has no tension member installed on 2026-12-01.')
+        cast.refresh_from_db()
+        self.assertEqual((cast.winch, cast.wire), (self.ctd, self.wire))
+        # An old cast on a winch with no tension member then can still have its notes fixed
+        old = Cast.objects.create(winch=self.trawl, startoperator=self.operator,
+                                  startdate=datetime(2026, 12, 1, 10), enddate=datetime(2026, 12, 1, 11))
+        with patch('wwdb.models.mysql.connector.connect', side_effect=OSError('down')):
+            response = self.client.post(reverse('castedit', args=[old.pk]), {**data, 'notes': 'Fixed'})
+        self.assertRedirects(response, reverse('castreport'), fetch_redirect_response=False)
+
+    def test_moving_one_onto_an_occupied_winch_moves_the_other_off(self):
+        data = {'date': '2026-12-01', 'wireid': self.spare.pk, 'operator': op(), 'winch': self.ctd.pk,
+                'location': self.dock.pk}
+        response = self.client.post(reverse('wirelocationadd'), data)
+        self.assertContains(response, 'CTD Winch has 0043 on it on that date: choose where 0043 goes.')
+        self.assertContains(response, 'CTD Winch: 0043')
+        self.assertEqual(WireLocation.objects.count(), 2)
+        self.client.post(reverse('wirelocationadd'), {**data, 'displaced_location': self.dock.pk})
+        self.assertEqual(self.ctd.wire_on(date(2026, 12, 1)), self.spare)
+        self.assertEqual(self.ctd.active_wire, self.spare)
+        self.assertIsNone(self.wire.active_winch)
+        off = WireLocation.objects.get(wireid=self.wire, date=date(2026, 12, 1))
+        self.assertEqual((off.winch, off.location), (None, self.dock))
+        self.assertIn('Taken off CTD Winch when 0099 was put on it.', off.notes)
+        # An edited move can't put a tension member onto an occupied winch
+        trawl_move = WireLocation.objects.create(wireid=self.wire, winch=self.trawl, location=self.dock,
+                                                 date=date(2026, 12, 5))
+        response = self.client.post(reverse('wirelocationedit', args=[trawl_move.pk]),
+                                    {**data, 'wireid': self.wire.pk, 'date': '2026-12-05'})
+        self.assertContains(response, '0099 is on CTD Winch on that date. Record its move off first.')
+
+    def test_winch_wench_still_records_the_use_and_flags_it(self):
+        from .auto_casts import start_cast
+        cast = start_cast(self.trawl.pk, datetime(2026, 12, 1, 10))
+        self.assertIsNone(cast.wire)
+        self.assertTrue(cast.flagforreview)
+        self.assertEqual(cast.notes, 'No tension member on Trawl Winch: record the wire move.')
+        self.assertIn('tension member', cast.missing_details)
+
+    def test_record_checks_list_casts_and_winches_that_break_the_rule(self):
+        Cast.objects.create(winch=self.trawl, startdate=datetime(2026, 12, 1, 10))
+        Cast.objects.create(winch=self.ctd, wire=self.spare, startdate=datetime(2026, 12, 2, 10))
+        Cast.objects.create(winch=self.ctd, wire=self.wire, startdate=datetime(2026, 12, 3, 10))  # fine
+        # Two on the CTD winch from 2026-12-04: entered without moving 0043 off
+        WireLocation.objects.create(wireid=self.spare, winch=self.ctd, location=self.dock, date=date(2026, 12, 4))
+        page = self.client.get(reverse('record_checks')).content.decode()
+        self.assertIn('No tension member: none was on Trawl Winch on 2026-12-01.', page)
+        self.assertIn('Credited to 0099, but 0043 was on CTD Winch on 2026-12-02.', page)
+        self.assertNotIn('2026-12-03', page)
+        self.assertIn('2026-12-04', page)
+        self.assertIn('Record checks', page)  # a Maintenance tab
+
+    def test_live_data_says_when_wire_is_out_on_a_winch_without_a_tension_member(self):
+        from .models import UDPStream
+        UDPStream.objects.create(winch=self.trawl, port=50002, enabled=True)
+        status = {'updated_at': datetime.now().isoformat(), 'error': None, 'streams': []}
+        with patch('wwdb.views.read_logger_status', return_value=(status, True)):
+            data = self.client.get(reverse('live_data')).json()
+        trawl = next(w for w in data['winches'] if w['id'] == self.trawl.pk)
+        self.assertEqual((trawl['wire'], trawl['deploy_payout']), (None, 10.0))
+        response = self.client.get(reverse('live_dashboard'))
+        self.assertContains(response, 'Paying out with no tension member installed on this winch')

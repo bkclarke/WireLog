@@ -32,6 +32,7 @@ SECTIONS = [
         ('breaktestlist', 'Break tests'),
         ('lubricationlist', 'Lubrications'),
         ('wirelocationlist', 'Wire moves'),
+        ('record_checks', 'Record checks'),
     ]),
     ('reports', 'Reports', False, [
         ('safeworkingtensions', 'Safe working tensions'),

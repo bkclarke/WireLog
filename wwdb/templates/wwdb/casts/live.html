@@ -226,6 +226,10 @@ document.addEventListener('DOMContentLoaded', function () {
         } else if (!stale && tension != null && info.alarm && tension > info.alarm) {
             banner.className = 'live-banner alarm';
             banner.textContent = 'Above the alarm setpoint: ' + fmt(tension, 0) + ' lbs (alarm ' + fmt(info.alarm, 0) + ')';
+        } else if (!stale && !info.wire && r && Math.abs(r.payout) > info.deploy_payout) {
+            // Wire is out, but no tension member is installed: its use would go unrecorded
+            banner.className = 'live-banner alarm';
+            banner.textContent = 'Paying out with no tension member installed on this winch: record the wire move.';
         }
 
         // A tile's value, its unit smaller beside it; '–' without one

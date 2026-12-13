@@ -619,7 +619,9 @@ def castmanualenter(request):
     """Add cast without calculation: nothing is worked out."""
     form = ManualCastForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        cast = form.save()
+        cast = form.save(commit=False)
+        cast.get_active_wire()
+        cast.save()
         return redirect('castdetail', pk=cast.pk)
     return render(request, "wwdb/casts/castmanualenter.html", {'form': form})
 
@@ -629,7 +631,9 @@ def castmanualedit(request, id):
     cast = get_object_or_404(Cast, id=id)
     form = ManualCastForm(request.POST or None, instance=cast)
     if request.method == 'POST' and form.is_valid():
-        form.save()
+        cast = form.save(commit=False)
+        cast.get_active_wire()
+        cast.save()
         return redirect('castreport')
     return render(request, "wwdb/casts/castmanualedit.html", {"form": form, "cast": cast})
 
@@ -1000,11 +1004,19 @@ def wirelocationadd(request):
     initial = {'date': date.today()}
     if wire:
         initial['wireid'] = wire.pk
+    winch_id = request.GET.get('winch', '')
+    if winch_id.isdigit():  # a cast refused for want of a tension member on it
+        initial['winch'] = int(winch_id)
     form = WireLocationForm(request.POST or None, initial=initial)
     if request.method == 'POST' and form.is_valid():
         move = form.save(commit=False)
         move.enteredby = request.user
-        move.save()
+        with transaction.atomic():
+            # The winch's tension member comes off first, so the history never has two on it.
+            displaced = form.displaced_move(move)
+            if displaced is not None:
+                displaced.save()
+            move.save()
         if wire:
             return redirect('wiredetail', wire.pk)
         return redirect('wirelocationlist')
@@ -2288,6 +2300,7 @@ def live_data(request):
             'wire': str(wire) if wire else None,
             'swt': wire.safe_working_tension if wire else None,
             'alarm': calibration.alarmsetpoint if calibration else None,
+            'deploy_payout': winch.auto_cast_payout,
             'cast': None,
         }
         if cast:
@@ -2311,3 +2324,13 @@ def live_data(request):
         winches.append(entry)
     return JsonResponse({'logger_running': running, 'now': now.isoformat(timespec='seconds'),
                          'winches': winches})
+
+
+def record_checks(request):
+    """Maintenance › Record checks: casts and winches that break the rule that a tension
+    member is used only while installed on a winch, one at a time (record_checks.py)."""
+    from wwdb import record_checks as checks
+    return render(request, 'wwdb/inventories/record_checks.html', {
+        'cast_problems': checks.cast_problems(),
+        'overlaps': checks.winch_overlaps(),
+    })

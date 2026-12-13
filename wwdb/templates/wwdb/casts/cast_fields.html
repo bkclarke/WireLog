@@ -24,6 +24,13 @@ then the checkboxes and notes. Shows only the fields the form has.
     {% include "wwdb/includes/field.html" with field=form.deploymenttype cols="col-md-5" %}
     {% include "wwdb/includes/field.html" with field=form.winch cols="col-md-7" %}
 </div>
+{% if form.missing_wire_winch %}
+<div class="alert alert-warning d-flex flex-wrap align-items-center" role="alert" style="gap: 12px">
+    <span class="mr-auto"><strong>No tension member on {{ form.missing_wire_winch }}.</strong>
+        A tension member is used only while it's installed on a winch, so a cast needs one.</span>
+    <a class="btn btn-outline-dark btn-sm" href="{% url 'wirelocationadd' %}?winch={{ form.missing_wire_winch.pk }}">Record a wire move</a>
+</div>
+{% endif %}
 {% endif %}
 
 {% if 'wire' in form.fields %}

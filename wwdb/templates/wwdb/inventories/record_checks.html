@@ -1,0 +1,56 @@
+{% extends "wwdb/base.html" %}
+{% comment %}
+Record checks (views.record_checks, record_checks.py): casts and winches that break the
+rule that a tension member is used only while installed on a winch, one at a time.
+{% endcomment %}
+
+{% block content %}
+<p class="text-muted">
+    A tension member is used only while it's installed on a winch, and a winch holds one at a time.
+    New casts and wire moves are checked when they're entered. These are older records, or ones that
+    had to be let through, such as an automatic cast on a winch with no tension member.
+    Nothing here is changed automatically: fix the wire moves or the casts.
+</p>
+
+<h2 class="h5 mt-4">Casts</h2>
+{% if cast_problems %}
+<table class="table table-sm">
+    <thead><tr><th>Cast</th><th>Winch</th><th>Tension member</th><th>Problem</th><th></th></tr></thead>
+    <tbody>
+    {% for item in cast_problems %}
+    <tr>
+        <td><a href="{% url 'castdetail' item.cast.pk %}">{{ item.cast.startdate|date:"Y-m-d H:i" }}</a></td>
+        <td>{{ item.cast.winch|default:"–" }}</td>
+        <td>{{ item.cast.wire|default:"–" }}</td>
+        <td>{{ item.problem }}</td>
+        <td class="text-nowrap">
+            {% if item.cast.winch %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'wirelocationadd' %}?winch={{ item.cast.winch.pk }}">Record a wire move</a>{% endif %}
+            {% if user.is_superuser %}<a class="btn btn-outline-primary btn-sm" href="{% url 'castedit' item.cast.pk %}">Edit cast</a>{% endif %}
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="text-success">Every cast is credited to the tension member on its winch on its start date.</p>
+{% endif %}
+
+<h2 class="h5 mt-4">Winches</h2>
+{% if overlaps %}
+<table class="table table-sm">
+    <thead><tr><th>Winch</th><th>From</th><th>Tension members on it at once</th></tr></thead>
+    <tbody>
+    {% for item in overlaps %}
+    <tr>
+        <td><a href="{% url 'winchdetail' item.winch.pk %}">{{ item.winch }}</a></td>
+        <td>{{ item.date|date:"Y-m-d" }}</td>
+        <td>{% for wire in item.wires %}<a href="{% url 'wiredetail' wire.pk %}">{{ wire }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+<p class="small text-muted">Record the move that took the earlier tension member off (Maintenance › Wire moves).</p>
+{% else %}
+<p class="text-success">No winch has more than one tension member on it at once.</p>
+{% endif %}
+{% endblock content %}

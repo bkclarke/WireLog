@@ -73,6 +73,11 @@ def operator_field(current=None):
                              widget=forms.Select(attrs={'class': 'form-control'}))
 
 
+def winch_with_wire(winch):
+    """A winch in a cast form's dropdown, with the tension member on it now."""
+    return f'{winch}: {winch.active_wire or "no tension member"}'
+
+
 def wire_label(wire):
     """A tension member in a dropdown, with the winch it is on."""
     return f'{wire} - {wire.active_winch}' if wire.active_winch else str(wire)
@@ -174,6 +179,11 @@ class CastForm(ModelForm):
         if 'wire' in self.fields:
             self.fields['wire'].queryset = active_wires(self.instance)
             self.fields['wire'].label_from_instance = wire_label
+        if 'winch' in self.fields:
+            self.fields['winch'].label_from_instance = winch_with_wire
+        # The winch without a tension member, when that's why the form was refused (the
+        # template links to recording the wire move).
+        self.missing_wire_winch = None
         for name in ('wirerinse', 'flagforreview'):
             if name in self.fields:
                 self.fields[name].initial = bool(getattr(self.instance, name, False))
@@ -184,7 +194,27 @@ class CastForm(ModelForm):
         end = cleaned.get('enddate')
         if start and end and end < start:
             self.add_error('enddate', 'The end must be after the start.')
+        self.check_tension_member(cleaned)
         return cleaned
+
+    def check_tension_member(self, cleaned):
+        """A tension member is used only while installed on a winch: refuse a cast on a
+        winch with none on the cast's start date (now, for a blank start). An existing cast
+        is checked only when its winch or start changes, so an old record can still be
+        corrected (Maintenance › Record checks lists those)."""
+        if 'winch' not in self.fields:
+            return
+        winch = cleaned.get('winch')
+        if winch is None:
+            return
+        if self.instance.pk and not {'winch', 'startdate'} & set(self.changed_data):
+            return
+        start = cleaned.get('startdate') or self.instance.startdate
+        if winch.wire_on((start or datetime.now()).date()) is None:
+            on = f' on {start:%Y-%m-%d}' if start else ''
+            self.missing_wire_winch = winch
+            self.add_error('winch', f'{winch} has no tension member installed{on}. '
+                                    'Record the wire move that put one on it first.')
 
 
 class StartCastForm(CastForm):
@@ -232,12 +262,13 @@ class StartEndCastForm(CastForm):
 
 
 class ManualCastForm(StartEndCastForm):
-    """A cast with its max tension and payout entered by hand: nothing is
-    worked out."""
+    """A cast with its max tension and payout entered by hand: nothing else is
+    worked out, but its tension member is the one on its winch on its start date
+    (views.castmanualenter), as for every cast."""
 
     class Meta(StartEndCastForm.Meta):
         fields = ['startdate', 'startoperator', 'enddate', 'endoperator',
-                  'deploymenttype', 'winch', 'wire', 'maxtension', 'maxpayout',
+                  'deploymenttype', 'winch', 'maxtension', 'maxpayout',
                   'wirerinse', 'flagforreview', 'notes']
 
 
@@ -786,8 +817,19 @@ def use_option_data(field, option_data, **attrs):
 class WireLocationForm(TensionMemberRecordForm):
     """A wire move (inventories/wirelocation_fields.html): the tension
     member goes onto a winch, or onto no winch, which means a storage
-    drum. Who entered it is set by the view."""
+    drum. Who entered it is set by the view.
+
+    A winch holds one tension member at a time. A new move onto a winch that
+    has another one on that date also moves that one off, onto a storage drum
+    at `displaced_location` (the view saves both); an edited move can't put a
+    tension member onto an occupied winch."""
     wire_field = 'wireid'
+
+    displaced_location = forms.ModelChoiceField(
+        queryset=Location.objects.none(), required=False,
+        label='Where the winch\'s current tension member goes',
+        help_text='Only when the winch already has a tension member: it comes off onto a storage drum here.',
+        widget=forms.Select(attrs={'class': 'form-control'}))
 
     class Meta:
         model = WireLocation
@@ -804,6 +846,11 @@ class WireLocationForm(TensionMemberRecordForm):
         super().__init__(*args, **kwargs)
         self.fields['winch'].queryset = active_or_current(Winch, self.instance, 'winch')
         self.fields['winch'].empty_label = 'None (on a storage drum)'
+        self.fields['winch'].label_from_instance = winch_with_wire
+        self.fields['displaced_location'].queryset = self.fields['location'].queryset
+        self.displaced = None  # the tension member this move takes off its winch
+        if self.instance.pk:
+            del self.fields['displaced_location']
         if self.instance.pk:
             # Editing: where this move took it from.
             previous = WireLocation.with_previous([self.instance])[0].previous
@@ -841,7 +888,29 @@ class WireLocationForm(TensionMemberRecordForm):
                 raise ValidationError(
                     f'{wire} is already at {before.place} on that date. '
                     'Change the winch or the location.')
+        winch = cleaned.get('winch')
+        if wire and when and winch:
+            occupant = winch.wire_on(when)
+            if occupant is not None and occupant != wire:
+                if self.instance.pk:
+                    self.add_error('winch', f'{occupant} is on {winch} on that date. Record its move off first.')
+                elif not cleaned.get('displaced_location'):
+                    self.add_error('displaced_location',
+                                   f'{winch} has {occupant} on it on that date: choose where {occupant} goes.')
+                else:
+                    self.displaced = occupant
         return cleaned
+
+    def displaced_move(self, move):
+        """The move taking the winch's tension member off for `move` (saved by the view),
+        or None."""
+        if self.displaced is None:
+            return None
+        return WireLocation(
+            date=move.date, wireid=self.displaced, winch=None,
+            location=self.cleaned_data['displaced_location'], operator=move.operator,
+            enteredby=move.enteredby,
+            notes=f'Taken off {move.winch} when {move.wireid} was put on it.')
 
 
 class LocationForm(ModelForm):

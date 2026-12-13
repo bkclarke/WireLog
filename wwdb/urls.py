@@ -85,6 +85,7 @@ urlpatterns = [
     path('inventories/wirelocation/<int:id>/edit/', views.wirelocationedit, name='wirelocationedit'),
     path('inventories/<int:id>/wirelocationdelete/', views.wirelocationdelete, name='wirelocationdelete'),
     path('inventories/wirelocationlist/', views.wirelocationlist, name='wirelocationlist'),
+    path('inventories/record-checks/', views.record_checks, name='record_checks'),
     path('inventories/locationadd/', views.locationadd, name='locationadd'),
     path('inventories/location/<int:id>/edit/', views.locationedit, name='locationedit'),
     path('inventories/<int:id>/locationdelete/', views.locationdelete, name='locationdelete'),

@@ -121,6 +121,10 @@ def start_cast(winch_id, start):
         cast = Cast(winch=winch, startdate=start, startoperator=WinchOperator.automatic(),
                     deploymenttype=winch.auto_cast_deployment_type)
         cast.get_active_wire()
+        if cast.wire is None:
+            # Winch Wench can't refuse like Start cast does: the use is recorded, for review.
+            cast.flagforreview = True
+            cast.notes = f'No tension member on {winch}: record the wire move.'
         cast.save()
     log.info('Started cast %s on %s from %s', cast.pk, winch, start)
     return cast

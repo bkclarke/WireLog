@@ -393,6 +393,8 @@ class Cast(models.Model):
             missing.append('end operator')
         if self.deploymenttype is None:
             missing.append('deployment type')
+        if self.wire is None:
+            missing.append('tension member')
         return missing
 
     @property

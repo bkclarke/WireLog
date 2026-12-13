@@ -26,4 +26,8 @@ cutback form.
 
 {% include "wwdb/includes/field.html" with field=form.location %}
 
+{% if form.displaced_location %}
+{% include "wwdb/includes/field.html" with field=form.displaced_location %}
+{% endif %}
+
 {% include "wwdb/includes/field.html" with field=form.notes %}
