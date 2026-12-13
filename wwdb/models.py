@@ -1073,6 +1073,17 @@ class Winch(models.Model):
             return lastwire
         return None
 
+    def sheave_train(self, when=None):
+        """The sheaves on this winch on date `when` (None: now), in order, each with its
+        `position` set: those whose move in effect then put them here."""
+        train = []
+        for sheave in Sheave.objects.filter(moves__winch=self).distinct():
+            move = SheaveMove.previous_for(sheave, when)
+            if move is not None and move.winch_id == self.pk:
+                sheave.position = move.position
+                train.append(sheave)
+        return sorted(train, key=lambda s: (s.position or 0, s.name))
+
     def wire_on(self, when):
         """The tension member on this winch on date `when`: one whose move
         in effect that day (WireLocation.previous_for) put it here. If the
@@ -1365,12 +1376,14 @@ class Wire(models.Model):
 
 
 class Sheave(models.Model):
-    """A sheave or load-carrying roller between a winch and the water, in
-    order from the winch: RVSS Appendix A checks its tread diameter (D)
-    against the tension member's diameter (D/d) and its groove."""
-    winch = models.ForeignKey('Winch', on_delete=models.CASCADE, related_name='sheaves')
+    """A sheave or load-carrying roller, as a piece of equipment: RVSS Appendix A checks its
+    tread diameter (D) against the tension member's diameter (D/d) and its groove. Where it
+    is comes from its moves (SheaveMove): on a winch's sheave train at a position, or in
+    storage. Being one object, it's on one winch at a time."""
     name = models.TextField(verbose_name='Name', validators=[validate_commas],
-                            help_text='e.g. Level wind, A-frame block.')
+                            help_text='e.g. A-frame block, Level wind.')
+    serial_number = models.CharField(max_length=100, blank=True, default='', verbose_name='Serial number')
+    manufacturer = models.CharField(max_length=100, blank=True, default='', verbose_name='Manufacturer')
     tread_diameter = models.DecimalField(
         max_digits=7, decimal_places=3, verbose_name='Tread diameter (in)',
         validators=[MinValueValidator(Decimal('0.001'))],
@@ -1378,15 +1391,64 @@ class Sheave(models.Model):
     groove_width = models.DecimalField(
         max_digits=6, decimal_places=3, blank=True, null=True, verbose_name='Groove width (in)',
         validators=[MinValueValidator(Decimal('0.001'))])
-    position = models.PositiveSmallIntegerField(
-        default=0, verbose_name='Order',
-        help_text='From the winch (1) to the water.')
+    status = models.BooleanField(default=True, verbose_name='Active')
+    notes = models.TextField(blank=True, default='', verbose_name='Notes', validators=[validate_commas])
 
     class Meta:
-        ordering = ['winch', 'position', 'id']
+        ordering = ['name', 'id']
 
     def __str__(self):
-        return self.name
+        return f'{self.name} ({self.serial_number})' if self.serial_number else self.name
+
+    @property
+    def current_move(self):
+        """Its move in effect now, or None if it has never been placed."""
+        return SheaveMove.previous_for(self, None)
+
+    @property
+    def place(self):
+        move = self.current_move
+        return move.place if move else 'Not placed yet'
+
+
+class SheaveMove(models.Model):
+    """A sheave going onto a winch's sheave train at a position, or into storage (no winch),
+    on a date. No date means before records began: the sheave was there from the start."""
+    sheave = models.ForeignKey(Sheave, on_delete=models.CASCADE, related_name='moves', verbose_name='Sheave')
+    date = models.DateField(blank=True, null=True, verbose_name='Date',
+                            validators=[MaxValueValidator(limit_value=date.today)])
+    winch = models.ForeignKey('Winch', on_delete=models.PROTECT, blank=True, null=True,
+                              related_name='sheave_moves', verbose_name='Winch')
+    position = models.PositiveSmallIntegerField(
+        blank=True, null=True, verbose_name='Position',
+        validators=[MinValueValidator(1)], help_text='In the sheave train, from the winch (1) to the water.')
+    enteredby = models.ForeignKey(User, models.SET_NULL, blank=True, null=True, verbose_name='Entered by')
+    notes = models.TextField(blank=True, default='', verbose_name='Notes', validators=[validate_commas])
+
+    class Meta:
+        ordering = [models.F('date').asc(nulls_first=True), 'id']
+
+    def __str__(self):
+        return f'{self.sheave}: {self.place}'
+
+    @property
+    def place(self):
+        if self.winch_id:
+            return f'{self.winch}, position {self.position}'
+        return 'In storage'
+
+    @staticmethod
+    def previous_for(sheave, when, move=None):
+        """The sheave's move in effect on date `when` (None: now), before `move` (one being
+        edited) or before a new one: its latest move on or before that date. Moves on the
+        same day count in the order entered; moves with no date count as the earliest."""
+        moves = SheaveMove.objects.filter(sheave=sheave).select_related('winch')
+        if move is not None and move.pk:
+            moves = moves.exclude(pk=move.pk)
+        if when is not None:
+            same_day = Q(date=when, id__lt=move.pk) if move is not None and move.pk else Q(date=when)
+            moves = moves.filter(Q(date__lt=when) | same_day | Q(date__isnull=True))
+        return moves.order_by(models.F('date').asc(nulls_first=True), 'id').last()
 
 
 class WireLocation(models.Model):

@@ -163,13 +163,10 @@ One winch: its details, UDP streams and logging settings together
     <div class="card-header d-flex flex-wrap align-items-center" style="gap: 12px">
         <h2 class="h5 mb-0">Sheave train</h2>
         <span class="text-muted small">Each sheave and load-carrying roller from the winch to the water, for the RVSS checks</span>
-        {% if user.is_superuser %}
-        <span class="ml-auto">
-            {% with add_url=sheave_add_url %}
-            {% include "wwdb/includes/add_button.html" with label="Add sheave" %}
-            {% endwith %}
+        <span class="ml-auto d-flex" style="gap: 8px">
+            <a class="btn btn-success btn-sm" href="{{ sheave_assign_url }}">Assign sheave</a>
+            {% if user.is_superuser %}<a class="btn btn-outline-success btn-sm" href="{{ sheave_add_url }}">New sheave</a>{% endif %}
         </span>
-        {% endif %}
     </div>
     <div class="card-body">
         <div class="table-responsive">
@@ -181,27 +178,23 @@ One winch: its details, UDP streams and logging settings together
                         <th scope="col">Tread diameter (D)</th>
                         <th scope="col">Groove width</th>
                         <th scope="col">D/d</th>
-                        {% if user.is_superuser %}<th scope="col" class="actions-col">Actions</th>{% endif %}
+                        <th scope="col" class="actions-col"></th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for sheave in sheaves %}
                     <tr>
                         <td>{{ sheave.position }}</td>
-                        <td>{{ sheave.name }}</td>
+                        <td><a href="{% url 'sheavedetail' sheave.pk %}">{{ sheave }}</a></td>
                         <td>{{ sheave.tread_diameter|floatformat:"-3" }} in</td>
                         <td>{% if sheave.groove_width %}{{ sheave.groove_width|floatformat:"-3" }} in{% else %}—{% endif %}</td>
                         <td>{% if sheave.d_ratio %}{{ sheave.d_ratio|floatformat:1 }}{% elif wire %}<span class="text-muted small">needs the wire type's diameter</span>{% else %}<span class="text-muted small">no wire on the drum</span>{% endif %}</td>
-                        {% if user.is_superuser %}
                         <td class="actions-col">
-                            {% url 'sheave_edit' sheave.pk as edit_url %}
-                            {% url 'sheave_delete' sheave.pk as delete_url %}
-                            {% include "wwdb/includes/row_actions.html" with edit_title="Edit sheave" description=sheave.name %}
+                            <a class="btn btn-outline-secondary btn-sm" href="{% url 'sheavemove_add' %}?sheave={{ sheave.pk }}&amp;winch={{ winch.pk }}&amp;remove=1">Remove</a>
                         </td>
-                        {% endif %}
                     </tr>
                     {% empty %}
-                    <tr><td colspan="6" class="text-muted">No sheaves entered: the RVSS D/d check can't be made.</td></tr>
+                    <tr><td colspan="6" class="text-muted">No sheaves on this winch: the RVSS D/d check can't be made. Assign one from Equipment › Sheaves.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>

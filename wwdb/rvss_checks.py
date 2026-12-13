@@ -139,8 +139,9 @@ def make_config(cruise, winch, wire, first, last):
         contact_email=site.contact_email,
         winch_manufacturer=winch.manufacturer or '', winch_model=winch.model or '',
         cruise_start=first, cruise_end=last,
+        # The sheave train on the run's last day, as for the tension member
         sheaves=tuple(config.Sheave(s.name, float(s.tread_diameter), _float(s.groove_width))
-                      for s in winch.sheaves.all()),
+                      for s in winch.sheave_train(last)),
         monitoring=monitoring(winch, last))
 
 

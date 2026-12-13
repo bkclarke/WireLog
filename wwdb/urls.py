@@ -64,9 +64,14 @@ urlpatterns = [
     path('configuration/logging/winch/<int:winch_id>/save/', views.winch_logging_edit, name='winch_logging_edit'),
     path('configuration/logging/<int:stream_id>/edit/', views.udpstream_edit, name='udpstream_edit'),
     path('configuration/logging/<int:stream_id>/delete/', views.udpstream_delete, name='udpstream_delete'),
+    path('configuration/sheaves/', views.sheavelist, name='sheavelist'),
     path('configuration/sheaves/add/', views.sheave_add, name='sheave_add'),
+    path('configuration/sheaves/<int:pk>/', views.sheavedetail, name='sheavedetail'),
     path('configuration/sheaves/<int:pk>/edit/', views.sheave_edit, name='sheave_edit'),
     path('configuration/sheaves/<int:pk>/delete/', views.sheave_delete, name='sheave_delete'),
+    path('configuration/sheaves/moves/add/', views.sheavemove_add, name='sheavemove_add'),
+    path('configuration/sheaves/moves/<int:pk>/edit/', views.sheavemove_edit, name='sheavemove_edit'),
+    path('configuration/sheaves/moves/<int:pk>/delete/', views.sheavemove_delete, name='sheavemove_delete'),
 
     #URLS related to inventories 
     path('inventories/wire/<int:pk>/wiredetail/', views.wiredetail, name='wiredetail'),

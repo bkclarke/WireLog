@@ -6,7 +6,7 @@ winch and start alone). Nothing here changes a record: each is fixed by hand.
 
 from dataclasses import dataclass
 
-from wwdb.models import Cast, WireLocation
+from wwdb.models import Cast, SheaveMove, WireLocation
 
 
 @dataclass
@@ -74,3 +74,31 @@ def winch_overlaps():
                 overlaps.append(Overlap(winch, day, sorted(here, key=str)))
             was = here if len(here) > 1 else set()
     return overlaps
+
+
+@dataclass
+class SheaveClash:
+    winch: object
+    date: object  # the first day of it
+    position: int
+    sheaves: list
+
+
+def sheave_clashes():
+    """Positions in a winch's sheave train holding more than one sheave at once (a sheave
+    can't be on two winches: its moves give it one place at a time)."""
+    moves = list(SheaveMove.objects.filter(winch__isnull=False).select_related('winch'))
+    days = sorted({m.date for m in SheaveMove.objects.exclude(date=None)}) or [None]
+    clashes = []
+    for winch in sorted({m.winch for m in moves}, key=str):
+        was = set()
+        for day in days:
+            by_position = {}
+            for sheave in winch.sheave_train(day):
+                by_position.setdefault(sheave.position, []).append(sheave)
+            now = {(p, tuple(s.pk for s in group)) for p, group in by_position.items() if len(group) > 1}
+            for position, group in sorted(by_position.items()):
+                if len(group) > 1 and (position, tuple(s.pk for s in group)) not in was:
+                    clashes.append(SheaveClash(winch, day, position, group))
+            was = now
+    return clashes

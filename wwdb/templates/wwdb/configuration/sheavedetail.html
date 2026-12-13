@@ -1,0 +1,84 @@
+{% extends "wwdb/base.html" %}
+{% comment %}
+One sheave (views.sheavedetail): its details, where it is now, and its moves.
+{% endcomment %}
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb bg-transparent px-0">
+        <li class="breadcrumb-item">Equipment</li>
+        <li class="breadcrumb-item"><a href="{% url 'sheavelist' %}">Sheaves</a></li>
+        <li class="breadcrumb-item active" aria-current="page">{{ sheave.name }}</li>
+    </ol>
+</nav>
+
+<div class="d-flex flex-wrap align-items-center mb-4" style="gap: 12px">
+    <h1 class="mb-0">{{ sheave.name }}</h1>
+    {% if sheave.status %}<span class="badge badge-success">Active</span>{% else %}<span class="badge badge-secondary">Inactive</span>{% endif %}
+    <div class="ml-auto d-flex" style="gap: 8px">
+        <a class="btn btn-primary btn-sm" href="{% url 'sheavemove_add' %}?sheave={{ sheave.pk }}">Move sheave</a>
+        {% if user.is_superuser %}<a class="btn btn-outline-primary btn-sm" href="{% url 'sheave_edit' sheave.pk %}">Edit details</a>{% endif %}
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-6 mb-4">
+        <div class="card h-100">
+            <h2 class="card-header h5">Details</h2>
+            <dl class="card-body row mb-0">
+                <dt class="col-sm-5 font-weight-normal text-muted">Serial number</dt><dd class="col-sm-7">{{ sheave.serial_number|default:"—" }}</dd>
+                <dt class="col-sm-5 font-weight-normal text-muted">Manufacturer</dt><dd class="col-sm-7">{{ sheave.manufacturer|default:"—" }}</dd>
+                <dt class="col-sm-5 font-weight-normal text-muted">Tread diameter (D)</dt><dd class="col-sm-7">{{ sheave.tread_diameter|floatformat:"-3" }} in</dd>
+                <dt class="col-sm-5 font-weight-normal text-muted">Groove width</dt><dd class="col-sm-7">{% if sheave.groove_width %}{{ sheave.groove_width|floatformat:"-3" }} in{% else %}—{% endif %}</dd>
+                <dt class="col-sm-5 font-weight-normal text-muted">Notes</dt><dd class="col-sm-7 mb-0">{{ sheave.notes|default:"—"|linebreaksbr }}</dd>
+            </dl>
+        </div>
+    </div>
+    <div class="col-md-6 mb-4">
+        <div class="card h-100">
+            <h2 class="card-header h5">Where it is</h2>
+            <div class="card-body">
+                {% if move.winch %}
+                <p class="mb-1"><a href="{% url 'winchdetail' move.winch.pk %}">{{ move.winch }}</a>, position {{ move.position }} in its sheave train</p>
+                <p class="text-muted small mb-0">Since {{ move.date|date:"Y-m-d"|default:"before records began" }}</p>
+                {% elif move %}
+                <p class="mb-1">In storage</p>
+                <p class="text-muted small mb-0">Since {{ move.date|date:"Y-m-d"|default:"before records began" }}</p>
+                {% else %}
+                <p class="text-muted mb-0">Not placed yet: move it onto a winch or into storage.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <h2 class="card-header h5">Moves</h2>
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table mb-0">
+                <thead><tr><th>Date</th><th>To</th><th>Entered by</th><th>Notes</th>{% if user.is_superuser %}<th class="actions-col">Actions</th>{% endif %}</tr></thead>
+                <tbody>
+                {% for m in moves %}
+                <tr>
+                    <td>{{ m.date|date:"Y-m-d"|default:"Before records began" }}</td>
+                    <td>{{ m.place }}</td>
+                    <td>{{ m.enteredby|default:"" }}</td>
+                    <td>{{ m.notes }}</td>
+                    {% if user.is_superuser %}
+                    <td class="actions-col">
+                        {% url 'sheavemove_edit' m.pk as edit_url %}
+                        {% url 'sheavemove_delete' m.pk as delete_url %}
+                        {% include "wwdb/includes/row_actions.html" with edit_title="Edit sheave move" description=m.place delete_mode="htmx" %}
+                    </td>
+                    {% endif %}
+                </tr>
+                {% empty %}
+                <tr><td colspan="5" class="text-muted">No moves yet.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% include "wwdb/includes/delete_modal.html" with admin_message="You must be logged in as an admin to delete this item." %}
+{% endblock content %}

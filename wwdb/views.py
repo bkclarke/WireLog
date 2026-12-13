@@ -13,7 +13,7 @@ from bootstrap_datepicker_plus import *
 from .forms import *
 from django.shortcuts import render, get_object_or_404, redirect, resolve_url
 import pandas as pd
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 from django.db.models import Avg, Count, Min, Sum, Max
 import logging
 from .filters import *
@@ -159,25 +159,41 @@ def udpstream_edit(request, stream_id):
     })
 
 
-def sheave_return_url(request, sheave=None):
-    winch_id = str(sheave.winch_id) if sheave else request.GET.get('winch', '')
+def sheave_return_url(request, default=None):
+    """Back to the winch page the sheave form was opened from (?winch=), or `default`."""
+    winch_id = request.GET.get('winch', '')
     if winch_id.isdigit() and Winch.objects.filter(pk=winch_id).exists():
         return reverse('winchdetail', args=[winch_id])
-    return reverse('winchlist')
+    return default or reverse('sheavelist')
+
+
+def sheavelist(request):
+    """Equipment › Sheaves: every sheave and where it is now."""
+    return render(request, 'wwdb/configuration/sheavelist.html', {
+        'sheaves': Sheave.objects.prefetch_related('moves__winch')})
+
+
+def sheavedetail(request, pk):
+    """One sheave: its details, where it is, and its moves."""
+    sheave = get_object_or_404(Sheave, pk=pk)
+    return render(request, 'wwdb/configuration/sheavedetail.html', {
+        'sheave': sheave,
+        'move': sheave.current_move,
+        'moves': sheave.moves.select_related('winch', 'enteredby').order_by(
+            F('date').desc(nulls_last=True), '-id'),
+    })
 
 
 @admin_required
 def sheave_add(request):
-    """Add a sheave to a winch's sheave train (?winch=), next in order."""
-    winch_id = request.GET.get('winch', '')
-    initial = None
-    if winch_id.isdigit():
-        last = Sheave.objects.filter(winch_id=winch_id).order_by('-position').first()
-        initial = {'winch': winch_id, 'position': (last.position + 1) if last else 1}
-    form = SheaveForm(request.POST or None, initial=initial)
+    """Add a sheave. From a winch's page (?winch=), it then goes on to put it on that winch."""
+    form = SheaveForm(request.POST or None)
     if request.method == 'POST' and form.is_valid():
         sheave = form.save()
-        return redirect(sheave_return_url(request, sheave))
+        winch_id = request.GET.get('winch', '')
+        if winch_id.isdigit():
+            return redirect(f"{reverse('sheavemove_add')}?winch={winch_id}&sheave={sheave.pk}")
+        return redirect('sheavedetail', sheave.pk)
     return render(request, 'wwdb/edit_form.html', {
         'form': form, 'title': 'Add sheave', 'cancel_url': sheave_return_url(request)})
 
@@ -185,21 +201,51 @@ def sheave_add(request):
 @admin_required
 def sheave_edit(request, pk):
     sheave = get_object_or_404(Sheave, pk=pk)
-    form = SheaveForm(request.POST or None, instance=sheave)
+    return _save_form(request, SheaveForm, 'Edit sheave', reverse('sheavedetail', args=[pk]), instance=sheave)
+
+
+@require_http_methods(['POST', 'DELETE'])
+def sheave_delete(request, pk):
+    """Delete a sheave with no moves (one with a history is made inactive instead)."""
+    return admin_table_delete(request, Sheave, pk, 'sheave')
+
+
+def sheavemove_add(request):
+    """Move a sheave: onto a winch at a position, or into storage.
+    ?winch= (Assign sheave on the winch page): that winch, the next free position, and only
+    sheaves not on another winch. ?sheave=: that sheave; with ?remove=1, into storage."""
+    winch = Winch.objects.filter(pk=request.GET['winch']).first() if request.GET.get('winch', '').isdigit() else None
+    sheave_id = request.GET.get('sheave', '')
+    initial = {'date': date.today()}
+    if sheave_id.isdigit():
+        initial['sheave'] = int(sheave_id)
+    if winch is not None and not request.GET.get('remove'):
+        train = winch.sheave_train()
+        initial['winch'] = winch.pk
+        initial['position'] = max((s.position or 0 for s in train), default=0) + 1
+    form = SheaveMoveForm(request.POST or None, initial=initial,
+                          from_winch=winch if 'winch' in initial else None)
     if request.method == 'POST' and form.is_valid():
-        sheave = form.save()
-        return redirect(sheave_return_url(request, sheave))
+        move = form.save(commit=False)
+        move.enteredby = request.user
+        move.save()
+        return redirect(sheave_return_url(request, reverse('sheavedetail', args=[move.sheave_id])))
+    title = 'Remove sheave' if request.GET.get('remove') else ('Assign sheave' if winch else 'Move sheave')
     return render(request, 'wwdb/edit_form.html', {
-        'form': form, 'title': 'Edit sheave', 'cancel_url': sheave_return_url(request, sheave)})
+        'form': form, 'title': title,
+        'cancel_url': sheave_return_url(request, reverse('sheavelist'))})
 
 
 @admin_required
-def sheave_delete(request, pk):
-    sheave = get_object_or_404(Sheave, pk=pk)
-    return_url = sheave_return_url(request, sheave)
-    if request.method == 'POST':
-        sheave.delete()
-    return redirect(return_url)
+def sheavemove_edit(request, pk):
+    move = get_object_or_404(SheaveMove, pk=pk)
+    return _save_form(request, SheaveMoveForm, 'Edit sheave move',
+                      reverse('sheavedetail', args=[move.sheave_id]), instance=move)
+
+
+@require_http_methods(['POST', 'DELETE'])
+def sheavemove_delete(request, pk):
+    return admin_table_delete(request, SheaveMove, pk, 'sheave move')
 
 
 @admin_required
@@ -1417,7 +1463,7 @@ def render_winch_page(request, winch, logging_form=None):
     logger_status, logger_active = read_logger_status()
     wire = winch.active_wire
     d = wire.wirerope.diameter if wire and wire.wirerope_id else None
-    sheaves = list(winch.sheaves.all())
+    sheaves = winch.sheave_train()
     for sheave in sheaves:  # D/d with the tension member on the drum now
         sheave.d_ratio = float(sheave.tread_diameter / d) if d else None
     statuses = [stream_status(stream, logger_status)
@@ -1441,6 +1487,7 @@ def render_winch_page(request, winch, logging_form=None):
         'logger_active': logger_active,
         'logging_form': logging_form,
         'stream_add_url': reverse('udpstream_add') + f'?winch={winch.pk}',
+        'sheave_assign_url': reverse('sheavemove_add') + f'?winch={winch.pk}',
         'sheave_add_url': reverse('sheave_add') + f'?winch={winch.pk}',
         'sheaves': sheaves,
     }, status=400 if logging_form.errors else 200)
@@ -2338,4 +2385,5 @@ def record_checks(request):
     return render(request, 'wwdb/inventories/record_checks.html', {
         'cast_problems': checks.cast_problems(),
         'overlaps': checks.winch_overlaps(),
+        'sheave_clashes': checks.sheave_clashes(),
     })

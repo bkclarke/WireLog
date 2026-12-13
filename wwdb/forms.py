@@ -1026,17 +1026,77 @@ CalibrationVerificationFormSet = modelformset_factory(
 
 
 class SheaveForm(ModelForm):
-    """Adds and edits a sheave in a winch's sheave train."""
+    """Adds and edits a sheave (Equipment › Sheaves). Where it is is a sheave move."""
+    status = active_checkbox('Inactive sheaves are not offered for new moves.')
 
     class Meta:
         model = Sheave
-        fields = ['winch', 'position', 'name', 'tread_diameter', 'groove_width']
+        fields = ['name', 'serial_number', 'manufacturer', 'tread_diameter', 'groove_width', 'status', 'notes']
         widgets = {
             'name': forms.TextInput(attrs={'placeholder': 'e.g. A-frame block'}),
             'tread_diameter': forms.NumberInput(attrs={'step': '0.001', 'min': '0', 'placeholder': 'inches'}),
             'groove_width': forms.NumberInput(attrs={'step': '0.001', 'min': '0', 'placeholder': 'inches'}),
-            'position': forms.NumberInput(attrs={'min': '0'}),
+            'notes': forms.Textarea(attrs={'rows': 3}),
         }
+
+
+def sheave_label(sheave):
+    """A sheave in a dropdown, with where it is now."""
+    return f'{sheave} ({sheave.place})'
+
+
+class SheaveMoveForm(ModelForm):
+    """A sheave move: onto a winch's sheave train at a position, or into storage (no winch).
+    A sheave is one object, so it's on one winch at a time: moving it onto a winch takes it
+    off any other. A position holds one sheave at a time.
+
+    from_winch: when assigning from a winch's page, only sheaves not on another winch are
+    offered (a sheave on another winch is moved from its own page)."""
+
+    class Meta:
+        model = SheaveMove
+        fields = ['date', 'sheave', 'winch', 'position', 'notes']
+        widgets = {
+            'date': DatePickerInput(options={"format": "YYYY-MM-DD"}),
+            'sheave': forms.Select(attrs={'class': 'form-control'}),
+            'winch': forms.Select(attrs={'class': 'form-control'}),
+            'position': forms.NumberInput(attrs={'min': '1'}),
+            'notes': forms.Textarea(attrs={'rows': 3, 'placeholder': 'Notes'}),
+        }
+
+    def __init__(self, *args, from_winch=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        sheaves = active_or_current(Sheave, self.instance, 'sheave')
+        if from_winch is not None:
+            free = [s.pk for s in sheaves
+                    if (m := s.current_move) is None or m.winch_id in (None, from_winch.pk)]
+            sheaves = sheaves.filter(pk__in=free)
+        self.fields['sheave'].queryset = sheaves
+        self.fields['sheave'].label_from_instance = sheave_label
+        self.fields['winch'].queryset = active_or_current(Winch, self.instance, 'winch')
+        self.fields['winch'].empty_label = 'None (in storage)'
+        self.fields['date'].required = True
+
+    def clean(self):
+        cleaned = super().clean()
+        sheave, when, winch = cleaned.get('sheave'), cleaned.get('date'), cleaned.get('winch')
+        position = cleaned.get('position')
+        if winch is None:
+            cleaned['position'] = None
+        elif position is None:
+            self.add_error('position', 'Give its position in the sheave train, from the winch (1).')
+        if not sheave or not when or self.errors:
+            return cleaned
+        before = SheaveMove.previous_for(sheave, when, self.instance)
+        if before and before.winch_id == (winch.pk if winch else None) and \
+                (winch is None or before.position == position):
+            raise ValidationError(f'{sheave} is already at {before.place} on that date.')
+        if winch is not None:
+            taken = [s for s in winch.sheave_train(when) if s.position == position and s.pk != sheave.pk]
+            if taken:
+                self.add_error('position', f'Position {position} on {winch} has {taken[0]} on that date. '
+                                           'Move it first, or choose another position.')
+        return cleaned
 
 
 class UDPStreamForm(ModelForm):

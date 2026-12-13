@@ -284,12 +284,13 @@ class Command(BaseCommand):
             winch.tension_monitoring_system = winch.tension_monitoring_system or 'LCI-90i (simulated)'
             winch.tension_display_rate = 10
             winch.save(update_fields=['tension_monitoring_system', 'tension_display_rate'])
-        if not winch.sheaves.exists():
-            from wwdb.models import Sheave
+        if not winch.sheave_train():
+            from wwdb.models import Sheave, SheaveMove
             for position, name in enumerate(('Level wind', 'A-frame block'), start=1):
-                sheave = Sheave.objects.create(winch=winch, name=f'{name} ({DEMO})', tread_diameter=16,
-                                               groove_width='0.4', position=position)
-                remember(records, 'sheaves', sheave.pk)
+                sheave = Sheave.objects.create(name=f'{name} ({DEMO})', tread_diameter=16, groove_width='0.4')
+                SheaveMove.objects.create(sheave=sheave, winch=winch, position=position, date=today - timedelta(days=1),
+                                          notes='Demo sheave (simulate_winch)')
+                remember(records, 'sheaves', sheave.pk)  # its moves go with it
         if not Cruise.objects.filter(startdate__lte=today, enddate__gte=today).exists():
             cruise = Cruise.objects.create(number=DEMO, name='Simulated cruise', chief_scientist='Demo',
                                            startdate=today, enddate=today + timedelta(days=7))

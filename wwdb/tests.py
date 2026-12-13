@@ -16,7 +16,7 @@ from django.apps import apps
 from django.contrib.auth.models import User
 from django.db import transaction
 from django import forms
-from django.test import TestCase
+from django.test import TestCase, TransactionTestCase
 from django.test.html import HTMLParseError, parse_html
 from django.urls import URLPattern, URLResolver, get_resolver, reverse
 from django.utils import timezone
@@ -24,7 +24,7 @@ from django.utils import timezone
 from .forms import StartCastForm
 from .models import (
     Breaktest, Cast, Cruise, DeploymentType, Location, Lubrication, LubricationType, SiteSettings,
-    UDPStream, Winch, WinchOperator, Wire, WireLocation, WireRopeData,
+    Sheave, SheaveMove, UDPStream, Winch, WinchOperator, Wire, WireLocation, WireRopeData,
 )
 
 
@@ -74,7 +74,8 @@ class EveryPageLoadsTests(TestCase):
             if model is Winch or model.objects.exists():  # SiteSettings: made by its migration
                 continue
             extra = {'UDPStream': {'winch': cls.winch, 'port': 5000},
-                     'Sheave': {'winch': cls.winch, 'tread_diameter': 16}}.get(model.__name__, {})
+                     'Sheave': {'tread_diameter': 16},
+                     'SheaveMove': {'sheave_id': 1, 'winch': cls.winch, 'position': 1}}.get(model.__name__, {})
             with transaction.atomic():
                 model.objects.create(**extra)
 
@@ -3210,7 +3211,8 @@ class RvssChecksTests(TestCase):
         WireLocation.objects.create(wireid=self.wire, winch=self.winch, date=date(2026, 11, 1))
         Calibration.objects.create(winch=self.winch, date=date(2026, 10, 1), alarmsetpoint=3500,
                                    tensionmonitoringaccuracy=2.0)
-        Sheave.objects.create(winch=self.winch, name='Block', tread_diameter=16, groove_width='0.4', position=1)
+        block = Sheave.objects.create(name='Block', tread_diameter=16, groove_width='0.4')
+        SheaveMove.objects.create(sheave=block, winch=self.winch, position=1, date=date(2026, 11, 1))
         self.cruise = Cruise.objects.create(number='TEST2611', startdate=date(2026, 11, 20), enddate=date(2026, 11, 20))
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -3222,6 +3224,11 @@ class RvssChecksTests(TestCase):
         self.assertEqual((member.id, member.kind.value, member.nominal_breaking_load), ('NSF-1', 'cable', 10000))
         self.assertEqual([t.load for t in member.break_tests], [10400])  # Not the one after the cruise.
         self.assertEqual((config.sheaves[0].tread_diameter, member.largest_wire_diameter), (16.0, 0.0375))
+        # The sheave train of the cruise: one put on afterwards isn't in it (#24)
+        later = Sheave.objects.create(name='Later block', tread_diameter=30)
+        SheaveMove.objects.create(sheave=later, winch=self.winch, position=2, date=date(2026, 12, 1))
+        config = make_config(self.cruise, self.winch, self.wire, date(2026, 11, 20), date(2026, 11, 20))
+        self.assertEqual([s.name for s in config.sheaves], ['Block'])
         self.assertEqual((config.monitoring.alarm_tension, config.monitoring.display_rate,
                           config.monitoring.last_calibration), (3500.0, 10, date(2026, 10, 1)))
 
@@ -3320,9 +3327,15 @@ class RvssChecksTests(TestCase):
         page = self.client.get(reverse('winchdetail', args=[self.winch.pk]))
         self.assertContains(page, 'Block')
         self.assertContains(page, '<td>49.7</td>')  # 16 in / 0.322 in
-        self.client.post(reverse('sheave_add') + f'?winch={self.winch.pk}',
-                         {'winch': self.winch.pk, 'position': 2, 'name': 'A-frame', 'tread_diameter': '18'})
-        self.assertEqual(list(self.winch.sheaves.values_list('name', flat=True)), ['Block', 'A-frame'])
+        # New sheave from the winch page: saved, then on to assigning it to this winch
+        response = self.client.post(reverse('sheave_add') + f'?winch={self.winch.pk}',
+                                    {'name': 'A-frame', 'tread_diameter': '18', 'status': 'on'})
+        frame = Sheave.objects.get(name='A-frame')
+        self.assertRedirects(response, f"{reverse('sheavemove_add')}?winch={self.winch.pk}&sheave={frame.pk}",
+                             fetch_redirect_response=False)
+        self.client.post(response['Location'], {'date': '2026-12-01', 'sheave': frame.pk, 'winch': self.winch.pk,
+                                                'position': 2})
+        self.assertEqual([s.name for s in self.winch.sheave_train()], ['Block', 'A-frame'])
 
 
 ONE_MINUTE_FILE = """#dataset: GeoCSV 2.0
@@ -3955,3 +3968,115 @@ class TensionMemberInstalledTests(TestCase):
         self.assertIn('Since 2026-06-01', page)
         self.assertIn('None installed', page)  # the trawl winch
         self.assertIn(f"{reverse('wirelocationadd')}?winch={self.trawl.pk}", page)
+
+
+class SheaveEquipmentTests(TestCase):
+    """Sheaves as equipment, on one winch at a time (#24)."""
+
+    def setUp(self):
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.ctd = Winch.objects.create(name='CTD Winch')
+        self.trawl = Winch.objects.create(name='Trawl Winch')
+        self.block = Sheave.objects.create(name='A-frame block', serial_number='S-1', tread_diameter=24)
+        self.level = Sheave.objects.create(name='Level wind', tread_diameter=16)
+        self.spare = Sheave.objects.create(name='Spare block', tread_diameter=24)
+        SheaveMove.objects.create(sheave=self.level, winch=self.ctd, position=1, date=date(2026, 6, 1))
+        SheaveMove.objects.create(sheave=self.block, winch=self.ctd, position=2, date=date(2026, 6, 1))
+
+    def move(self, sheave, winch=None, position=None, day='2026-12-01', url=None):
+        data = {'date': day, 'sheave': sheave.pk, 'winch': winch.pk if winch else '', 'position': position or ''}
+        return self.client.post(url or reverse('sheavemove_add'), data)
+
+    def test_list_and_page_show_where_each_sheave_is(self):
+        page = self.client.get(reverse('sheavelist')).content.decode()
+        self.assertIn('Sheaves</a>', page)  # an Equipment tab
+        self.assertIn('A-frame block', page)
+        self.assertIn(', position 2', page)
+        self.assertIn('Not placed yet', page)  # the spare
+        detail = self.client.get(reverse('sheavedetail', args=[self.block.pk])).content.decode()
+        self.assertIn('position 2 in its sheave train', detail)
+        self.assertIn('Since 2026-06-01', detail)
+
+    def test_winch_page_assigns_only_sheaves_not_on_another_winch(self):
+        SheaveMove.objects.create(sheave=self.spare, winch=self.trawl, position=1, date=date(2026, 6, 1))
+        free = Sheave.objects.create(name='New block', tread_diameter=20)
+        form = self.client.get(reverse('sheavemove_add'), {'winch': self.ctd.pk}).context['form']
+        offered = list(form.fields['sheave'].queryset)
+        self.assertIn(free, offered)
+        self.assertIn(self.block, offered)  # already on this winch
+        self.assertNotIn(self.spare, offered)  # on the trawl winch: moved from its own page
+        self.assertEqual(form.initial['position'], 3)
+        page = self.client.get(reverse('winchdetail', args=[self.ctd.pk])).content.decode()
+        self.assertIn('Assign sheave', page)
+        self.assertIn(f"{reverse('sheavemove_add')}?sheave={self.block.pk}&amp;winch={self.ctd.pk}&amp;remove=1", page)
+
+    def test_one_winch_at_a_time_and_one_sheave_per_position(self):
+        # Onto the trawl winch: off the CTD winch in the same step
+        self.move(self.block, self.trawl, 1)
+        self.assertEqual([s.name for s in self.ctd.sheave_train()], ['Level wind'])
+        self.assertEqual([(s.name, s.position) for s in self.trawl.sheave_train()], [('A-frame block', 1)])
+        # The dates are kept: on 2026-11-30 it was still on the CTD winch
+        self.assertEqual([s.name for s in self.ctd.sheave_train(date(2026, 11, 30))], ['Level wind', 'A-frame block'])
+        # A taken position is refused
+        response = self.move(self.spare, self.ctd, 1)
+        self.assertContains(response, 'Position 1 on CTD Winch has Level wind on that date.')
+        # A move that changes nothing is refused
+        response = self.move(self.block, self.trawl, 1, day='2026-12-02')
+        self.assertContains(response, 'A-frame block (S-1) is already at Trawl Winch, position 1 on that date.')
+        # A position is needed on a winch, not in storage
+        self.assertContains(self.move(self.spare, self.ctd), 'Give its position in the sheave train')
+
+    def test_remove_puts_it_in_storage(self):
+        url = f"{reverse('sheavemove_add')}?sheave={self.block.pk}&winch={self.ctd.pk}&remove=1"
+        form = self.client.get(url).context['form']
+        self.assertNotIn('winch', form.initial)
+        response = self.move(self.block, url=url)
+        self.assertRedirects(response, reverse('winchdetail', args=[self.ctd.pk]), fetch_redirect_response=False)
+        self.assertEqual(self.block.place, 'In storage')
+        self.assertEqual([s.name for s in self.ctd.sheave_train()], ['Level wind'])
+
+    def test_sheave_train_on_a_date(self):
+        self.move(self.block, None)  # off on 2026-12-01
+        self.assertEqual([s.name for s in self.ctd.sheave_train(date(2026, 11, 20))], ['Level wind', 'A-frame block'])
+        self.assertEqual([s.name for s in self.ctd.sheave_train()], ['Level wind'])
+        self.assertEqual(self.ctd.sheave_train(date(2026, 5, 1)), [])
+
+    def test_a_sheave_with_moves_is_kept_one_without_can_be_deleted(self):
+        response = self.client.post(reverse('sheave_delete', args=[self.block.pk]))
+        self.assertTrue(Sheave.objects.filter(pk=self.block.pk).exists())
+        self.assertEqual(response.status_code, 409)  # its moves use it: make it inactive instead
+        self.client.post(reverse('sheave_delete', args=[self.spare.pk]))
+        self.assertFalse(Sheave.objects.filter(pk=self.spare.pk).exists())
+
+    def test_record_checks_list_two_sheaves_at_one_position(self):
+        # Entered directly, as an old record might be: two at position 1 from 2026-12-05
+        SheaveMove.objects.create(sheave=self.spare, winch=self.ctd, position=1, date=date(2026, 12, 5))
+        page = self.client.get(reverse('record_checks')).content.decode()
+        self.assertIn('Sheave trains', page)
+        self.assertIn('2026-12-05', page)
+        self.assertIn('Spare block', page)
+
+
+class SheaveMigrationTests(TransactionTestCase):
+    """Migration 0039 keeps each existing sheave on its winch at its position (#24)."""
+
+    def test_existing_sheaves_stay_on_their_winch(self):
+        from django.db import connection
+        from django.db.migrations.executor import MigrationExecutor
+        before, after = [('wwdb', '0038_auto_casts')], [('wwdb', '0039_sheave_equipment')]
+        executor = MigrationExecutor(connection)
+        executor.migrate(before)
+        try:
+            old = executor.loader.project_state(before).apps
+            winch = old.get_model('wwdb', 'Winch').objects.create(name='CTD Winch')
+            old.get_model('wwdb', 'Sheave').objects.create(winch=winch, name='Block', tread_diameter=16, position=2)
+            executor = MigrationExecutor(connection)
+            executor.migrate(after)
+            new = executor.loader.project_state(after).apps
+            move = new.get_model('wwdb', 'SheaveMove').objects.get()
+            self.assertEqual((move.winch_id, move.position, move.date, move.sheave.name),
+                             (winch.pk, 2, None, 'Block'))  # no date: from before records began
+        finally:
+            executor = MigrationExecutor(connection)
+            executor.loader.build_graph()
+            executor.migrate(executor.loader.graph.leaf_nodes())
