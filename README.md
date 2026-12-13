@@ -200,8 +200,9 @@ OpenVDM's collection system transfers collects into the cruise package.
 1. In **Setup › Vessel**, set **Cruise package directory** to
    `/app/persistent/cruise_package`. That is `persistent/cruise_package`
    in the WireLog folder on the host. While you're there, set the
-   **OpenVDM address** (e.g. `http://openvdm.local`) so cruises can be
-   imported from OpenVDM, so their IDs match OpenVDM's `{cruiseID}`.
+   **OpenVDM address** (e.g. `http://openvdm.local`). The Add cruise form
+   then offers **Fill in from OpenVDM**, so cruise IDs match OpenVDM's
+   `{cruiseID}`.
 2. Make the folder readable from the OpenVDM server. Use any one of:
    - **rsync** (an rsync daemon on WireLog's host), in `/etc/rsyncd.conf`:
 

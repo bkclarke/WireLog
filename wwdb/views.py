@@ -92,7 +92,7 @@ def add_object(request, form_class, title, success_url):
     return _save_form(request, form_class, title, success_url)
 
 
-def _save_form(request, form_class, title, success_url, instance=None, initial=None):
+def _save_form(request, form_class, title, success_url, instance=None, initial=None, extra=None):
     form = form_class(request.POST or None, request.FILES or None,
                       instance=instance, initial=initial)
     if request.method == 'POST' and form.is_valid():
@@ -102,6 +102,7 @@ def _save_form(request, form_class, title, success_url, instance=None, initial=N
         'form': form,
         'title': title,
         'cancel_url': resolve_url(success_url),
+        **(extra or {}),
     })
 
 
@@ -924,7 +925,6 @@ def cruiseconfigurehome(request):
     """Cruises: add, edit and delete cruises, and open each one's report."""
     return render(request, 'wwdb/configuration/cruiseconfiguration.html', {
         'cruises': Cruise.objects.all(),
-        'openvdm_url': SiteSettings.load().openvdm_url,
     })
 
 
@@ -1188,56 +1188,45 @@ def wirelocationdelete(request, id):
     wirelocation.delete()
     return HttpResponse()
 
-@admin_required
-def cruise_import(request):
-    """Import from OpenVDM: the current cruise and the warehouse's cruise IDs, each to add to
-    WireLog or, if it has one with the same ID, to update."""
-    error, current, ids = None, None, []
+
+def cruise_openvdm_cruises(request):
+    """For the cruise form's "Fill in from OpenVDM" (JSON): OpenVDM's cruises, the current one
+    first, each marked if WireLog has a cruise with that ID."""
     try:
         current = openvdm.current_cruise()
         ids = openvdm.cruise_ids()
     except openvdm.OpenVDMError as problem:
-        error = str(problem)
+        return JsonResponse({'error': str(problem)})  # expected at times (no address, no network)
     known = set(Cruise.objects.values_list('number', flat=True))
-    return render(request, 'wwdb/configuration/cruise_import.html', {
-        'error': error,
-        'current': current,
-        'current_in_wirelog': current is not None and current.number in known,
-        'past': [(i, i in known) for i in ids if current is None or i != current.number],
-        'openvdm_url': SiteSettings.load().openvdm_url,
-    })
+    order = ([current.number] if current else []) + [i for i in ids if not current or i != current.number]
+    return JsonResponse({'cruises': [{'id': i, 'current': bool(current) and i == current.number,
+                                      'in_wirelog': i in known} for i in order]})
 
 
-@admin_required
-def cruise_import_form(request):
-    """The cruise form filled in from OpenVDM's config for ?id=: a new cruise, or the WireLog
-    cruise with that ID with OpenVDM's values over its own."""
-    cruise_id = request.GET.get('id', '')
-    instance = Cruise.objects.filter(number=cruise_id).first() if cruise_id else None
-    initial = None
-    if request.method != 'POST':
-        try:
-            initial = openvdm.cruise(cruise_id).initial()
-        except openvdm.OpenVDMError as error:
-            messages.error(request, str(error))
-            return redirect('cruise_import')
-    form = CruiseForm(request.POST or None, instance=instance, initial=initial)
-    if request.method == 'POST' and form.is_valid():
-        cruise = form.save()
-        messages.success(request, f'{"Updated" if instance else "Added"} cruise {cruise.number} from OpenVDM.')
-        return redirect('cruiseconfigurehome')
-    return render(request, 'wwdb/edit_form.html', {
-        'form': form,
-        'title': f'{"Update" if instance else "Add"} cruise {cruise_id} from OpenVDM',
-        'cancel_url': reverse('cruise_import'),
-    })
+def cruise_openvdm_config(request):
+    """For the cruise form (JSON): the fields OpenVDM has for cruise ?id=, by form field."""
+    try:
+        found = openvdm.cruise(request.GET.get('id', ''))
+    except openvdm.OpenVDMError as problem:
+        return JsonResponse({'error': str(problem)})  # expected at times (no address, no network)
+    fields = {name: value.isoformat() if hasattr(value, 'isoformat') else value
+              for name, value in found.initial().items()}
+    return JsonResponse({'fields': fields})
+
+
+def cruise_form_extra():
+    """The cruise form's "Fill in from OpenVDM" panel, when an OpenVDM address is set."""
+    url = SiteSettings.load().openvdm_url
+    return {'openvdm_url': url} if url else {}
 
 
 def cruiseadd(request):
-    return add_object(request, CruiseForm, 'Add cruise', 'cruiseconfigurehome')
+    return _save_form(request, CruiseForm, 'Add cruise', 'cruiseconfigurehome', extra=cruise_form_extra())
 
 def cruiseedit(request, id):
-    return edit_object(request, Cruise, id, CruiseForm, 'Edit cruise', 'cruiseconfigurehome')
+    cruise = get_object_or_404(Cruise, pk=id)
+    return _save_form(request, CruiseForm, 'Edit cruise', 'cruiseconfigurehome', instance=cruise,
+                      extra=cruise_form_extra())
 
 def locationadd(request):
     return add_object(request, LocationForm, 'Add location', 'locationlist')

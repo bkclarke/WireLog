@@ -6,9 +6,6 @@
 <div class="table-actions">
 {% url 'cruiseadd' as add_url %}
 {% include "wwdb/includes/add_button.html" with label="Add cruise" %}
-{% if user.is_superuser and openvdm_url %}
-<a href="{% url 'cruise_import' %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-cloud-download" aria-hidden="true"></i> Import from OpenVDM</a>
-{% endif %}
 </div>
 <table id="table" class="display nowrap" style="width:100%">
     <thead>

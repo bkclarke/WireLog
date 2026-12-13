@@ -3671,31 +3671,45 @@ class OpenVDMImportTests(TestCase):
         past = openvdm.cruise('SKQ202613S')
         self.assertEqual((past.name, past.enddate), ('Gulf transit', date(2026, 11, 20)))
 
-    def test_import_page_and_form(self):
+    def test_the_cruise_form_fills_in_from_openvdm(self):
         Cruise.objects.create(number='SKQ202613S', startdate=date(2026, 11, 2))
         self.fake()
-        self.assertContains(self.client.get(reverse('cruiseconfigurehome')), 'Import from OpenVDM')
-        page = self.client.get(reverse('cruise_import'))
-        self.assertContains(page, 'Current cruise: SKQ202614S')
-        self.assertContains(page, 'Add to WireLog')
-        self.assertContains(page, '>Update</a>')  # SKQ202613S is in WireLog
-        form = self.client.get(reverse('cruise_import_form'), {'id': 'SKQ202614S'})
-        self.assertEqual(form.context['form'].initial['location'], 'Chukchi Sea')
-        data = {'number': 'SKQ202614S', 'name': 'Arctic moorings', 'chief_scientist': 'A. Scientist',
-                'location': 'Chukchi Sea', 'startdate': '2026-12-01', 'enddate': '', 'start_port': 'Seward, AK',
-                'end_port': 'Nome, AK'}
-        response = self.client.post(reverse('cruise_import_form') + '?id=SKQ202614S', data, follow=True)
-        self.assertContains(response, 'Added cruise SKQ202614S from OpenVDM')
-        self.assertEqual(Cruise.objects.get(number='SKQ202614S').end_port, 'Nome, AK')
-        update = self.client.get(reverse('cruise_import_form'), {'id': 'SKQ202613S'})
-        self.assertEqual(update.context['form'].initial['enddate'], date(2026, 11, 20))  # over WireLog's blank
-        self.assertContains(update, 'Update cruise SKQ202613S from OpenVDM')
+        # The panel is on the add and edit forms (and so in their dialog); the old page is gone
+        add = self.client.get(reverse('cruiseadd'))
+        self.assertContains(add, 'Fill in from OpenVDM')
+        self.assertContains(add, 'data-editing="false"')
+        self.assertContains(add, '<select id="openvdm-cruise"', html=False)
+        self.assertNotContains(add, 'name="openvdm', html=False)  # never saved with the form
+        self.assertNotContains(self.client.get(reverse('cruiseconfigurehome')), 'Import from OpenVDM')
+        self.assertRedirects(self.client.get('/wwdb/configuration/cruises/openvdm/'),
+                             reverse('cruiseconfigurehome'), fetch_redirect_response=False)
+        # Its cruises: the current one first, each marked if WireLog has it
+        cruises = self.client.get(reverse('cruise_openvdm_cruises')).json()['cruises']
+        self.assertEqual(cruises[0], {'id': 'SKQ202614S', 'current': True, 'in_wirelog': False})
+        self.assertIn({'id': 'SKQ202613S', 'current': False, 'in_wirelog': True}, cruises)
+        # A cruise's fields, by form field, dates as YYYY-MM-DD
+        fields = self.client.get(reverse('cruise_openvdm_config'), {'id': 'SKQ202613S'}).json()['fields']
+        self.assertEqual((fields['number'], fields['name'], fields['enddate']),
+                         ('SKQ202613S', 'Gulf transit', '2026-11-20'))
+        self.assertEqual(self.client.get(reverse('cruise_openvdm_config'), {'id': 'SKQ202614S'})
+                         .json()['fields']['location'], 'Chukchi Sea')
+        # Editing, the panel starts at the cruise's own ID
+        edit = self.client.get(reverse('cruiseedit', args=[Cruise.objects.get().pk]))
+        self.assertContains(edit, 'data-cruise-id="SKQ202613S"')
+        self.assertContains(edit, 'data-editing="true"')
+
+    def test_cruise_ids_are_unique(self):
+        Cruise.objects.create(number='SKQ202613S', startdate=date(2026, 11, 2))
+        response = self.client.post(reverse('cruiseadd'), {'number': 'SKQ202613S', 'startdate': '2026-11-02'})
+        self.assertContains(response, 'A cruise with ID SKQ202613S is already in WireLog: edit that one instead.')
+        self.assertEqual(Cruise.objects.count(), 1)
 
     def test_unreachable_says_so(self):
         import urllib.error
         self.fake(error=urllib.error.URLError('Name or service not known'))
-        page = self.client.get(reverse('cruise_import'))
-        self.assertContains(page, "Can&#x27;t reach http://openvdm.example/api/warehouse/getCruiseConfig")
+        response = self.client.get(reverse('cruise_openvdm_cruises'))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("Can't reach http://openvdm.example/api/warehouse/getCruiseConfig", response.json()['error'])
 
     def test_not_json(self):
         from . import openvdm
@@ -3709,8 +3723,8 @@ class OpenVDMImportTests(TestCase):
         site = SiteSettings.load()
         site.openvdm_url = ''
         site.save()
-        self.assertNotContains(self.client.get(reverse('cruiseconfigurehome')), 'Import from OpenVDM')
-        self.assertContains(self.client.get(reverse('cruise_import')), 'No OpenVDM address')
+        self.assertNotContains(self.client.get(reverse('cruiseadd')), 'Fill in from OpenVDM')
+        self.assertIn('No OpenVDM address', self.client.get(reverse('cruise_openvdm_cruises')).json()['error'])
 
     def test_open_cruise_end_date_moves_to_today(self):
         from . import openvdm

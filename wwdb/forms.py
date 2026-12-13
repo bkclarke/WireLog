@@ -938,6 +938,14 @@ class CruiseForm(ModelForm):
             'end_port': forms.TextInput(),
         }
 
+    def clean_number(self):
+        """Cruise IDs are unique, so OpenVDM's and the cruise package's match one cruise."""
+        number = (self.cleaned_data.get('number') or '').strip()
+        if number and number != (self.instance.number or '') and \
+                Cruise.objects.filter(number=number).exclude(pk=self.instance.pk).exists():
+            raise ValidationError(f'A cruise with ID {number} is already in WireLog: edit that one instead.')
+        return number
+
     def clean(self):
         cleaned = super().clean()
         start, end = cleaned.get('startdate'), cleaned.get('enddate')

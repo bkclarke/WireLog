@@ -25,8 +25,10 @@ urlpatterns = [
 
     #URLS related to configuration
     path('configuration/cruiseadd/', views.cruiseadd, name='cruiseadd'),
-    path('configuration/cruises/openvdm/', views.cruise_import, name='cruise_import'),
-    path('configuration/cruises/openvdm/import/', views.cruise_import_form, name='cruise_import_form'),
+    # The cruise form's "Fill in from OpenVDM"; the old import page goes to the cruises list
+    path('configuration/cruises/openvdm/', RedirectView.as_view(pattern_name='cruiseconfigurehome')),
+    path('configuration/cruises/openvdm/cruises/', views.cruise_openvdm_cruises, name='cruise_openvdm_cruises'),
+    path('configuration/cruises/openvdm/config/', views.cruise_openvdm_config, name='cruise_openvdm_config'),
     path('configuration/<int:pk>/delete/', CruiseDelete.as_view(), name='cruisedelete'),
     path('configuration/cruise/<int:id>/edit/', views.cruiseedit, name='cruiseedit'),
     path('configuration/cruises/', views.cruiseconfigurehome, name='cruiseconfigurehome'),
