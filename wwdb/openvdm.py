@@ -21,9 +21,11 @@ import urllib.request
 from dataclasses import dataclass
 from datetime import date, datetime
 
+from django.conf import settings
+
 from .models import Cruise, SiteSettings
 
-TIMEOUT = 8  # [s] each request
+TIMEOUT = settings.OPENVDM_TIMEOUT  # [s] each request (.env OPENVDM_TIMEOUT)
 MAX_BYTES = 5_000_000
 DATE_FORMATS = ('%Y/%m/%d %H:%M', '%Y/%m/%d %H:%M:%S', '%Y/%m/%d', '%Y-%m-%d %H:%M',
                 '%Y-%m-%d %H:%M:%S', '%Y-%m-%d', '%Y-%m-%dT%H:%M:%S', '%Y/%m/%dT%H:%M:%SZ')

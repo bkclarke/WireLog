@@ -13,7 +13,7 @@ and a background thread posts them about once a second, so a slow or
 unreachable Grafana server never holds up the logger. When the queue is
 full, new readings are dropped and counted.
 
-Settings come from the environment (see .env.example):
+Settings come from the environment (see .env.dist):
 
     GRAFANA_LIVE_URL     Grafana's address, e.g. http://grafana.ship:3000.
                          Leave unset to turn Grafana Live off.

@@ -54,11 +54,25 @@ cd WireLog
 ./setup.sh
 ```
 
-Enter the server's LAN IPv4 address when asked. The script writes `.env`
-with a new Django secret key and MySQL passwords, and allows the site to be
-opened at `http://<that address>:8001`. It does nothing if `.env` already
-exists. To allow other addresses later, edit `DJANGO_ALLOWED_HOSTS` and
-`DJANGO_CSRF_TRUSTED_ORIGINS` in `.env` and restart (`docker compose up -d`).
+Enter the server's LAN IPv4 address when asked. The script copies
+`.env.dist` to `.env`, fills in a new Django secret key and MySQL
+passwords, and allows the site to be opened at `http://<that address>:8001`.
+It does nothing if `.env` already exists.
+
+`.env.dist` lists every setting an installer can change, each with its
+default and what it does: the allowed addresses, HTTPS cookies, the web
+port, gunicorn options, the time zone, logging, the database locations and
+the logger, live dashboard, plot and OpenVDM tunables. A setting left blank
+or out of `.env` gets its default. After editing `.env`, apply it with
+`docker compose up -d`. To allow another address, for example, add it to
+`DJANGO_ALLOWED_HOSTS` and `DJANGO_CSRF_TRUSTED_ORIGINS`.
+
+To configure by hand instead of running `setup.sh`: `cp .env.dist .env`,
+`chmod 600 .env`, and fill in `DJANGO_SECRET_KEY`, `MYSQL_PASSWORD` and
+`MYSQL_ROOT_PASSWORD`.
+
+Settings kept in the database (the ship's name, the OpenVDM address, the
+cruise package directory) are set in the web interface under **Setup**.
 
 ### 4. Start WireLog
 
@@ -94,6 +108,10 @@ sudo ./install_status_reporter.sh
 This installs and starts the `wirelog-status-reporter` systemd service,
 running as your user. Without it, every page shows a "Data logging error"
 banner. To remove it, run `sudo ./install_status_reporter.sh uninstall`.
+It reads `WIRELOG_COMPOSE_PROJECT` and `WIRELOG_STATUS_INTERVAL` from `.env`
+when it starts: after changing them, run
+`sudo systemctl restart wirelog-status-reporter`. (Installed before `.env`
+was read, it needs `sudo ./install_status_reporter.sh` run again.)
 
 ### 7. Open the firewall
 

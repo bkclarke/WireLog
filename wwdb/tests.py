@@ -9,6 +9,7 @@ not touch the MySQL telemetry database.
 """
 import os
 import re
+from pathlib import Path
 from datetime import date, datetime, timedelta
 from unittest.mock import patch
 
@@ -16,7 +17,7 @@ from django.apps import apps
 from django.contrib.auth.models import User
 from django.db import transaction
 from django import forms
-from django.test import TestCase, TransactionTestCase
+from django.test import SimpleTestCase, TestCase, TransactionTestCase
 from django.test.html import HTMLParseError, parse_html
 from django.urls import URLPattern, URLResolver, get_resolver, reverse
 from django.utils import timezone
@@ -4362,3 +4363,78 @@ class LoadCellMigrationTests(TransactionTestCase):
             executor = MigrationExecutor(connection)
             executor.loader.build_graph()
             executor.migrate(executor.loader.graph.leaf_nodes())
+
+
+class EnvDistTests(SimpleTestCase):
+    """.env.dist lists every variable WireLog reads, and only those."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+
+    def dist(self):
+        lines = (self.ROOT / '.env.dist').read_text().splitlines()
+        return {line.split('=', 1)[0]: line.split('=', 1)[1] for line in lines
+                if '=' in line and not line.startswith('#')}
+
+    def read_by_code(self):
+        names = set()
+        python = r"""(?:env(?:_bool|_int|_float|_list|_path)?|os\.getenv|environ\.get)\(\s*['"]([A-Z][A-Z0-9_]+)['"]"""
+        for path in [self.ROOT / 'wwdb_proj' / 'settings.py', self.ROOT / 'listen_write.py',
+                     self.ROOT / 'service_status_reporter.py', *(self.ROOT / 'wwdb').rglob('*.py')]:
+            if path.name != 'tests.py':
+                names |= set(re.findall(python, path.read_text()))
+        for name in ('compose.yaml', 'compose.prod.yaml'):
+            names |= set(re.findall(r'\$\{([A-Z][A-Z0-9_]+)', (self.ROOT / name).read_text()))
+        # Read by Django's process setup and gunicorn themselves, not by WireLog
+        return names - {'DJANGO_SETTINGS_MODULE'} | {'GUNICORN_CMD_ARGS'}
+
+    def test_every_variable_is_listed_and_every_listed_one_is_read(self):
+        listed, read = set(self.dist()), self.read_by_code()
+        self.assertEqual(read - listed, set(), 'read by the code but missing from .env.dist')
+        self.assertEqual(listed - read, set(), 'in .env.dist but read by nothing')
+
+    def test_the_listed_values_are_the_defaults(self):
+        """Copying .env.dist as it is changes nothing: its values are the code's defaults."""
+        dist = self.dist()
+        for name in ('DJANGO_SECRET_KEY', 'MYSQL_PASSWORD', 'MYSQL_ROOT_PASSWORD'):
+            self.assertEqual(dist[name], '', f'{name} is left for setup.sh to fill in')
+        listed, defaults = fresh_from(dist), fresh_from({})
+        for name in ('ALLOWED_HOSTS', 'DEBUG', 'CSRF_COOKIE_SECURE', 'SESSION_COOKIE_AGE', 'TIME_ZONE',
+                     'LANGUAGE_CODE', 'LOGGING', 'DATABASES', 'WINCH_DATA_DB', 'WIRELOG_LOGGER_RELOAD_SECONDS',
+                     'WIRELOG_CLOCK_WARN_SECONDS', 'WIRELOG_LIVE_STALE_SECONDS', 'WIRELOG_LIVE_TRACE_MINUTES',
+                     'WIRELOG_CHART_MAX_DAYS', 'WIRELOG_CHART_QUERY_SECONDS', 'OPENVDM_TIMEOUT'):
+            with self.subTest(setting=name):
+                self.assertEqual(getattr(listed, name), getattr(defaults, name))
+        self.assertFalse(hasattr(listed, 'SECURE_PROXY_SSL_HEADER'))
+        self.assertEqual(listed.DATABASES['default']['NAME'], self.ROOT / 'persistent' / 'winchdb.db')
+        # Except the allowed origins: setup.sh adds the server's address to both lists
+        self.assertEqual(listed.CSRF_TRUSTED_ORIGINS, ['http://localhost:8001', 'http://127.0.0.1:8001'])
+
+    def test_blank_means_the_default_and_values_are_read(self):
+        settings = fresh_from({'DJANGO_SECRET_KEY': 'x', 'DJANGO_ALLOWED_HOSTS': ' wl.ship, 10.0.0.5 ',
+                               'DJANGO_SECURE_COOKIES': 'true', 'DJANGO_BEHIND_HTTPS_PROXY': 'yes',
+                               'WIRELOG_CHART_MAX_DAYS': '', 'WIRELOG_SQLITE_PATH': '/data/w.db',
+                               'DJANGO_LOG_FILE': 'persistent/wirelog.log', 'OPENVDM_TIMEOUT': '2.5'})
+        self.assertEqual(settings.ALLOWED_HOSTS, ['wl.ship', '10.0.0.5'])
+        self.assertTrue(settings.CSRF_COOKIE_SECURE and settings.SESSION_COOKIE_SECURE)
+        self.assertEqual(settings.SECURE_PROXY_SSL_HEADER, ('HTTP_X_FORWARDED_PROTO', 'https'))
+        self.assertEqual(settings.WIRELOG_CHART_MAX_DAYS, 14)
+        self.assertEqual(str(settings.DATABASES['default']['NAME']), '/data/w.db')
+        self.assertEqual(settings.LOGGING['handlers']['file']['filename'], self.ROOT / 'persistent' / 'wirelog.log')
+        self.assertEqual(settings.OPENVDM_TIMEOUT, 2.5)
+
+
+def fresh_from(environ):
+    """wwdb_proj.settings as it would read with exactly `environ` for its variables (the
+    process's own are set aside, and .env isn't loaded). The live settings are untouched."""
+    import importlib.util
+    path = Path(__file__).resolve().parent.parent / 'wwdb_proj' / 'settings.py'
+    names = set(re.findall(r"env\w*\(\s*'([A-Z][A-Z0-9_]+)'", path.read_text()))
+    spec = importlib.util.spec_from_file_location('settings_under_test', path)
+    module = importlib.util.module_from_spec(spec)
+    saved = {name: os.environ.pop(name) for name in names if name in os.environ}
+    try:
+        with patch.dict(os.environ, environ), patch('dotenv.load_dotenv'):
+            spec.loader.exec_module(module)
+    finally:
+        os.environ.update(saved)
+    return module

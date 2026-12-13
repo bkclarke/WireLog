@@ -39,35 +39,37 @@ umask 077
 TEMP_ENV=$(mktemp .env.tmp.XXXXXX)
 trap 'rm -f "$TEMP_ENV"' EXIT
 
-docker run --rm -i python:3.14-slim python - "$SERVER_IP" > "$TEMP_ENV" <<'PY'
+# .env is .env.dist with the secrets and this server's address filled in, so it lists
+# every setting, with its explanation.
+docker run --rm -i -v "$PWD/.env.dist:/wirelog/.env.dist:ro" python:3.14-slim \
+    python - "$SERVER_IP" > "$TEMP_ENV" <<'PY'
 
-from pathlib import Path
-import secrets
 import ipaddress
+import secrets
 import sys
 
 server_ip = str(ipaddress.IPv4Address(sys.argv[1]))
+lines = open("/wirelog/.env.dist").read().splitlines()
+values = dict(line.split("=", 1) for line in lines if "=" in line and not line.startswith("#"))
+port = values.get("WIRELOG_WEB_PORT") or "8001"
 
 settings = {
     "DJANGO_SECRET_KEY": secrets.token_urlsafe(50),
-    "DJANGO_DEBUG": "False",
     "DJANGO_ALLOWED_HOSTS": f"localhost,127.0.0.1,{server_ip}",
     "DJANGO_CSRF_TRUSTED_ORIGINS": (
-        f"http://localhost:8001,"
-        f"http://127.0.0.1:8001,"
-        f"http://{server_ip}:8001"
+        f"http://localhost:{port},http://127.0.0.1:{port},http://{server_ip}:{port}"
     ),
-
-    "MYSQL_HOST": "127.0.0.1",
-    "MYSQL_PORT": "3307",
-    "MYSQL_USER": "winch_logger",
-    "MYSQL_DATABASE": "winch_data",
     "MYSQL_PASSWORD": secrets.token_urlsafe(32),
     "MYSQL_ROOT_PASSWORD": secrets.token_urlsafe(32),
 }
 
-for key, value in settings.items():
-    print(f"{key}='{value}'")
+for line in lines:
+    key = line.split("=", 1)[0]
+    if not line.startswith("#") and "=" in line and key in settings:
+        line = f"{key}='{settings.pop(key)}'"
+    print(line)
+if settings:
+    sys.exit(f"Missing from .env.dist: {', '.join(settings)}")
 
 PY
 
@@ -77,4 +79,5 @@ trap - EXIT
 
 echo
 echo "Wirelog configuration created successfully."
-echo "Website address: http://$SERVER_IP:8001"
+echo "Website address: http://$SERVER_IP:$(grep -E '^WIRELOG_WEB_PORT=' .env | cut -d= -f2 | tr -d "'" | sed 's/^$/8001/')"
+echo "Every other setting is in .env, explained there: see .env.dist for the defaults."

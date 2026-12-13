@@ -365,7 +365,7 @@ def udpstream_delete(request, stream_id):
 
 logger = logging.getLogger(__name__)
 
-MAX_DAYS = 14
+MAX_DAYS = settings.WIRELOG_CHART_MAX_DAYS
 MAX_PROCESS_SECONDS = 5  
 MAX_POINTS  = 2000  
 MAX_CAP = 5000 
@@ -426,7 +426,7 @@ def chart_data_zoom(request):
         return JsonResponse({"error": str(e)}, status=400)
 
 # How long one plot query may run before MySQL stops it.
-MAX_QUERY_SECONDS = 20
+MAX_QUERY_SECONDS = settings.WIRELOG_CHART_QUERY_SECONDS
 
 
 def get_chart_data(start_date, end_date, winch_id, max_points=MAX_POINTS, db=None):
@@ -2226,7 +2226,7 @@ def format_age(seconds):
 
 
 # A winch display clock further than this from the server's is flagged.
-CLOCK_OFFSET_WARN_SECONDS = 60
+CLOCK_OFFSET_WARN_SECONDS = settings.WIRELOG_CLOCK_WARN_SECONDS
 
 
 def clock_offset(latest):
@@ -2341,9 +2341,9 @@ Each winch's latest reading, from the logger's status file, polled by the page
 """
 
 # A reading older than this is shown as stale.
-LIVE_STALE_SECONDS = 5
+LIVE_STALE_SECONDS = settings.WIRELOG_LIVE_STALE_SECONDS
 # How much stored history seeds each winch's trace.
-LIVE_TRACE_MINUTES = 15
+LIVE_TRACE_MINUTES = settings.WIRELOG_LIVE_TRACE_MINUTES
 
 
 def live_winches():

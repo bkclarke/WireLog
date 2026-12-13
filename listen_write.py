@@ -38,13 +38,12 @@ from wwdb.auto_casts import AutoCasts
 # MYSQL CONFIGURATION
 # ============================================================
 
-MYSQL_CONFIG = {
-    "host": os.getenv("MYSQL_HOST", "127.0.0.1"),
-    "port": int(os.getenv("MYSQL_PORT", "3307")),
-    "user": os.getenv("MYSQL_USER", "winch_logger"),
-    "password": os.environ["MYSQL_PASSWORD"],
-    "database": os.getenv("MYSQL_DATABASE", "winch_data"),
-}
+# The same settings as the web app's (wwdb_proj/settings.py, from .env)
+from django.conf import settings
+
+MYSQL_CONFIG = dict(settings.WINCH_DATA_DB)
+if not MYSQL_CONFIG["password"]:
+    sys.exit("MYSQL_PASSWORD is not set: see .env.dist.")
 
 # ============================================================
 # UDP STREAM CONFIGURATION
@@ -52,7 +51,7 @@ MYSQL_CONFIG = {
 
 import time
 
-CONFIG_RELOAD_INTERVAL = 5
+CONFIG_RELOAD_INTERVAL = settings.WIRELOG_LOGGER_RELOAD_SECONDS
 
 def load_udp_streams():
     """Load the currently enabled UDP streams from Django."""

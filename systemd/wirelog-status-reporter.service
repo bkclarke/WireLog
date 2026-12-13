@@ -14,6 +14,8 @@ User=@@WIRELOG_USER@@
 WorkingDirectory=@@WIRELOG_DIR@@
 ExecStart=@@PYTHON@@ -I @@WIRELOG_DIR@@/service_status_reporter.py
 Environment=PYTHONUNBUFFERED=1
+# WIRELOG_COMPOSE_PROJECT and WIRELOG_STATUS_INTERVAL, if set (see .env.dist)
+EnvironmentFile=-@@WIRELOG_DIR@@/.env
 Restart=always
 RestartSec=5
 

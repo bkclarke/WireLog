@@ -28,8 +28,9 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent
 STATUS_FILE = BASE_DIR / "persistent" / "host_service_status.json"
 
-COMPOSE_PROJECT = os.getenv("WIRELOG_COMPOSE_PROJECT", "wirelog")
-INTERVAL_SECONDS = float(os.getenv("WIRELOG_STATUS_INTERVAL", "5"))
+# From .env through the systemd unit (see .env.dist); blank means the default
+COMPOSE_PROJECT = os.getenv("WIRELOG_COMPOSE_PROJECT", "").strip() or "wirelog"
+INTERVAL_SECONDS = float(os.getenv("WIRELOG_STATUS_INTERVAL", "").strip() or "5")
 LOG_LINES = 50
 
 # Status keys (read by the web app) mapped to Compose service names.

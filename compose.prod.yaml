@@ -6,7 +6,8 @@ services:
     build: .
     command: gunicorn --bind 0.0.0.0:8000 wwdb_proj.wsgi:application
     ports:
-      - "127.0.0.1:8001:8000"
+      # WIRELOG_WEB_ADDRESS and WIRELOG_WEB_PORT in .env (default: this machine only, port 8001)
+      - "${WIRELOG_WEB_ADDRESS:-127.0.0.1}:${WIRELOG_WEB_PORT:-8001}:8000"
     volumes:
       - ./persistent:/app/persistent
     env_file:

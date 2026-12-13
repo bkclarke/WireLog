@@ -14,6 +14,38 @@ from dotenv import load_dotenv
 
 load_dotenv(BASE_DIR / ".env")
 
+# Every setting an installer can change is read from the environment (or .env) here, by
+# these helpers. .env.dist lists them all, with their defaults: a variable left blank or
+# out gets the default.
+
+
+def env(name, default=''):
+    value = os.getenv(name)
+    return default if value is None or not value.strip() else value.strip()
+
+
+def env_bool(name, default=False):
+    value = env(name)
+    return default if not value else value.lower() in ('1', 'true', 'yes', 'on')
+
+
+def env_int(name, default):
+    return int(env(name, str(default)))
+
+
+def env_float(name, default):
+    return float(env(name, str(default)))
+
+
+def env_list(name, default=''):
+    return [item.strip() for item in env(name, default).split(',') if item.strip()]
+
+
+def env_path(name, default):
+    """A path: relative ones are from the project folder (/app in the containers)."""
+    path = Path(env(name, default))
+    return path if path.is_absolute() else BASE_DIR / path
+
 # URL redirect user upon successful user login
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'home'
@@ -24,20 +56,23 @@ LOGOUT_REDIRECT_URL = 'home'
 # See https://docs.djangoproject.com/en/4.0/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.getenv('DJANGO_SECRET_KEY')
+SECRET_KEY = env('DJANGO_SECRET_KEY') or None
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.getenv('DJANGO_DEBUG', 'False').lower() == 'true'
+DEBUG = env_bool('DJANGO_DEBUG')
 
-ALLOWED_HOSTS = os.getenv('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
+ALLOWED_HOSTS = env_list('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1')
 
-CSRF_TRUSTED_ORIGINS = [
-    origin.strip()
-    for origin in os.getenv('DJANGO_CSRF_TRUSTED_ORIGINS', '').split(',')
-    if origin.strip()
-]
+CSRF_TRUSTED_ORIGINS = env_list('DJANGO_CSRF_TRUSTED_ORIGINS')
 
-CSRF_COOKIE_SECURE = False
+# Served over HTTPS (directly or behind a proxy): send cookies only over HTTPS
+CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE = env_bool('DJANGO_SECURE_COOKIES')
+# Behind a proxy that ends HTTPS and sets X-Forwarded-Proto
+if env_bool('DJANGO_BEHIND_HTTPS_PROXY'):
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+# How long a login lasts [s] (default two weeks)
+SESSION_COOKIE_AGE = env_int('DJANGO_SESSION_COOKIE_AGE', 1209600)
 
 # Application definition
 
@@ -114,18 +149,32 @@ WSGI_APPLICATION = 'wwdb_proj.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'persistent' / 'winchdb.db',
+        'NAME': env_path('WIRELOG_SQLITE_PATH', 'persistent/winchdb.db'),
     }
 }
 
 # Winch telemetry database (MySQL), written by listen_write.py.
 WINCH_DATA_DB = {
-    'host': os.getenv('MYSQL_HOST', '127.0.0.1'),
-    'port': int(os.getenv('MYSQL_PORT', '3307')),
-    'user': os.getenv('MYSQL_USER', 'winch_logger'),
-    'password': os.getenv('MYSQL_PASSWORD', ''),
-    'database': os.getenv('MYSQL_DATABASE', 'winch_data'),
+    'host': env('MYSQL_HOST', '127.0.0.1'),
+    'port': env_int('MYSQL_PORT', 3307),
+    'user': env('MYSQL_USER', 'winch_logger'),
+    'password': env('MYSQL_PASSWORD'),
+    'database': env('MYSQL_DATABASE', 'winch_data'),
 }
+
+# WireLog's own tunables
+# The logger rereads streams and winch settings this often [s]
+WIRELOG_LOGGER_RELOAD_SECONDS = env_float('WIRELOG_LOGGER_RELOAD_SECONDS', 5)
+# A winch display clock further than this from the server's is flagged [s]
+WIRELOG_CLOCK_WARN_SECONDS = env_float('WIRELOG_CLOCK_WARN_SECONDS', 60)
+# Live dashboard: a reading older than this is stale [s]; history each trace starts with [min]
+WIRELOG_LIVE_STALE_SECONDS = env_float('WIRELOG_LIVE_STALE_SECONDS', 5)
+WIRELOG_LIVE_TRACE_MINUTES = env_float('WIRELOG_LIVE_TRACE_MINUTES', 15)
+# Data plots: the longest span one plot covers [days], and how long its query may run [s]
+WIRELOG_CHART_MAX_DAYS = env_int('WIRELOG_CHART_MAX_DAYS', 14)
+WIRELOG_CHART_QUERY_SECONDS = env_int('WIRELOG_CHART_QUERY_SECONDS', 20)
+# OpenVDM: how long each request may take [s] (its address is in Setup › Vessel)
+OPENVDM_TIMEOUT = env_float('OPENVDM_TIMEOUT', 8)
 
 
 # Password validation
@@ -150,9 +199,11 @@ AUTH_PASSWORD_VALIDATORS = [
 # Internationalization
 # https://docs.djangoproject.com/en/4.0/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
+LANGUAGE_CODE = env('DJANGO_LANGUAGE_CODE', 'en-us')
 
-TIME_ZONE = 'UTC'
+# Times are stored and shown in this zone, without conversion (USE_TZ is off). Ships keep
+# UTC: change it only before any data is recorded.
+TIME_ZONE = env('DJANGO_TIME_ZONE', 'UTC')
 
 USE_I18N = True
 
@@ -187,16 +238,16 @@ LOGGING = {
     },
     'handlers': {
         'file': {
-            'level': 'DEBUG',
+            'level': env('DJANGO_LOG_LEVEL', 'DEBUG').upper(),
             'class': 'logging.FileHandler',
             'formatter': 'timestamp',
-            'filename': os.path.join(BASE_DIR / 'wwdb_proj/debug.log'),
+            'filename': env_path('DJANGO_LOG_FILE', 'wwdb_proj/debug.log'),
         },
     },
     'loggers': {
         '': {
             'handlers': ['file'],
-            'level': 'DEBUG',
+            'level': env('DJANGO_LOG_LEVEL', 'DEBUG').upper(),
             'propagate': True,
         },
     },
