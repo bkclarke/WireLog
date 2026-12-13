@@ -963,7 +963,7 @@ class CalibrationWorksheetForm(TensionMemberRecordForm):
 
     class Meta:
         model = Calibration
-        fields = ['date', 'wire', 'operator', 'weightofgear', 'notes']
+        fields = ['date', 'wire', 'load_cell', 'operator', 'weightofgear', 'notes']
         labels = {
             'date': 'Date',
             'weightofgear': 'Weight of gear (lb)',
@@ -974,6 +974,7 @@ class CalibrationWorksheetForm(TensionMemberRecordForm):
                 attrs={"class": "form-control", "style": "max-width: 100%;"}
             ),
             'wire': forms.Select(attrs={"class": "form-control", "style": "max-width: 100%;"}),
+            'load_cell': forms.Select(attrs={"class": "form-control"}),
             'weightofgear': forms.NumberInput(attrs={"class": "form-control", "min": "0"}),
             'notes': forms.Textarea(attrs={"class": "form-control", "rows": 3, "placeholder": "Notes"}),
         }
@@ -984,6 +985,8 @@ class CalibrationWorksheetForm(TensionMemberRecordForm):
         super().__init__(*args, **kwargs)
         self.fields['operator'].required = True
         self.fields['wire'].required = True
+        self.fields['load_cell'].queryset = active_or_current(LoadCell, self.instance, 'load_cell')
+        self.fields['load_cell'].empty_label = "The one measuring the tension member's winch"
 
 # One reading of a calibration: the load applied, what the load cell read,
 # and its raw output. The three kinds of reading share the fields.
@@ -1096,7 +1099,108 @@ class SheaveMoveForm(ModelForm):
             if taken:
                 self.add_error('position', f'Position {position} on {winch} has {taken[0]} on that date. '
                                            'Move it first, or choose another position.')
+            # A load cell in this sheave would measure the winch: one at a time (#26)
+            carried = [c for c in LoadCell.objects.all()
+                       if (i := c.install_on(when)) is not None and i.sheave_id == sheave.pk]
+            current = [c for c in winch.load_cells_on(when) if c not in carried]
+            if carried and current:
+                self.add_error('winch', f'{sheave} has {carried[0]} in it, and {winch} is measured by '
+                                        f'{current[0]} on that date. Take one of them out first.')
         return cleaned
+
+
+class LoadCellForm(ModelForm):
+    """Adds and edits a load cell (Equipment › Load cells). Where it is is a load cell move."""
+    status = active_checkbox('Inactive load cells are not offered for new installs.')
+
+    class Meta:
+        model = LoadCell
+        fields = ['name', 'serial_number', 'manufacturer', 'model', 'capacity', 'status', 'notes']
+        widgets = {
+            'name': forms.TextInput(attrs={'placeholder': 'e.g. Overboarding sheave load pin'}),
+            'capacity': forms.NumberInput(attrs={'min': '0', 'step': 'any'}),
+            'notes': forms.Textarea(attrs={'rows': 3}),
+        }
+
+
+class LoadCellMoveForm(ModelForm):
+    """A load cell installed in a winch or a sheave, or taken out to storage (neither).
+
+    A winch is measured by one load cell at a time. A new install that would make a second
+    one measure a winch asks to take the first out (to storage, saved with it); an edited
+    one can't. A sheave holds one load cell at a time."""
+    take_out_current = forms.BooleanField(
+        required=False, label='Take out the load cell measuring that winch now',
+        help_text='Only when the winch already has one: it goes to storage on the same date.',
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}))
+
+    class Meta:
+        model = LoadCellMove
+        fields = ['date', 'load_cell', 'winch', 'sheave', 'notes']
+        widgets = {
+            'date': DatePickerInput(options={"format": "YYYY-MM-DD"}),
+            'load_cell': forms.Select(attrs={'class': 'form-control'}),
+            'winch': forms.Select(attrs={'class': 'form-control'}),
+            'sheave': forms.Select(attrs={'class': 'form-control'}),
+            'notes': forms.Textarea(attrs={'rows': 3, 'placeholder': 'Notes'}),
+        }
+        help_texts = {'winch': 'In the winch itself, e.g. a load pin.',
+                      'sheave': 'In a sheave, e.g. an instrumented overboarding sheave. Leave both blank for storage.'}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['load_cell'].queryset = active_or_current(LoadCell, self.instance, 'load_cell')
+        self.fields['load_cell'].label_from_instance = lambda cell: f'{cell} ({cell.place})'
+        self.fields['winch'].queryset = active_or_current(Winch, self.instance, 'winch')
+        self.fields['winch'].empty_label = 'None'
+        self.fields['sheave'].queryset = active_or_current(Sheave, self.instance, 'sheave')
+        self.fields['sheave'].label_from_instance = sheave_label
+        self.fields['sheave'].empty_label = 'None'
+        self.fields['date'].required = True
+        if self.instance.pk:
+            del self.fields['take_out_current']
+        self.displaced = None  # the load cell this install takes out of its winch
+
+    def clean(self):
+        cleaned = super().clean()
+        cell, when = cleaned.get('load_cell'), cleaned.get('date')
+        winch, sheave = cleaned.get('winch'), cleaned.get('sheave')
+        if winch and sheave:
+            raise ValidationError('A load cell is in a winch or in a sheave, not both.')
+        if not cell or not when:
+            return cleaned
+        before = LoadCellMove.previous_for(cell, when, self.instance)
+        if before and before.winch_id == (winch.pk if winch else None) and \
+                before.sheave_id == (sheave.pk if sheave else None):
+            raise ValidationError(f'{cell} is already {before.place.lower()} on that date.')
+        if sheave:
+            others = [c for c in LoadCell.objects.exclude(pk=cell.pk)
+                      if (i := c.install_on(when)) is not None and i.sheave_id == sheave.pk]
+            if others:
+                self.add_error('sheave', f'{sheave} has {others[0]} in it on that date. Take it out first.')
+        # The winch it would measure
+        target = winch
+        if sheave:
+            move = SheaveMove.previous_for(sheave, when)
+            target = move.winch if move and move.winch_id else None
+        if target is not None:
+            current = [c for c in target.load_cells_on(when) if c.pk != cell.pk]
+            if current:
+                if self.instance.pk:
+                    self.add_error(None, f'{target} is measured by {current[0]} on that date. Take it out first.')
+                elif not cleaned.get('take_out_current'):
+                    self.add_error('take_out_current',
+                                   f'{target} is measured by {current[0]} on that date: tick this to take it out.')
+                else:
+                    self.displaced = current[0]
+        return cleaned
+
+    def displaced_move(self, move):
+        """The move taking the winch's load cell out for `move` (saved by the view), or None."""
+        if self.displaced is None:
+            return None
+        return LoadCellMove(date=move.date, load_cell=self.displaced, enteredby=move.enteredby,
+                            notes=f'Taken out when {move.load_cell} was installed.')
 
 
 class UDPStreamForm(ModelForm):

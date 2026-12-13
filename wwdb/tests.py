@@ -75,7 +75,8 @@ class EveryPageLoadsTests(TestCase):
                 continue
             extra = {'UDPStream': {'winch': cls.winch, 'port': 5000},
                      'Sheave': {'tread_diameter': 16},
-                     'SheaveMove': {'sheave_id': 1, 'winch': cls.winch, 'position': 1}}.get(model.__name__, {})
+                     'SheaveMove': {'sheave_id': 1, 'winch': cls.winch, 'position': 1},
+                     'LoadCellMove': {'load_cell_id': 1, 'winch': cls.winch}}.get(model.__name__, {})
             with transaction.atomic():
                 model.objects.create(**extra)
 
@@ -3938,6 +3939,9 @@ class TensionMemberInstalledTests(TestCase):
         self.assertIn('tension member', cast.missing_details)
 
     def test_record_checks_list_casts_and_winches_that_break_the_rule(self):
+        from .models import LoadCell, LoadCellMove
+        for winch in (self.ctd, self.trawl):  # measured throughout: only tension member problems
+            LoadCellMove.objects.create(load_cell=LoadCell.objects.create(name=f'{winch} pin'), winch=winch)
         Cast.objects.create(winch=self.trawl, startdate=datetime(2026, 12, 1, 10))
         Cast.objects.create(winch=self.ctd, wire=self.spare, startdate=datetime(2026, 12, 2, 10))
         Cast.objects.create(winch=self.ctd, wire=self.wire, startdate=datetime(2026, 12, 3, 10))  # fine
@@ -4076,6 +4080,146 @@ class SheaveMigrationTests(TransactionTestCase):
             move = new.get_model('wwdb', 'SheaveMove').objects.get()
             self.assertEqual((move.winch_id, move.position, move.date, move.sheave.name),
                              (winch.pk, 2, None, 'Block'))  # no date: from before records began
+        finally:
+            executor = MigrationExecutor(connection)
+            executor.loader.build_graph()
+            executor.migrate(executor.loader.graph.leaf_nodes())
+
+
+class LoadCellTests(TestCase):
+    """Load cells as equipment, installed in a winch or a sheave (#26)."""
+
+    def setUp(self):
+        from .models import LoadCell
+        self.client.force_login(User.objects.create_superuser('admin', password='x'))
+        self.ctd = Winch.objects.create(name='CTD Winch')
+        self.trawl = Winch.objects.create(name='Trawl Winch')
+        self.pin = LoadCell.objects.create(name='Level wind pin', serial_number='P-1')
+        self.sheave_cell = LoadCell.objects.create(name='Block pin', serial_number='B-7')
+        self.block = Sheave.objects.create(name='A-frame block', tread_diameter=24)
+        SheaveMove.objects.create(sheave=self.block, winch=self.ctd, position=1, date=date(2026, 6, 1))
+
+    def install(self, cell, winch=None, sheave=None, day='2026-12-01', **more):
+        return self.client.post(reverse('loadcellmove_add'), {
+            'date': day, 'load_cell': cell.pk, 'winch': winch.pk if winch else '',
+            'sheave': sheave.pk if sheave else '', **more})
+
+    def test_in_a_winch_it_measures_that_winch(self):
+        self.install(self.pin, self.trawl)
+        self.assertEqual(self.pin.measures(), self.trawl)
+        self.assertEqual(self.trawl.load_cell_on(), self.pin)
+        self.assertEqual(self.trawl.measuring_point(), 'Level wind pin (P-1), in the winch')
+        page = self.client.get(reverse('winchdetail', args=[self.trawl.pk])).content.decode()
+        self.assertIn('Level wind pin (P-1), in the winch', page)
+        page = self.client.get(reverse('winchdetail', args=[self.ctd.pk])).content.decode()
+        self.assertIn('No load cell installed.', page)
+
+    def test_in_a_sheave_it_measures_the_sheaves_winch_and_moves_with_it(self):
+        self.install(self.sheave_cell, sheave=self.block)
+        self.assertEqual(self.sheave_cell.measures(), self.ctd)
+        self.assertEqual(self.ctd.measuring_point(), 'Block pin (B-7), in sheave A-frame block (position 1)')
+        # The sheave goes to the trawl winch: so does the measurement, from that day
+        SheaveMove.objects.create(sheave=self.block, winch=self.trawl, position=1, date=date(2026, 12, 5))
+        self.assertEqual(self.sheave_cell.measures(), self.trawl)
+        self.assertEqual(self.ctd.load_cell_on(date(2026, 12, 3)), self.sheave_cell)
+        self.assertIsNone(self.ctd.load_cell_on())
+        page = self.client.get(reverse('sheavedetail', args=[self.block.pk])).content.decode()
+        self.assertIn('Block pin (B-7)', page)
+
+    def test_one_measuring_load_cell_per_winch(self):
+        self.install(self.pin, self.ctd)
+        response = self.install(self.sheave_cell, sheave=self.block, day='2026-12-02')
+        self.assertContains(response, 'CTD Winch is measured by Level wind pin (P-1) on that date: tick this to take it out.')
+        self.install(self.sheave_cell, sheave=self.block, day='2026-12-02', take_out_current='on')
+        self.assertEqual(self.ctd.load_cells_on(), [self.sheave_cell])
+        self.assertEqual(self.pin.place, 'In storage')
+        # Winch and sheave at once is refused
+        self.assertContains(self.install(self.pin, self.ctd, self.block, day='2026-12-03'),
+                            'A load cell is in a winch or in a sheave, not both.')
+
+    def test_a_sheave_holds_one_and_cant_bring_a_second_onto_a_winch(self):
+        from .models import LoadCell
+        self.install(self.sheave_cell, sheave=self.block)
+        spare = LoadCell.objects.create(name='Spare pin')
+        self.assertContains(self.install(spare, sheave=self.block, day='2026-12-02'),
+                            'A-frame block has Block pin (B-7) in it on that date.')
+        # The instrumented sheave can't go onto a winch measured by its own load cell
+        self.install(self.pin, self.trawl, day='2026-12-02')
+        response = self.client.post(reverse('sheavemove_add'), {
+            'date': '2026-12-03', 'sheave': self.block.pk, 'winch': self.trawl.pk, 'position': 1})
+        self.assertContains(response, 'A-frame block has Block pin (B-7) in it, and Trawl Winch is measured by '
+                                      'Level wind pin (P-1) on that date. Take one of them out first.')
+
+    def test_calibrations_follow_the_load_cell(self):
+        from .models import Calibration
+        from .reports import maintenance_due
+        from .views import cast_alarm_setpoint
+        self.install(self.sheave_cell, sheave=self.block, day='2026-06-01')
+        Calibration.objects.create(winch=self.ctd, load_cell=self.sheave_cell, date=date(2026, 7, 1), alarmsetpoint=3500)
+        self.assertEqual(self.ctd.calibrations_on().get().alarmsetpoint, 3500)
+        # The sheave, and its load cell, move to the trawl winch: the calibration goes too
+        SheaveMove.objects.create(sheave=self.block, winch=self.trawl, position=1, date=date(2026, 12, 5))
+        self.assertEqual(self.trawl.calibrations_on().get().alarmsetpoint, 3500)
+        self.assertFalse(self.ctd.calibrations_on().exists())
+        due = {(i.kind, i.subject): i for i in maintenance_due(today=date(2026, 12, 12))}
+        self.assertEqual(due[('Calibration', 'Trawl Winch')].last, date(2026, 7, 1))
+        self.assertIsNone(due[('Calibration', 'CTD Winch')].last)
+        # A cast on the CTD winch before the move used it
+        cast = Cast.objects.create(winch=self.ctd, startdate=datetime(2026, 12, 1, 10))
+        self.assertEqual(cast_alarm_setpoint(cast), 3500)
+
+    def test_worksheet_fills_in_the_measuring_load_cell(self):
+        from .models import Calibration
+        wire = Wire.objects.create(nsfid='NSF-1')
+        WireLocation.objects.create(wireid=wire, winch=self.ctd, date=date(2026, 6, 1))
+        self.install(self.pin, self.ctd, day='2026-06-01')
+        self.client.post(reverse('calibrationworksheet'), {'date': '2026-12-01', 'wire': wire.pk, 'operator': op()})
+        self.assertEqual(Calibration.objects.get().load_cell, self.pin)
+
+    def test_rvss_names_the_measuring_point(self):
+        from .rvss_checks import monitoring
+        self.ctd.tension_monitoring_system = 'LCI-90i'
+        self.install(self.sheave_cell, sheave=self.block, day='2026-06-01')
+        self.assertEqual(monitoring(self.ctd, date(2026, 11, 20)).system,
+                         'LCI-90i, load cell Block pin (B-7), in sheave A-frame block (position 1)')
+
+    def test_list_page_and_record_checks(self):
+        from .models import LoadCellMove
+        self.install(self.pin, self.ctd, day='2026-06-01')
+        page = self.client.get(reverse('loadcelllist')).content.decode()
+        self.assertIn('Load cells</a>', page)  # an Equipment tab
+        self.assertIn('In CTD Winch', page)
+        detail = self.client.get(reverse('loadcelldetail', args=[self.pin.pk])).content.decode()
+        self.assertIn('Since 2026-06-01', detail)
+        # Two measuring the CTD winch at once, entered directly as an old record might be
+        LoadCellMove.objects.create(load_cell=self.sheave_cell, sheave=self.block, date=date(2026, 12, 5))
+        Cast.objects.create(winch=self.trawl, startdate=datetime(2026, 12, 6, 10))
+        checks = self.client.get(reverse('record_checks')).content.decode()
+        self.assertIn('Load cells measuring it at once', checks)
+        self.assertIn('2026-12-05', checks)
+        self.assertIn('1 cast</strong> on a winch with no load cell', checks)
+
+
+class LoadCellMigrationTests(TransactionTestCase):
+    """Migration 0040 gives each winch a load cell, with its calibrations (#26)."""
+
+    def test_each_winch_gets_a_load_cell_with_its_calibrations(self):
+        from django.db import connection
+        from django.db.migrations.executor import MigrationExecutor
+        before, after = [('wwdb', '0039_sheave_equipment')], [('wwdb', '0040_load_cells')]
+        executor = MigrationExecutor(connection)
+        executor.migrate(before)
+        try:
+            old = executor.loader.project_state(before).apps
+            winch = old.get_model('wwdb', 'Winch').objects.create(name='CTD Winch')
+            old.get_model('wwdb', 'Calibration').objects.create(winch=winch, date=date(2026, 7, 1))
+            executor = MigrationExecutor(connection)
+            executor.migrate(after)
+            new = executor.loader.project_state(after).apps
+            cell = new.get_model('wwdb', 'LoadCell').objects.get(name='Load cell (CTD Winch)')
+            move = new.get_model('wwdb', 'LoadCellMove').objects.get(load_cell=cell)
+            self.assertEqual((move.winch_id, move.sheave_id, move.date), (winch.pk, None, None))
+            self.assertEqual(new.get_model('wwdb', 'Calibration').objects.get().load_cell_id, cell.pk)
         finally:
             executor = MigrationExecutor(connection)
             executor.loader.build_graph()

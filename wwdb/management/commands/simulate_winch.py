@@ -275,8 +275,15 @@ class Command(BaseCommand):
                 notes='Demo termination (simulate_winch)')
             remember(records, 'cutbacks', cut.pk)
             self.stdout.write(f'Recorded a demo termination on {DEMO}: wet end tag 0 m, dry end tag {wire.dryendtag} m.')
-        if not Calibration.objects.filter(winch=winch).exists():
-            calibration = Calibration.objects.create(winch=winch, date=today - timedelta(days=30),
+        cell = winch.load_cell_on()
+        if cell is None:
+            from wwdb.models import LoadCell, LoadCellMove
+            cell = LoadCell.objects.create(name=f'Load pin ({DEMO})', capacity=10000)
+            LoadCellMove.objects.create(load_cell=cell, winch=winch, date=today - timedelta(days=60),
+                                        notes='Demo load cell (simulate_winch)')
+            remember(records, 'load_cells', cell.pk)  # its installs go with it
+        if not winch.calibrations_on().exists():
+            calibration = Calibration.objects.create(winch=winch, load_cell=cell, date=today - timedelta(days=30),
                                                      alarmsetpoint=3500, tensionmonitoringaccuracy=2.0)
             remember(records, 'calibrations', calibration.pk)
             self.stdout.write('Added a demo calibration: alarm setpoint 3500 lbs.')
@@ -313,10 +320,11 @@ class Command(BaseCommand):
         if not records:
             self.stdout.write('Nothing to clean: the simulator has made nothing.')
             return
-        from wwdb.models import Sheave
+        from wwdb.models import LoadCell, Sheave
         for kind, model in (('casts', Cast), ('break_tests', Breaktest), ('cutbacks', CutbackRetermination),
                             ('wire_moves', WireLocation),
-                            ('calibrations', Calibration), ('sheaves', Sheave), ('wires', Wire),
+                            ('calibrations', Calibration), ('load_cells', LoadCell), ('sheaves', Sheave),
+                            ('wires', Wire),
                             ('wire_types', WireRopeData), ('cruises', Cruise)):
             found = model.objects.filter(pk__in=records.get(kind, []))
             if model is Cast:  # and those Winch Wench made on the demo tension member

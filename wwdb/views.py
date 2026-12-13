@@ -179,6 +179,8 @@ def sheavedetail(request, pk):
     return render(request, 'wwdb/configuration/sheavedetail.html', {
         'sheave': sheave,
         'move': sheave.current_move,
+        'load_cell': next((c for c in LoadCell.objects.all()
+                           if (i := c.install_on()) is not None and i.sheave_id == sheave.pk), None),
         'moves': sheave.moves.select_related('winch', 'enteredby').order_by(
             F('date').desc(nulls_last=True), '-id'),
     })
@@ -208,6 +210,100 @@ def sheave_edit(request, pk):
 def sheave_delete(request, pk):
     """Delete a sheave with no moves (one with a history is made inactive instead)."""
     return admin_table_delete(request, Sheave, pk, 'sheave')
+
+
+def loadcelllist(request):
+    """Equipment › Load cells: every load cell, where it is and the winch it measures now."""
+    return render(request, 'wwdb/configuration/loadcelllist.html', {'load_cells': LoadCell.objects.all()})
+
+
+def loadcelldetail(request, pk):
+    """One load cell: its details, where it is, the winch it measures, its installs and
+    calibrations."""
+    cell = get_object_or_404(LoadCell, pk=pk)
+    return render(request, 'wwdb/configuration/loadcelldetail.html', {
+        'cell': cell,
+        'install': cell.install_on(),
+        'measures': cell.measures(),
+        'moves': cell.moves.select_related('winch', 'sheave', 'enteredby').order_by(
+            F('date').desc(nulls_last=True), '-id'),
+        'calibrations': cell.calibrations.select_related('winch', 'wire').order_by('-date', '-id'),
+    })
+
+
+@admin_required
+def loadcell_add(request):
+    """Add a load cell. From a winch's page (?winch=), it then goes on to install it there."""
+    form = LoadCellForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        cell = form.save()
+        winch_id = request.GET.get('winch', '')
+        if winch_id.isdigit():
+            return redirect(f"{reverse('loadcellmove_add')}?winch={winch_id}&load_cell={cell.pk}")
+        return redirect('loadcelldetail', cell.pk)
+    return render(request, 'wwdb/edit_form.html', {
+        'form': form, 'title': 'Add load cell', 'cancel_url': sheave_return_url(request, reverse('loadcelllist'))})
+
+
+@admin_required
+def loadcell_edit(request, pk):
+    cell = get_object_or_404(LoadCell, pk=pk)
+    return _save_form(request, LoadCellForm, 'Edit load cell', reverse('loadcelldetail', args=[pk]), instance=cell)
+
+
+@require_http_methods(['POST', 'DELETE'])
+def loadcell_delete(request, pk):
+    """Delete a load cell with no installs or calibrations (else make it inactive)."""
+    return admin_table_delete(request, LoadCell, pk, 'load cell')
+
+
+def loadcellmove_add(request):
+    """Install a load cell in a winch or a sheave, or take it out to storage.
+    ?winch= or ?sheave=: installing there; ?load_cell=: that load cell (with ?remove=1, out
+    to storage). Saving returns to the winch or sheave page it came from."""
+    initial = {'date': date.today()}
+    for name in ('winch', 'sheave', 'load_cell'):
+        if request.GET.get(name, '').isdigit():
+            initial[name] = int(request.GET[name])
+    removing = bool(request.GET.get('remove'))
+    if removing:
+        initial.pop('winch', None)
+        initial.pop('sheave', None)
+    form = LoadCellMoveForm(request.POST or None, initial=initial)
+    if request.method == 'POST' and form.is_valid():
+        move = form.save(commit=False)
+        move.enteredby = request.user
+        with transaction.atomic():
+            displaced = form.displaced_move(move)
+            if displaced is not None:
+                displaced.save()  # out first, so a winch never has two
+            move.save()
+        return redirect(loadcell_return_url(request, reverse('loadcelldetail', args=[move.load_cell_id])))
+    title = 'Take out load cell' if removing else 'Install load cell'
+    return render(request, 'wwdb/edit_form.html', {
+        'form': form, 'title': title,
+        'cancel_url': loadcell_return_url(request, reverse('loadcelllist'))})
+
+
+def loadcell_return_url(request, default):
+    """Back to the winch or sheave page a load cell form was opened from, or `default`."""
+    for name, page, model in (('winch', 'winchdetail', Winch), ('sheave', 'sheavedetail', Sheave)):
+        pk = request.GET.get(name, '')
+        if pk.isdigit() and model.objects.filter(pk=pk).exists():
+            return reverse(page, args=[pk])
+    return default
+
+
+@admin_required
+def loadcellmove_edit(request, pk):
+    move = get_object_or_404(LoadCellMove, pk=pk)
+    return _save_form(request, LoadCellMoveForm, 'Edit load cell install',
+                      reverse('loadcelldetail', args=[move.load_cell_id]), instance=move)
+
+
+@require_http_methods(['POST', 'DELETE'])
+def loadcellmove_delete(request, pk):
+    return admin_table_delete(request, LoadCellMove, pk, 'load cell install')
 
 
 def sheavemove_add(request):
@@ -693,9 +789,8 @@ def cast_alarm_setpoint(cast):
     the cast's start (or its latest, for a cast without one), or None."""
     if cast.winch is None:
         return None
-    calibrations = Calibration.objects.filter(winch=cast.winch, alarmsetpoint__isnull=False)
-    if cast.startdate:
-        calibrations = calibrations.filter(Q(date__lte=cast.startdate.date()) | Q(date__isnull=True))
+    calibrations = cast.winch.calibrations_on(
+        cast.startdate.date() if cast.startdate else None).filter(alarmsetpoint__isnull=False)
     latest = calibrations.order_by('date', 'id').last()
     return latest.alarmsetpoint if latest else None
 
@@ -748,6 +843,9 @@ def castdetail(request, pk):
         peak = {'date': cast.timemaxtension.strftime('%Y-%m-%d %H:%M:%S'), 'value': cast.maxtension}
     return render(request, "wwdb/casts/castdetail.html", {
         'cast': cast,
+        # Where tension was measured on the cast's day (#26)
+        'measuring_point': cast.winch.measuring_point(cast.startdate.date() if cast.startdate else None)
+                           if cast.winch else None,
         'chart': chart,
         'chart_data': {
             'tension': chart['series']['tension'], 'payout': chart['series']['payout'],
@@ -1487,6 +1585,8 @@ def render_winch_page(request, winch, logging_form=None):
         'logger_active': logger_active,
         'logging_form': logging_form,
         'stream_add_url': reverse('udpstream_add') + f'?winch={winch.pk}',
+        'load_cell': winch.load_cell_on(),
+        'measuring_point': winch.measuring_point(),
         'sheave_assign_url': reverse('sheavemove_add') + f'?winch={winch.pk}',
         'sheave_add_url': reverse('sheave_add') + f'?winch={winch.pk}',
         'sheaves': sheaves,
@@ -2339,7 +2439,7 @@ def live_data(request):
         age = None
         if reading:
             age = (now - datetime.fromisoformat(reading['received_at'])).total_seconds()
-        calibration = (Calibration.objects.filter(winch=winch, alarmsetpoint__isnull=False)
+        calibration = (winch.calibrations_on().filter(alarmsetpoint__isnull=False)
                        .order_by('date', 'id').last())
         cast = (Cast.objects.filter(winch=winch, enddate__isnull=True, startdate__isnull=False)
                 .select_related('deploymenttype', 'startoperator').order_by('startdate').last())
@@ -2386,4 +2486,6 @@ def record_checks(request):
         'cast_problems': checks.cast_problems(),
         'overlaps': checks.winch_overlaps(),
         'sheave_clashes': checks.sheave_clashes(),
+        'load_cell_overlaps': checks.load_cell_overlaps(),
+        'casts_without_load_cell': checks.casts_without_load_cell(),
     })

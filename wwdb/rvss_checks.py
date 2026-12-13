@@ -106,12 +106,16 @@ def tension_member(wire, until):
 
 
 def monitoring(winch, until):
-    """The winch's tension monitoring: its latest calibration up to `until`."""
+    """The winch's tension monitoring on `until`: the load cell measuring it then, where it
+    is, and that load cell's latest calibration (#26)."""
     _, _, config, *_ = wdp()
-    calibration = (Calibration.objects.filter(winch=winch, date__isnull=False, date__lte=until)
+    calibration = (winch.calibrations_on(until).filter(date__isnull=False)
                    .order_by('date', 'id').last())
+    where = winch.measuring_point(until)
+    if where and 'load cell' not in where.lower():
+        where = f'load cell {where}'  # say what it is, on the report
     return config.Monitoring(
-        system=winch.tension_monitoring_system or '',
+        system=', '.join(part for part in (winch.tension_monitoring_system, where) if part),
         display_rate=winch.tension_display_rate,
         last_calibration=calibration.date if calibration else None,
         accuracy=calibration.tensionmonitoringaccuracy if calibration else None,

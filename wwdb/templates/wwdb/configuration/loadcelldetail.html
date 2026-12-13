@@ -1,0 +1,113 @@
+{% extends "wwdb/base.html" %}
+{% comment %}
+One load cell (views.loadcelldetail): its details, where it is, the winch it measures, its
+installs and its calibrations.
+{% endcomment %}
+{% block content %}
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb bg-transparent px-0">
+        <li class="breadcrumb-item">Equipment</li>
+        <li class="breadcrumb-item"><a href="{% url 'loadcelllist' %}">Load cells</a></li>
+        <li class="breadcrumb-item active" aria-current="page">{{ cell.name }}</li>
+    </ol>
+</nav>
+
+<div class="d-flex flex-wrap align-items-center mb-4" style="gap: 12px">
+    <h1 class="mb-0">{{ cell.name }}</h1>
+    {% if cell.status %}<span class="badge badge-success">Active</span>{% else %}<span class="badge badge-secondary">Inactive</span>{% endif %}
+    <div class="ml-auto d-flex" style="gap: 8px">
+        <a class="btn btn-primary btn-sm" href="{% url 'loadcellmove_add' %}?load_cell={{ cell.pk }}">Install or move</a>
+        {% if user.is_superuser %}<a class="btn btn-outline-primary btn-sm" href="{% url 'loadcell_edit' cell.pk %}">Edit details</a>{% endif %}
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-6 mb-4">
+        <div class="card h-100">
+            <h2 class="card-header h5">Details</h2>
+            <dl class="card-body row mb-0">
+                <dt class="col-sm-5 font-weight-normal text-muted">Serial number</dt><dd class="col-sm-7">{{ cell.serial_number|default:"—" }}</dd>
+                <dt class="col-sm-5 font-weight-normal text-muted">Manufacturer</dt><dd class="col-sm-7">{{ cell.manufacturer|default:"—" }}</dd>
+                <dt class="col-sm-5 font-weight-normal text-muted">Model</dt><dd class="col-sm-7">{{ cell.model|default:"—" }}</dd>
+                <dt class="col-sm-5 font-weight-normal text-muted">Capacity</dt><dd class="col-sm-7">{% if cell.capacity %}{{ cell.capacity|floatformat:"-1" }} lbs{% else %}—{% endif %}</dd>
+                <dt class="col-sm-5 font-weight-normal text-muted">Notes</dt><dd class="col-sm-7 mb-0">{{ cell.notes|default:"—"|linebreaksbr }}</dd>
+            </dl>
+        </div>
+    </div>
+    <div class="col-md-6 mb-4">
+        <div class="card h-100">
+            <h2 class="card-header h5">Where it is</h2>
+            <div class="card-body">
+                {% if install %}
+                <p class="mb-1">
+                    {% if install.winch %}In <a href="{% url 'winchdetail' install.winch.pk %}">{{ install.winch }}</a>
+                    {% elif install.sheave %}In sheave <a href="{% url 'sheavedetail' install.sheave.pk %}">{{ install.sheave }}</a>
+                    {% else %}In storage{% endif %}
+                </p>
+                <p class="text-muted small">Since {{ install.date|date:"Y-m-d"|default:"before records began" }}</p>
+                <p class="mb-0">Measures:
+                    {% if measures %}<a href="{% url 'winchdetail' measures.pk %}">{{ measures }}</a>
+                    {% if install.sheave %}<span class="text-muted small">(the winch its sheave is on)</span>{% endif %}
+                    {% else %}<span class="text-muted">nothing now</span>{% endif %}</p>
+                {% else %}
+                <p class="text-muted mb-0">Not installed yet: install it in a winch or a sheave.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <h2 class="card-header h5">Installs</h2>
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table mb-0">
+                <thead><tr><th>Date</th><th>To</th><th>Entered by</th><th>Notes</th>{% if user.is_superuser %}<th class="actions-col">Actions</th>{% endif %}</tr></thead>
+                <tbody>
+                {% for m in moves %}
+                <tr>
+                    <td>{{ m.date|date:"Y-m-d"|default:"Before records began" }}</td>
+                    <td>{{ m.place }}</td>
+                    <td>{{ m.enteredby|default:"" }}</td>
+                    <td>{{ m.notes }}</td>
+                    {% if user.is_superuser %}
+                    <td class="actions-col">
+                        {% url 'loadcellmove_edit' m.pk as edit_url %}
+                        {% url 'loadcellmove_delete' m.pk as delete_url %}
+                        {% include "wwdb/includes/row_actions.html" with edit_title="Edit load cell install" description=m.place delete_mode="htmx" %}
+                    </td>
+                    {% endif %}
+                </tr>
+                {% empty %}
+                <tr><td colspan="5" class="text-muted">No installs yet.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <h2 class="card-header h5">Calibrations</h2>
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table mb-0">
+                <thead><tr><th>Date</th><th>Done on winch</th><th>With tension member</th><th>Alarm setpoint</th></tr></thead>
+                <tbody>
+                {% for c in calibrations %}
+                <tr>
+                    <td><a href="{% url 'calibrationdetail' c.pk %}">{{ c.date|date:"Y-m-d"|default:"No date" }}</a></td>
+                    <td>{{ c.winch|default:"—" }}</td>
+                    <td>{{ c.wire|default:"—" }}</td>
+                    <td>{% if c.alarmsetpoint %}{{ c.alarmsetpoint }} lbs{% else %}—{% endif %}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="4" class="text-muted">No calibrations of this load cell yet.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% include "wwdb/includes/delete_modal.html" with admin_message="You must be logged in as an admin to delete this item." %}
+{% endblock content %}

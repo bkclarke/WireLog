@@ -55,6 +55,11 @@ class Calibration(models.Model):
     date = models.DateField(db_column='Date', blank=True, null=True, verbose_name='Start date')  
     wire = models.ForeignKey('Wire', models.DO_NOTHING, db_column='WireId', blank=True, null=True, verbose_name='Tension member')  
     winch = models.ForeignKey('Winch', models.DO_NOTHING, db_column='WinchId', related_name='calibration_winch', null=True, verbose_name='Winch')  
+    # What was calibrated (#26): the load cell measuring the winch then. The winch and tension
+    # member stay, as what it was done with.
+    load_cell = models.ForeignKey('LoadCell', models.PROTECT, blank=True, null=True, related_name='calibrations',
+                                  verbose_name='Load cell',
+                                  help_text='Blank: the load cell measuring the winch on that date.')
     notes = models.TextField(db_column='Notes', blank=True, null=True, verbose_name='Notes', validators=[validate_commas])  
     factorofsafety = models.FloatField(db_column='FactorofSafety', blank=True, null=True, verbose_name='Factor of safety')  
     safeworkingtension = models.FloatField(db_column='SafeWorkingTension', blank=True, null=True, verbose_name='Safe Working tension')  
@@ -150,6 +155,8 @@ class Calibration(models.Model):
             high=self.cal_high_setpoint
             low=self.cal_low_setpoint
             self.winch=self.get_active_winch
+            if self.load_cell_id is None and self.winch is not None:
+                self.load_cell = self.winch.load_cell_on(self.date)
             self.factorofsafety=self.get_active_fos
             self.safeworkingtension=self.get_swt
             self.alarm_factor=self.get_alarm_factor
@@ -1073,6 +1080,40 @@ class Winch(models.Model):
             return lastwire
         return None
 
+    def load_cells_on(self, when=None):
+        """The load cells measuring this winch on `when` (None: now): normally one."""
+        return [cell for cell in LoadCell.objects.filter(moves__isnull=False).distinct()
+                if (winch := cell.measures(when)) is not None and winch.pk == self.pk]
+
+    def load_cell_on(self, when=None):
+        """The load cell measuring this winch's tension on `when` (None: now), or None."""
+        cells = self.load_cells_on(when)
+        return cells[0] if cells else None
+
+    def measuring_point(self, when=None):
+        """Where this winch's tension is measured on `when`, in words, or None."""
+        cell = self.load_cell_on(when)
+        if cell is None:
+            return None
+        install = cell.install_on(when)
+        if install.sheave_id:
+            move = SheaveMove.previous_for(install.sheave, when)
+            return f'{cell}, in sheave {install.sheave} (position {move.position})'
+        return f'{cell}, in the winch'
+
+    def calibrations_on(self, when=None):
+        """Calibrations in force for this winch on `when` (None: now): those of the load cell
+        measuring it then, dated on or before `when`. Without a measuring load cell, the
+        winch's own calibrations with no load cell (entered before load cells were kept)."""
+        cell = self.load_cell_on(when)
+        if cell is not None:
+            calibrations = Calibration.objects.filter(load_cell=cell)
+        else:
+            calibrations = Calibration.objects.filter(winch=self, load_cell__isnull=True)
+        if when is not None:
+            calibrations = calibrations.filter(Q(date__lte=when) | Q(date__isnull=True))
+        return calibrations
+
     def sheave_train(self, when=None):
         """The sheaves on this winch on date `when` (None: now), in order, each with its
         `position` set: those whose move in effect then put them here."""
@@ -1443,6 +1484,92 @@ class SheaveMove(models.Model):
         edited) or before a new one: its latest move on or before that date. Moves on the
         same day count in the order entered; moves with no date count as the earliest."""
         moves = SheaveMove.objects.filter(sheave=sheave).select_related('winch')
+        if move is not None and move.pk:
+            moves = moves.exclude(pk=move.pk)
+        if when is not None:
+            same_day = Q(date=when, id__lt=move.pk) if move is not None and move.pk else Q(date=when)
+            moves = moves.filter(Q(date__lt=when) | same_day | Q(date__isnull=True))
+        return moves.order_by(models.F('date').asc(nulls_first=True), 'id').last()
+
+
+class LoadCell(models.Model):
+    """A load cell, as a piece of equipment: what measures a winch's tension, and what a
+    calibration calibrates. Where it is comes from its installs (LoadCellMove): in a winch
+    (e.g. a load pin), in a sheave (e.g. an instrumented overboarding sheave), or in storage.
+    The winch it measures is worked out: its own, or its sheave's on that date."""
+    name = models.TextField(verbose_name='Name', validators=[validate_commas],
+                            help_text='e.g. Overboarding sheave load pin.')
+    serial_number = models.CharField(max_length=100, blank=True, default='', verbose_name='Serial number')
+    manufacturer = models.CharField(max_length=100, blank=True, default='', verbose_name='Manufacturer')
+    model = models.CharField(max_length=100, blank=True, default='', verbose_name='Model')
+    capacity = models.FloatField(blank=True, null=True, validators=[MinValueValidator(0)],
+                                 verbose_name='Capacity (lbs)')
+    status = models.BooleanField(default=True, verbose_name='Active')
+    notes = models.TextField(blank=True, default='', verbose_name='Notes', validators=[validate_commas])
+
+    class Meta:
+        ordering = ['name', 'id']
+
+    def __str__(self):
+        return f'{self.name} ({self.serial_number})' if self.serial_number else self.name
+
+    def install_on(self, when=None):
+        """Its install in effect on date `when` (None: now), or None."""
+        return LoadCellMove.previous_for(self, when)
+
+    def measures(self, when=None):
+        """The winch whose tension it measures on `when`: the winch it's in, or the winch its
+        sheave is on then. None in storage, or in a sheave in storage."""
+        install = self.install_on(when)
+        if install is None:
+            return None
+        if install.winch_id:
+            return install.winch
+        if install.sheave_id:
+            move = SheaveMove.previous_for(install.sheave, when)
+            return move.winch if move and move.winch_id else None
+        return None
+
+    @property
+    def place(self):
+        install = self.install_on()
+        return install.place if install else 'Not installed yet'
+
+
+class LoadCellMove(models.Model):
+    """A load cell installed in a winch or in a sheave (one of them), or taken out to storage
+    (neither), on a date. No date means before records began."""
+    load_cell = models.ForeignKey(LoadCell, on_delete=models.CASCADE, related_name='moves', verbose_name='Load cell')
+    date = models.DateField(blank=True, null=True, verbose_name='Date',
+                            validators=[MaxValueValidator(limit_value=date.today)])
+    winch = models.ForeignKey('Winch', on_delete=models.PROTECT, blank=True, null=True,
+                              related_name='load_cell_moves', verbose_name='In winch')
+    sheave = models.ForeignKey(Sheave, on_delete=models.PROTECT, blank=True, null=True,
+                               related_name='load_cell_moves', verbose_name='In sheave')
+    enteredby = models.ForeignKey(User, models.SET_NULL, blank=True, null=True, verbose_name='Entered by')
+    notes = models.TextField(blank=True, default='', verbose_name='Notes', validators=[validate_commas])
+
+    class Meta:
+        ordering = [models.F('date').asc(nulls_first=True), 'id']
+        constraints = [models.CheckConstraint(
+            condition=Q(winch__isnull=True) | Q(sheave__isnull=True), name='load_cell_in_winch_or_sheave')]
+
+    def __str__(self):
+        return f'{self.load_cell}: {self.place}'
+
+    @property
+    def place(self):
+        if self.winch_id:
+            return f'In {self.winch}'
+        if self.sheave_id:
+            return f'In sheave {self.sheave}'
+        return 'In storage'
+
+    @staticmethod
+    def previous_for(load_cell, when, move=None):
+        """The load cell's install in effect on date `when` (None: now), before `move` (one
+        being edited) or a new one. Same day: in the order entered; no date: earliest."""
+        moves = LoadCellMove.objects.filter(load_cell=load_cell).select_related('winch', 'sheave')
         if move is not None and move.pk:
             moves = moves.exclude(pk=move.pk)
         if when is not None:

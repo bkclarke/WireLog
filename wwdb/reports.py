@@ -569,7 +569,8 @@ def maintenance_due(today=None):
             note=note if test else 'No dated break test on record',
             today=today))
     for winch in Winch.objects.filter(Q(status=True) | Q(status__isnull=True)).order_by('name'):
-        calibration = (Calibration.objects.filter(winch=winch, date__isnull=False)
+        # The calibration of the load cell measuring the winch now (#26)
+        calibration = (winch.calibrations_on(today).filter(date__isnull=False)
                        .order_by('date', 'id').last())
         # The table of the tension member on the winch now sets the interval.
         months, note = interval(rvss_table(winch.active_wire), 'calibration_months',

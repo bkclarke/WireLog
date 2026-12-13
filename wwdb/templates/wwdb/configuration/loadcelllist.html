@@ -1,0 +1,49 @@
+{% extends "wwdb/base.html" %}
+{% comment %}
+Equipment › Load cells (views.loadcelllist): every load cell, where it is, and the winch it
+measures now (its own, or its sheave's).
+{% endcomment %}
+{% block content %}
+<div class="table-actions">
+{% if user.is_superuser %}
+{% url 'loadcell_add' as add_url %}
+{% include "wwdb/includes/add_button.html" with label="Add load cell" follow_redirect=True %}
+{% endif %}
+</div>
+<table id="config-table" class="display" style="width:100%">
+    <thead>
+        <th>Name</th>
+        <th>Serial number</th>
+        <th>Where it is</th>
+        <th>Measures</th>
+        <th>Capacity</th>
+        <th>Status</th>
+        <th class="actions-col all" data-orderable="false">Actions</th>
+    </thead>
+    <tbody>
+    {% for cell in load_cells %}
+    <tr>
+        <td><a href="{% url 'loadcelldetail' cell.pk %}">{{ cell.name }}</a></td>
+        <td>{{ cell.serial_number|default:"" }}</td>
+        <td>{{ cell.place }}</td>
+        <td>{% with winch=cell.measures %}{% if winch %}<a href="{% url 'winchdetail' winch.pk %}">{{ winch }}</a>{% else %}<span class="text-muted">Nothing</span>{% endif %}{% endwith %}</td>
+        <td>{% if cell.capacity %}{{ cell.capacity|floatformat:"-1" }} lbs{% else %}—{% endif %}</td>
+        <td>{{ cell.status|yesno:"Active,Inactive" }}</td>
+        <td class="actions-col">
+            {% url 'loadcelldetail' cell.pk as edit_link %}
+            {% url 'loadcell_delete' cell.pk as delete_url %}
+            {% include "wwdb/includes/row_actions.html" with edit_title="Open load cell" description=cell delete_mode="htmx" %}
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+
+{% include "wwdb/includes/delete_modal.html" with admin_message="You must be logged in as an admin to delete this item." %}
+
+<script>
+$(document).ready(function () {
+    $('#config-table').DataTable({responsive: true, scrollX: true, order: [[0, 'asc']]});
+});
+</script>
+{% endblock content %}

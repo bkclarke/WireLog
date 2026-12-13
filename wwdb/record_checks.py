@@ -6,7 +6,7 @@ winch and start alone). Nothing here changes a record: each is fixed by hand.
 
 from dataclasses import dataclass
 
-from wwdb.models import Cast, SheaveMove, WireLocation
+from wwdb.models import Cast, LoadCellMove, SheaveMove, Winch, WireLocation
 
 
 @dataclass
@@ -102,3 +102,40 @@ def sheave_clashes():
                     clashes.append(SheaveClash(winch, day, position, group))
             was = now
     return clashes
+
+
+@dataclass
+class LoadCellOverlap:
+    winch: object
+    date: object  # the first day of it
+    load_cells: list
+
+
+def load_cell_overlaps():
+    """Winches measured by more than one load cell at once (#26): from installs, or an
+    instrumented sheave moved onto a winch with its own load cell."""
+    days = sorted({m.date for m in LoadCellMove.objects.exclude(date=None)}
+                  | {m.date for m in SheaveMove.objects.exclude(date=None)})
+    overlaps = []
+    for winch in Winch.objects.order_by('name'):
+        was = ()
+        for day in days or [None]:  # no dates: just now
+            cells = tuple(sorted(winch.load_cells_on(day), key=lambda c: c.pk))
+            if len(cells) > 1 and cells != was:
+                overlaps.append(LoadCellOverlap(winch, day, list(cells)))
+            was = cells if len(cells) > 1 else ()
+    return overlaps
+
+
+def casts_without_load_cell():
+    """Casts on a winch no load cell measured on their start date (#26). Newest first."""
+    measured = {}
+    found = []
+    for cast in Cast.objects.filter(startdate__isnull=False, winch__isnull=False).select_related('winch') \
+            .order_by('-startdate'):
+        key = (cast.winch_id, cast.startdate.date())
+        if key not in measured:
+            measured[key] = cast.winch.load_cell_on(key[1]) is not None
+        if not measured[key]:
+            found.append(cast)
+    return found

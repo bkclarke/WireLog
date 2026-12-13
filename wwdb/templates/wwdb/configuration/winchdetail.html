@@ -52,7 +52,14 @@ One winch: its details, UDP streams and logging settings together
                 <dt class="col-sm-5 font-weight-normal text-muted">Controller ID</dt>
                 <dd class="col-sm-7">{{ winch.controller_id }} <span class="text-muted small">(the LCI-90's ID: first field of each message)</span></dd>
                 <dt class="col-sm-5 font-weight-normal text-muted">Tension monitoring</dt>
-                <dd class="col-sm-7 mb-0">{{ winch.tension_monitoring_system|default:"—" }}{% if winch.tension_display_rate %} <span class="text-muted small">(display updates at {{ winch.tension_display_rate|floatformat:"-1" }} Hz)</span>{% endif %}</dd>
+                <dd class="col-sm-7">{{ winch.tension_monitoring_system|default:"—" }}{% if winch.tension_display_rate %} <span class="text-muted small">(display updates at {{ winch.tension_display_rate|floatformat:"-1" }} Hz)</span>{% endif %}</dd>
+                {# The load cell measuring it now: in the winch, or in one of its sheaves (#26) #}
+                <dt class="col-sm-5 font-weight-normal text-muted">Tension measured by</dt>
+                <dd class="col-sm-7 mb-0">
+                    {% if load_cell %}<a href="{% url 'loadcelldetail' load_cell.pk %}">{{ measuring_point|capfirst }}</a>
+                    {% else %}<span class="text-muted">No load cell installed.</span>
+                    <a class="small" href="{% url 'loadcellmove_add' %}?winch={{ winch.pk }}">Install one</a>{% endif %}
+                </dd>
             </dl>
         </div>
     </div>

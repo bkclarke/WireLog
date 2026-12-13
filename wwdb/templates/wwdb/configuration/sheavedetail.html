@@ -29,6 +29,8 @@ One sheave (views.sheavedetail): its details, where it is now, and its moves.
                 <dt class="col-sm-5 font-weight-normal text-muted">Manufacturer</dt><dd class="col-sm-7">{{ sheave.manufacturer|default:"—" }}</dd>
                 <dt class="col-sm-5 font-weight-normal text-muted">Tread diameter (D)</dt><dd class="col-sm-7">{{ sheave.tread_diameter|floatformat:"-3" }} in</dd>
                 <dt class="col-sm-5 font-weight-normal text-muted">Groove width</dt><dd class="col-sm-7">{% if sheave.groove_width %}{{ sheave.groove_width|floatformat:"-3" }} in{% else %}—{% endif %}</dd>
+                <dt class="col-sm-5 font-weight-normal text-muted">Load cell in it</dt>
+                <dd class="col-sm-7">{% if load_cell %}<a href="{% url 'loadcelldetail' load_cell.pk %}">{{ load_cell }}</a>{% else %}None <a class="small" href="{% url 'loadcellmove_add' %}?sheave={{ sheave.pk }}">Install one</a>{% endif %}</dd>
                 <dt class="col-sm-5 font-weight-normal text-muted">Notes</dt><dd class="col-sm-7 mb-0">{{ sheave.notes|default:"—"|linebreaksbr }}</dd>
             </dl>
         </div>

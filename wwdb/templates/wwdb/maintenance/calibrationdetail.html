@@ -44,6 +44,8 @@ page.
                 <dd class="col-6">{{ calibration.operator|default:"—" }}</dd>
                 <dt class="col-6 font-weight-normal text-muted">Tension member</dt>
                 <dd class="col-6">{% if calibration.wire %}<a href="{% url 'wiredetail' calibration.wire.pk %}">{{ calibration.wire }}</a>{% else %}—{% endif %}</dd>
+                <dt class="col-6 font-weight-normal text-muted">Load cell</dt>
+                <dd class="col-6">{% if calibration.load_cell %}<a href="{% url 'loadcelldetail' calibration.load_cell.pk %}">{{ calibration.load_cell }}</a>{% else %}—{% endif %}</dd>
                 <dt class="col-6 font-weight-normal text-muted">Winch</dt>
                 <dd class="col-6">{% if calibration.winch %}<a href="{% url 'winchdetail' calibration.winch.pk %}">{{ calibration.winch }}</a>{% else %}—{% endif %}</dd>
                 <dt class="col-6 font-weight-normal text-muted">Weight of gear</dt>

@@ -76,6 +76,7 @@ and edit and recalculate for admins.
             <tr><th scope="row">Duration</th><td>{% if cast.duration is not None %}{{ cast.duration }} min{% endif %}</td></tr>
             <tr><th scope="row">Winch</th><td>{% if cast.winch %}<a href="{% url 'winchdetail' cast.winch.pk %}">{{ cast.winch }}</a>{% endif %}</td></tr>
             <tr><th scope="row">Tension member</th><td>{% if cast.wire %}<a href="{% url 'wiredetail' cast.wire.pk %}">{{ cast.wire }}</a>{% endif %}</td></tr>
+            <tr><th scope="row">Tension measured by</th><td>{{ measuring_point|capfirst|default:"–" }}</td></tr>
             <tr><th scope="row">Wet and dry end tags</th><td>{{ cast.wetendtag|default_if_none:"–" }} / {{ cast.dryendtag|default_if_none:"–" }}</td></tr>
             <tr><th scope="row">Wire length</th><td>{% if cast.wirelength is not None %}{{ cast.wirelength }} m{% endif %}</td></tr>
             <tr><th scope="row">Wire rinse</th><td>{{ cast.wirerinse|yesno:"Yes,No,–" }}</td></tr>

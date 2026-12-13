@@ -72,4 +72,34 @@ rule that a tension member is used only while installed on a winch, one at a tim
 {% else %}
 <p class="text-success">No sheave train has two sheaves at the same position.</p>
 {% endif %}
+
+<h2 class="h5 mt-4">Load cells</h2>
+{% if load_cell_overlaps %}
+<table class="table table-sm">
+    <thead><tr><th>Winch</th><th>From</th><th>Load cells measuring it at once</th></tr></thead>
+    <tbody>
+    {% for item in load_cell_overlaps %}
+    <tr>
+        <td><a href="{% url 'winchdetail' item.winch.pk %}">{{ item.winch }}</a></td>
+        <td>{{ item.date|date:"Y-m-d"|default:"Before records began" }}</td>
+        <td>{% for cell in item.load_cells %}<a href="{% url 'loadcelldetail' cell.pk %}">{{ cell }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p class="text-success">No winch is measured by more than one load cell at once.</p>
+{% endif %}
+{% if casts_without_load_cell %}
+<p class="mb-1"><strong>{{ casts_without_load_cell|length }} cast{{ casts_without_load_cell|length|pluralize }}</strong> on a winch with no load cell recorded on the cast's date:</p>
+<ul>
+    {% for cast in casts_without_load_cell|slice:":20" %}
+    <li><a href="{% url 'castdetail' cast.pk %}">{{ cast.winch }}, {{ cast.startdate|date:"Y-m-d H:i" }}</a></li>
+    {% endfor %}
+    {% if casts_without_load_cell|length > 20 %}<li>and {{ casts_without_load_cell|length|add:"-20" }} more</li>{% endif %}
+</ul>
+<p class="small text-muted">Install the winch's load cell (Equipment › Load cells), dated on or before these casts.</p>
+{% else %}
+<p class="text-success">Every cast's winch had a load cell recorded on the cast's date.</p>
+{% endif %}
 {% endblock content %}

@@ -26,6 +26,7 @@ SECTIONS = [
         ('winchlist', 'Winches'),
         ('wirelist', 'Tension members'),
         ('sheavelist', 'Sheaves'),
+        ('loadcelllist', 'Load cells'),
     ]),
     ('maintenance', 'Maintenance', False, [
         ('cutbackreterminationlist', 'Cutbacks/reterminations'),
@@ -61,6 +62,7 @@ SECTION_OF_PAGE = {
     'winchdetail': 'equipment',
     'wiredetail': 'equipment',
     'sheavedetail': 'equipment',
+    'loadcelldetail': 'equipment',
     'cruisereport': 'cruises',
     'cruise_rvss': 'cruises',
     'cruise_import': 'cruises',
