@@ -74,7 +74,7 @@
         <!-- Start / End Cast button (always visible, right-aligned) -->
         <div class="btn-container ml-auto mr-2">
             {% if template_name != 'caststart.html' and template_name != 'castend.html' %}
-                {% if last.enddate %}
+                {% if not last or last.enddate %}
                     <a href="{% url 'caststart' %}" class="btn btn-danger btn-md">
                         Start Cast
                     </a>
